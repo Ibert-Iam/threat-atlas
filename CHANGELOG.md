@@ -1,10 +1,11 @@
 ## Screensaver 0.8.0 — shared saver core
 
 - macOS screensaver moves to the shared AtlasSOC saver core and the same SOC view as Windows.
-- Optional keyless OSINT cards appear when enabled in AtlasSOC; keyed sources stay off because the macOS saver never
-  reads the Keychain.
+- Optional OSINT cards appear when the source is enabled in AtlasSOC. On Windows, sources that need a key use the key
+  AtlasSOC saved in Credential Manager; the macOS saver never reads the Keychain, so those stay off there.
 - Cloudflare Radar and click-only lookups are not part of the screensaver.
-- 0.4.x users need one manual 0.8.0 install before the signed-feed updater applies.
+- 0.4.x users need one manual 0.8.0 install. After that, the Windows settings window offers updates from the signed
+  feed; macOS updates are manual.
 
 ## AtlasSOC Desktop 0.8.0 — stable, 26 November 2026, build 17
 

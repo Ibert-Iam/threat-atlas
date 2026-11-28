@@ -109,9 +109,12 @@ OS security protections to run an untrusted download.
 ## Screensaver 0.4.x users: one-time manual upgrade
 
 The 0.4.x screensaver updaters pin the old release URLs and cannot follow the signed feed. Install the 0.8.0
-screensaver **manually once**; after that, the 0.8.0 updater uses the signed feed. Keep a working 0.4.x copy until
-the new saver has been previewed and tested. The macOS screensaver never reads the Keychain; optional keyed OSINT
-sources stay off.
+screensaver **manually once** (0.8.0 is not yet published). Keep a working 0.4.x copy until the new saver has been
+previewed and tested.
+
+After that, on Windows the screensaver's settings window checks the signed feed when you open it and offers **Update**;
+nothing installs without your approval. The macOS screensaver does not use the signed feed yet: install new versions
+manually.
 
 ## Automatic updates
 

@@ -84,19 +84,26 @@ The full user guide is [docs/OSINT-SOURCES.md](docs/OSINT-SOURCES.md); key setup
 This section describes the shared-core screensaver (Windows and macOS), not the historical 0.4.8 screensaver. The
 0.4.8 package sends only the GreyNoise feed described above.
 
-The screensaver reads the source switches and watched domains from AtlasSOC's `settings.json` and uses only the
-**keyless** sources. It never reads the macOS Keychain or Windows Credential Manager, never opens a key-entry
-dialog and never makes a request for a source that needs a key. Sources that need a key stay off in the screensaver.
-"Off" means no request.
+The screensaver reads the source switches and watched domains from AtlasSOC's `settings.json`. A source that is
+switched off makes no request. The screensaver never opens a key-entry dialog and never writes, shows or logs a key.
 
-When a keyless source is enabled, its provider sees the user's public IP address and normal HTTPS request metadata:
-CISA (KEV), FIRST (EPSS), the Tor Project, SANS ISC/DShield, abuse.ch (SSLBL), Spamhaus (DROP), ransomware.live and
-the Phishing.Database list on GitHub. No screen content, local address or key is sent. The saver does not fetch,
-resolve or connect to a URL, domain or address taken from threat data. Click-only lookups (Shodan InternetDB,
-AbuseIPDB) and Cloudflare Radar are not part of the saver.
+- **Windows:** for a source that is switched on and needs a key, the screensaver reads that source's entry in Windows
+  Credential Manager, where AtlasSOC saved it, and sends the key only to that provider: abuse.ch (URLhaus and
+  ThreatFox), AlienVault OTX and SSLMate (certificate watch). An enabled AbuseIPDB entry is also read, but the saver
+  makes no AbuseIPDB request because that lookup needs a click.
+- **macOS:** the screensaver never reads the Keychain. Sources that need a key stay off.
+
+When a source is enabled, its provider sees the user's public IP address and normal HTTPS request metadata. The keyless
+providers are CISA (KEV), FIRST (EPSS), the Tor Project, SANS ISC/DShield, abuse.ch (SSLBL), Spamhaus (DROP),
+ransomware.live and the Phishing.Database list on GitHub. No screen content or local address is sent. The saver does
+not fetch, resolve or connect to a URL, domain or address taken from threat data. Click-only lookups (Shodan
+InternetDB, AbuseIPDB) and Cloudflare Radar are not part of the saver.
+
+**Certificate watch (Windows):** your watched domain names are sent to SSLMate, and the saver's card shows them on
+screen, where anyone near an idle or locked computer can read them. Switch the source off if that is not wanted.
 
 On macOS the screensaver runs in Apple's sandboxed screen-saver host. If it cannot see AtlasSOC's settings file, every
 optional source stays off; it does not fall back to a Keychain read. Source caches and state stay under the saver's
-own application-data folder and are not uploaded. The short on-screen attribution lines are in
+own application-data folder and are not uploaded. The cards and their sources are listed in
 [docs/SAVER-ATTRIBUTION.md](docs/SAVER-ATTRIBUTION.md); the full notices remain in
 [docs/OSINT-ATTRIBUTION.md](docs/OSINT-ATTRIBUTION.md).
