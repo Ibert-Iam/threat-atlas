@@ -112,6 +112,24 @@ mod tests {
     }
 
     #[test]
+    fn terminator_at_the_equator_is_within_a_degree_of_the_90th_meridian() {
+        // These noons put the sun near Greenwich, so the terminator crosses the equator near ±90°.
+        for now in [
+            unix_ms(2026, 3, 20, 12, 7),
+            unix_ms(2026, 6, 21, 12, 1),
+            unix_ms(2026, 12, 21, 12, 0),
+        ] {
+            for lon in [-90.0, 90.0] {
+                let altitude = sun_altitude_deg(0.0, lon, now);
+                assert!(
+                    altitude.abs() < 1.0,
+                    "equator altitude {altitude} at longitude {lon}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn altitude_is_day_at_the_subsolar_point_and_night_opposite() {
         let now = unix_ms(2026, 3, 20, 12, 0);
         let (lat, lon) = subsolar_point(now);
