@@ -1,3 +1,4 @@
+pub mod cities;
 pub mod clock;
 mod countries;
 pub mod feed;
