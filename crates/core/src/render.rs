@@ -1123,6 +1123,46 @@ mod tests {
             "Classic frame changed"
         );
     }
+
+    /// 2026-03-20 12:07 UTC. The sun is near Greenwich, so the Atlantic pixel is day and the
+    /// Pacific pixel is night. The hash pins that whole classic frame.
+    #[test]
+    fn classic_frame_at_equinox_noon_pins_the_night_side() {
+        use sha2::{Digest, Sha256};
+        const EQUINOX_NOON_MS: u64 = 1_774_008_420_000;
+        crate::clock::TEST_OFFSET.with(|o| o.set(Some(0)));
+        let mut renderer = Renderer::new();
+        let mut state = State::default();
+        state.ingest(
+            r#"[{"source":{"latitude":52,"longitude":5,"country":"NL"},"destination":{"latitude":40,"longitude":-100,"country":"US"},"intention":"malicious"}]"#,
+            1000,
+        );
+        let mut px = renderer.draw(&state.snapshot(EQUINOX_NOON_MS)).to_vec();
+        crate::clock::TEST_OFFSET.with(|o| o.set(None));
+        let rgb = |x: usize, y: usize| {
+            let i = (y * WIDTH as usize + x) * 4;
+            px[i] as u16 + px[i + 1] as u16 + px[i + 2] as u16
+        };
+        // Equator: longitude -30 (day) and 170 (night), both open ocean on this map.
+        assert!(
+            rgb(959, 465) + 20 < rgb(437, 465),
+            "night pixel {} should be darker than day pixel {}",
+            rgb(959, 465),
+            rgb(437, 465)
+        );
+        for y in 868..HEIGHT as usize {
+            let row = y * WIDTH as usize * 4;
+            px[row + 1110 * 4..row + WIDTH as usize * 4].fill(0);
+        }
+        let hex: String = Sha256::digest(&px)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        assert_eq!(
+            hex, "76223cc12214b7a7702be087ecb3df4b2a21ad9560909afb519772b0c3751277",
+            "Classic equinox frame changed"
+        );
+    }
     fn pinned_classic_frame(set_location: impl FnOnce(&mut Renderer)) -> Vec<u8> {
         crate::clock::TEST_OFFSET.with(|o| o.set(Some(0)));
         let mut renderer = Renderer::new();
