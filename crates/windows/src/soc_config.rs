@@ -229,6 +229,14 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 pub fn layout(width: u32, height: u32) -> (u32, u32, u32, u32) {
     layout_frame(width, height, 1440, 900)
 }
+
+/// Logical pixels for a panel of `pixels` at a scale of `percent` (100, 125, 150).
+/// Test-only: the Windows host keeps its fixed minimum, which already fits these areas.
+#[cfg(test)]
+fn logical_pixels(pixels: u32, percent: u32) -> u32 {
+    pixels.saturating_mul(100) / percent.max(1)
+}
+
 /// Aspect-fit a `frame_w` x `frame_h` frame inside a `width` x `height` window: (w, h, x, y).
 pub fn layout_frame(width: u32, height: u32, frame_w: u32, frame_h: u32) -> (u32, u32, u32, u32) {
     let (fw, fh) = (u64::from(frame_w.max(1)), u64::from(frame_h.max(1)));
@@ -395,6 +403,26 @@ mod tests {
         assert_eq!(saver.enabled_sources, keys.enabled_sources);
         fs::remove_file(path).unwrap();
     }
+    #[test]
+    fn scaled_laptop_frames_stay_inside_the_window() {
+        for (width, height, percent) in [
+            (1920, 1080, 125),
+            (1366, 768, 100),
+            (1366, 768, 125),
+            (1366, 768, 150),
+        ] {
+            let (lw, lh) = (
+                logical_pixels(width, percent),
+                logical_pixels(height, percent),
+            );
+            let frame_w = frame_width(lw, lh);
+            let (dw, dh, x, y) = layout_frame(lw, lh, frame_w, 900);
+            assert!(dw > 0 && dh > 0 && x + dw <= lw && y + dh <= lh);
+            // The fixed Windows minimum already fits these work areas, so it is left unchanged.
+            assert!(640 <= lw && 400 <= lh, "{lw}x{lh}");
+        }
+    }
+
     #[test]
     fn resolution_mapping_fits_portrait_ultrawide_and_tiny_windows() {
         for (w, h) in [
