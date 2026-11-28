@@ -957,12 +957,21 @@ impl SocView {
         // zeros reads as "nothing is happening" rather than "nothing has arrived yet".
         // Say that instead, and keep the boxes empty until there is data to show.
         let waiting = s.status == "WAITING";
-        let status_line = if waiting {
-            "GREYNOISE WAITING FOR FIRST RECORDS".to_string()
-        } else if self.options.web {
-            format!("GREYNOISE {}", s.status)
+        // The desktop line keeps the Radar state, so its waiting text is shorter to fit.
+        let status_line = if self.options.web {
+            let text = if waiting {
+                "WAITING FOR FIRST RECORDS"
+            } else {
+                s.status.as_str()
+            };
+            format!("GREYNOISE {text}")
         } else {
-            format!("GREYNOISE {} | RADAR {}", s.status, radar_label)
+            let text = if waiting {
+                "NO RECORDS YET"
+            } else {
+                s.status.as_str()
+            };
+            format!("GREYNOISE {text} | RADAR {radar_label}")
         };
         r.text(1044, 80, 13, &status_line, INFO);
         let total = self.counts.1;
@@ -1279,11 +1288,12 @@ impl Dashboard<'_> {
         if let Some(&(x, y, w, h, _)) = tiles.get(11) {
             top_countries(r, &self.counts.0, selected, (x, y, w, h), 232, TEXT);
         }
+        let waiting = s.status == "WAITING";
         for (i, &(x, y, _, _, _)) in tiles.iter().take(5).enumerate() {
             let (value, colour, note) = match i {
-                0..=2 if selected[i] => (total[i].to_string(), severity(i), ""),
-                0..=2 => (total[i].to_string(), MUTED, "HIDDEN"),
-                3 => (rate.to_string(), ACCENT, ""),
+                0..=2 if selected[i] => (counter_text(waiting, total[i]), severity(i), ""),
+                0..=2 => (counter_text(waiting, total[i]), MUTED, "HIDDEN"),
+                3 => (counter_text(waiting, rate), ACCENT, ""),
                 _ => (format!("{focus} | {motion}"), ACCENT, ""),
             };
             let size = if i == 4 { 24 } else { 36 };
