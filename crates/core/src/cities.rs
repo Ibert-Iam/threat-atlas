@@ -218,7 +218,10 @@ mod tests {
     use super::{lookup, table, MAX_QUERY_BYTES, MAX_QUERY_CHARS};
 
     fn near(got: f64, expect: f64) {
-        assert!((got - expect).abs() < 1e-5, "{got} is not {expect}");
+        assert!(
+            (got - expect).abs() < 1e-5,
+            "coordinate differs from the bundled place"
+        );
     }
 
     #[test]
