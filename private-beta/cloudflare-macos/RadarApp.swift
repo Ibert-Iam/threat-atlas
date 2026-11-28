@@ -25,6 +25,8 @@ struct RadarView: View {
     /// True while the window is in macOS fullscreen: SOC mode shows only the map, edge to edge.
     @State private var fullScreen = false
     @State private var showExitHint = false
+    /// Clamped to the current screen so a 1000×760 floor cannot extend past the work area.
+    @State private var minimum = CGSize(width: WindowMinimum.preferredWidth, height: WindowMinimum.preferredHeight)
     private let timer = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -58,7 +60,7 @@ struct RadarView: View {
         }
         .padding(fullScreen ? 0 : 24)
         .navigationTitle("AtlasSOC Desktop \(radarReleaseStamp.isEmpty ? "" : String(radarReleaseStamp.prefix(while: { $0 != " " })))")
-        .frame(minWidth: 1000, minHeight: 760)
+        .frame(minWidth: minimum.width, minHeight: minimum.height)
         .background(fullScreen ? Color.black : Color.clear)
         .ignoresSafeArea(edges: fullScreen ? .all : [])
         .overlay(alignment: .bottomTrailing) {
@@ -95,7 +97,16 @@ struct RadarView: View {
             fullScreen = false; showExitHint = false
         }
         // Only reachable after the licence gate; the check is repeated so the worker can never start without it.
-        .onAppear { model.autoStart(consented: ConsentStore().isAccepted(radarLicenseTerms)) }
+        .onAppear {
+            minimum = WindowMinimum.current()
+            model.autoStart(consented: ConsentStore().isAccepted(radarLicenseTerms))
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            minimum = WindowMinimum.current()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeScreenNotification)) { _ in
+            minimum = WindowMinimum.current()
+        }
     }
 
     /// First run, or the token is missing or no longer accepted: the full setup and explanation.

@@ -229,6 +229,24 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 pub fn layout(width: u32, height: u32) -> (u32, u32, u32, u32) {
     layout_frame(width, height, 1440, 900)
 }
+/// Preferred window minimum, reduced so it never exceeds the monitor work area.
+/// A zero work area means the monitor is unknown, so the preferred size is kept.
+/// The macOS window uses the same rule.
+pub fn minimum_window(preferred_w: u32, preferred_h: u32, work_w: u32, work_h: u32) -> (u32, u32) {
+    if work_w == 0 || work_h == 0 {
+        return (preferred_w.max(1), preferred_h.max(1));
+    }
+    (
+        preferred_w.min(work_w).max(1),
+        preferred_h.min(work_h).max(1),
+    )
+}
+
+/// Logical pixels for a panel of `pixels` at a scale of `percent` (100, 125, 150).
+fn logical_pixels(pixels: u32, percent: u32) -> u32 {
+    pixels.saturating_mul(100) / percent.max(1)
+}
+
 /// Aspect-fit a `frame_w` x `frame_h` frame inside a `width` x `height` window: (w, h, x, y).
 pub fn layout_frame(width: u32, height: u32, frame_w: u32, frame_h: u32) -> (u32, u32, u32, u32) {
     let (fw, fh) = (u64::from(frame_w.max(1)), u64::from(frame_h.max(1)));
@@ -395,6 +413,56 @@ mod tests {
         assert_eq!(saver.enabled_sources, keys.enabled_sources);
         fs::remove_file(path).unwrap();
     }
+    #[test]
+    fn small_scaled_screens_keep_the_minimum_inside_the_work_area() {
+        // Preferred macOS minimum. The fixed 1000x760 does not fit the shorter scaled panels.
+        const PREFERRED: (u32, u32) = (1000, 760);
+        let cases = [
+            (1920, 1080, 125),
+            (1366, 768, 100),
+            (1366, 768, 125),
+            (1366, 768, 150),
+        ];
+        assert!(PREFERRED.1 > logical_pixels(768, 125));
+        assert!(PREFERRED.0 > logical_pixels(1366, 150));
+        for (width, height, percent) in cases {
+            let work = (
+                logical_pixels(width, percent),
+                logical_pixels(height, percent),
+            );
+            let fitted = minimum_window(PREFERRED.0, PREFERRED.1, work.0, work.1);
+            assert!(
+                fitted.0 <= work.0 && fitted.1 <= work.1,
+                "{width}x{height} at {percent}% work {work:?} minimum {fitted:?}"
+            );
+            assert!(fitted.0 <= PREFERRED.0 && fitted.1 <= PREFERRED.1);
+            if PREFERRED.0 <= work.0 && PREFERRED.1 <= work.1 {
+                assert_eq!(fitted, PREFERRED);
+            }
+        }
+        assert_eq!(minimum_window(1000, 760, 0, 0), (1000, 760));
+    }
+
+    #[test]
+    fn scaled_laptop_frames_stay_inside_the_window() {
+        for (width, height, percent) in [
+            (1920, 1080, 125),
+            (1366, 768, 100),
+            (1366, 768, 125),
+            (1366, 768, 150),
+        ] {
+            let (lw, lh) = (
+                logical_pixels(width, percent),
+                logical_pixels(height, percent),
+            );
+            let frame_w = frame_width(lw, lh);
+            let (dw, dh, x, y) = layout_frame(lw, lh, frame_w, 900);
+            assert!(dw > 0 && dh > 0 && x + dw <= lw && y + dh <= lh);
+            // The fixed Windows minimum already fits these work areas, so it is left unchanged.
+            assert!(640 <= lw && 400 <= lh, "{lw}x{lh}");
+        }
+    }
+
     #[test]
     fn resolution_mapping_fits_portrait_ultrawide_and_tiny_windows() {
         for (w, h) in [

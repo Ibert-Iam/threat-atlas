@@ -38,6 +38,20 @@ func check(_ ok: Bool, _ what: String) { precondition(ok, what); print("ok  " + 
         // Wide frame (e.g. 1900x900 for a wide window): fills a view of the same shape exactly.
         let wide = FrameFit(CGSize(width: 1900, height: 900), frame: CGSize(width: 1900, height: 900))
         check(wide.origin == .zero && wide.scale == 1, "wide frame fills a view of its shape edge to edge")
+        // Logical work area of a 1366×768 panel at 150%. The drawn frame stays inside, and the
+        // window minimum drops below the preferred 1000×760 so it can fit that area.
+        let small = FrameFit(CGSize(width: 910, height: 512), frame: CGSize(width: 1440, height: 900))
+        let drawn = CGSize(width: 1440 * small.scale, height: 900 * small.scale)
+        check(small.origin.x >= 0 && small.origin.y >= 0
+              && small.origin.x + drawn.width <= 910.5
+              && small.origin.y + drawn.height <= 512.5, "small view keeps the frame inside")
+        let inside = small.framePoint(CGPoint(x: small.origin.x + 10, y: small.origin.y + 10))
+        check(inside.x >= 0 && inside.y >= 0 && inside.x <= 1440 && inside.y <= 900, "click on the fitted frame stays in the frame")
+        let clamped = WindowMinimum.size(workWidth: 910, workHeight: 512)
+        check(clamped.width <= 910 && clamped.height <= 512 && clamped.width < 1000 && clamped.height < 760,
+              "window minimum fits a 1366x768 panel at 150%")
+        let roomy = WindowMinimum.size(workWidth: 1536, workHeight: 864)
+        check(roomy.width == 1000 && roomy.height == 760, "1920x1080 at 125% keeps the preferred minimum")
         let info = try JSONDecoder().decode(CountryInfo.self, from: Data(#"{"index":3,"code":"NL","name":"Netherlands","window_minutes":5,"malicious":1,"suspicious":2,"benign":3,"radar_rows":[{"rank":2,"target":null,"value":"4.4%"}]}"#.utf8))
         check(info.code == "NL" && info.benign == 3 && info.radar_rows.first?.target == nil, "core inspect JSON decodes, missing target stays nil")
         print("PASS: Swift/core boundary")

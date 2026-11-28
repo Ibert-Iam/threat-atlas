@@ -118,6 +118,24 @@ final class CoreAtlas {
     }
 }
 
+/// Preferred window minimum, reduced so it never exceeds the monitor work area.
+/// A non-finite or empty work area keeps the preferred size. Same rule as `minimum_window`.
+enum WindowMinimum {
+    static let preferredWidth: CGFloat = 1000
+    static let preferredHeight: CGFloat = 760
+    static func size(workWidth: CGFloat, workHeight: CGFloat) -> CGSize {
+        guard workWidth.isFinite, workHeight.isFinite, workWidth >= 1, workHeight >= 1 else {
+            return CGSize(width: preferredWidth, height: preferredHeight)
+        }
+        return CGSize(width: min(preferredWidth, workWidth), height: min(preferredHeight, workHeight))
+    }
+    static func current() -> CGSize {
+        let screen = NSApp.keyWindow?.screen ?? NSScreen.main
+        let area = screen?.visibleFrame.size ?? CGSize(width: preferredWidth, height: preferredHeight)
+        return size(workWidth: area.width, workHeight: area.height)
+    }
+}
+
 /// Aspect-fit placement of the frame inside a view, and the inverse mapping for the mouse.
 struct FrameFit {
     let scale: CGFloat, origin: CGPoint
