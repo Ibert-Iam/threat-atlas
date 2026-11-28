@@ -69,6 +69,17 @@ pub struct IntelRow {
 /// How long one card stays before the next one is shown.
 const CARD_MS: u64 = 8_000;
 
+/// Counter text for the header boxes. Before the first record arrives the values are legitimately
+/// zero, and a row of zeros reads as "nothing is happening" rather than "nothing has arrived yet";
+/// show an empty dash in that state instead.
+pub fn counter_text(waiting: bool, value: u64) -> String {
+    if waiting {
+        "-".to_string()
+    } else {
+        value.to_string()
+    }
+}
+
 /// Informational layers (Radar aggregates, status) must never read as severity.
 pub const INFO: [u8; 3] = [116, 151, 189];
 const TEXT: [u8; 3] = [203, 222, 235];
@@ -942,17 +953,27 @@ impl SocView {
         let (utc, local) = crate::clock::labels(now);
         r.text(1044, 24, 18, &utc, [218, 236, 242]);
         r.text(1044, 50, 18, &local, [218, 236, 242]);
-        r.text(
-            1044,
-            80,
-            13,
-            &if self.options.web {
-                format!("GREYNOISE {}", s.status)
+        // Before the first record arrives the counters are legitimately zero, and a row of
+        // zeros reads as "nothing is happening" rather than "nothing has arrived yet".
+        // Say that instead, and keep the boxes empty until there is data to show.
+        let waiting = s.status == "WAITING";
+        // The desktop line keeps the Radar state, so its waiting text is shorter to fit.
+        let status_line = if self.options.web {
+            let text = if waiting {
+                "WAITING FOR FIRST RECORDS"
             } else {
-                format!("GREYNOISE {} | RADAR {}", s.status, radar_label)
-            },
-            INFO,
-        );
+                s.status.as_str()
+            };
+            format!("GREYNOISE {text}")
+        } else {
+            let text = if waiting {
+                "NO RECORDS YET"
+            } else {
+                s.status.as_str()
+            };
+            format!("GREYNOISE {text} | RADAR {radar_label}")
+        };
+        r.text(1044, 80, 13, &status_line, INFO);
         let total = self.counts.1;
         let rate: u64 = s.rate.iter().rev().take(10).sum::<u64>() / 10;
         let focus = self
@@ -975,15 +996,19 @@ impl SocView {
             let (label, value, colour) = match i {
                 0..=2 if selected[i] => (
                     format!("{} / 5 MIN", CLASS_NAMES[i]),
-                    total[i].to_string(),
+                    counter_text(waiting, total[i]),
                     severity(i),
                 ),
                 0..=2 => (
                     format!("{} / HIDDEN", CLASS_NAMES[i]),
-                    total[i].to_string(),
+                    counter_text(waiting, total[i]),
                     MUTED,
                 ),
-                3 => ("RECORDS / S (10 S AVG)".into(), rate.to_string(), INFO),
+                3 => (
+                    "RECORDS / S (10 S AVG)".into(),
+                    counter_text(waiting, rate),
+                    INFO,
+                ),
                 _ => ("FOCUS | MOTION".into(), format!("{focus} | {motion}"), INFO),
             };
             r.text(x + 12, 119, 12, &label, MUTED);
@@ -1263,11 +1288,12 @@ impl Dashboard<'_> {
         if let Some(&(x, y, w, h, _)) = tiles.get(11) {
             top_countries(r, &self.counts.0, selected, (x, y, w, h), 232, TEXT);
         }
+        let waiting = s.status == "WAITING";
         for (i, &(x, y, _, _, _)) in tiles.iter().take(5).enumerate() {
             let (value, colour, note) = match i {
-                0..=2 if selected[i] => (total[i].to_string(), severity(i), ""),
-                0..=2 => (total[i].to_string(), MUTED, "HIDDEN"),
-                3 => (rate.to_string(), ACCENT, ""),
+                0..=2 if selected[i] => (counter_text(waiting, total[i]), severity(i), ""),
+                0..=2 => (counter_text(waiting, total[i]), MUTED, "HIDDEN"),
+                3 => (counter_text(waiting, rate), ACCENT, ""),
                 _ => (format!("{focus} | {motion}"), ACCENT, ""),
             };
             let size = if i == 4 { 24 } else { 36 };
@@ -2989,5 +3015,15 @@ mod tests {
             }
         }
         assert!(most > MAX_ARCS && most <= REALTIME_MAX_ARCS, "peak {most}");
+    }
+
+    #[test]
+    fn counters_show_a_dash_until_the_first_record_arrives() {
+        // Before the first record the totals are legitimately zero. A row of "0"s reads as
+        // "nothing is happening"; the dash says "nothing has arrived yet".
+        assert_eq!(counter_text(true, 0), "-");
+        assert_eq!(counter_text(true, 1234), "-");
+        assert_eq!(counter_text(false, 0), "0");
+        assert_eq!(counter_text(false, 1234), "1234");
     }
 }
