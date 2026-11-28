@@ -34,6 +34,12 @@ use std::{
 };
 
 static FETCH: std::sync::OnceLock<Fetch> = std::sync::OnceLock::new();
+// Tests run several workers in one process. Each worker keeps the fetch it was started with,
+// so one test's requests are not counted as another's. Release builds keep the process-wide hook.
+#[cfg(test)]
+thread_local! {
+    static LOCAL_FETCH: std::cell::Cell<Option<Fetch>> = const { std::cell::Cell::new(None) };
+}
 
 /// Fetches with the function the host supplied at start. No answer when none was set.
 /// POST hook, set by the host next to the GET hook. Without it a source that needs POST says so.
@@ -55,6 +61,10 @@ fn post_public(
 }
 
 fn fetch_public(host: &str, path: &str, headers: &str, max_bytes: usize) -> Option<Reply> {
+    #[cfg(test)]
+    if let Some(fetch) = LOCAL_FETCH.with(|slot| slot.get()) {
+        return fetch(host, path, headers, max_bytes);
+    }
     (FETCH.get()?)(host, path, headers, max_bytes)
 }
 
@@ -292,7 +302,13 @@ impl Osint {
         let worker_keys = keys.clone();
         let watch = Arc::new(Mutex::new(Vec::new()));
         let worker_watch = watch.clone();
-        thread::spawn(move || worker(directory, state, rx, switches, worker_keys, worker_watch));
+        thread::spawn(move || {
+            #[cfg(test)]
+            LOCAL_FETCH.with(|slot| slot.set(Some(fetch)));
+            #[cfg(not(test))]
+            let _ = fetch;
+            worker(directory, state, rx, switches, worker_keys, worker_watch);
+        });
         Self {
             shared,
             wake,
@@ -1649,6 +1665,8 @@ mod tests {
     #[test]
     fn nothing_is_requested_while_every_source_is_off() {
         use std::sync::atomic::Ordering::SeqCst;
+        CALLS.store(0, SeqCst);
+        SEEN.lock().unwrap().clear();
         let dir = std::env::temp_dir().join(format!("atlassoc-offtest-{}", std::process::id()));
         let worker = Osint::start(dir.clone(), Vec::new(), counting_fetch);
         worker.lookup("1.1.1.1".parse().unwrap());
