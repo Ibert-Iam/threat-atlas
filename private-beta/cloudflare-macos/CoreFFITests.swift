@@ -50,8 +50,19 @@ func check(_ ok: Bool, _ what: String) { precondition(ok, what); print("ok  " + 
         let clamped = WindowMinimum.size(workWidth: 910, workHeight: 512)
         check(clamped.width <= 910 && clamped.height <= 512 && clamped.width < 1000 && clamped.height < 760,
               "window minimum fits a 1366x768 panel at 150%")
+        let bar = WindowMinimum.titleBarHeight()
+        check(bar > 0 && bar < 80, "AppKit reports the title bar height")
+        let withBar = WindowMinimum.size(workWidth: 910, workHeight: 512, titleBarHeight: bar)
+        check(withBar.width <= 910 && withBar.height <= 512 - bar && withBar.height < 760,
+              "content minimum leaves the title bar inside a 1366x768 panel at 150%")
+        let tight = WindowMinimum.size(workWidth: 1200, workHeight: 770, titleBarHeight: bar)
+        check(tight.height <= 770 - bar && tight.height < WindowMinimum.preferredHeight,
+              "title bar is subtracted before the content minimum is clamped")
         let roomy = WindowMinimum.size(workWidth: 1536, workHeight: 864)
         check(roomy.width == 1000 && roomy.height == 760, "1920x1080 at 125% keeps the preferred minimum")
+        let roomyBar = WindowMinimum.size(workWidth: 1536, workHeight: 864, titleBarHeight: bar)
+        check(roomyBar.width == 1000 && roomyBar.height == 760,
+              "1920x1080 at 125% keeps the preferred minimum under the title bar")
         let info = try JSONDecoder().decode(CountryInfo.self, from: Data(#"{"index":3,"code":"NL","name":"Netherlands","window_minutes":5,"malicious":1,"suspicious":2,"benign":3,"radar_rows":[{"rank":2,"target":null,"value":"4.4%"}]}"#.utf8))
         check(info.code == "NL" && info.benign == 3 && info.radar_rows.first?.target == nil, "core inspect JSON decodes, missing target stays nil")
         print("PASS: Swift/core boundary")
