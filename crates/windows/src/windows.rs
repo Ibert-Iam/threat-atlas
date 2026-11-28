@@ -13,7 +13,10 @@ use tao::{
     window::{Fullscreen, WindowBuilder},
 };
 use threat_atlas_core::{
-    render::panorama, saver::SaverSession, saver_config::SaverSettings, saver_ffi::SaverWorker,
+    render::panorama,
+    saver::SaverSession,
+    saver_config::{NoKeys, SaverSettings},
+    saver_ffi::SaverWorker,
     Session, HEIGHT, WIDTH,
 };
 use windows_sys::Win32::{
@@ -73,12 +76,7 @@ impl SocHost {
         // Reads AtlasSOC's settings.json only; without it every OSINT source stays off (no request is made).
         let worker = crate::saver_host::paths().map(|(settings, cache)| {
             let _ = fs::create_dir_all(&cache);
-            SaverWorker::start(
-                cache,
-                settings,
-                Box::new(crate::saver_host::CredentialKeys),
-                None,
-            )
+            SaverWorker::start(cache, settings, Box::new(NoKeys), None)
         });
         let now = Instant::now();
         Self {
