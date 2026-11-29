@@ -24,6 +24,18 @@ A handover is complete only when every step below is done. A comment, a chat mes
   4. The branch is up to date with `main` (`gh pr update-branch <n>`), and no review thread is unresolved.
   5. The PR is not a release step: no version bump for a release, no tag, nothing on the `update-feed` branch.
 
+**Review identity limitation (Robert, 29 November 2026 - option B).** Billy's GitHub token authenticates as the
+`Ibert-Iam` account itself. A review Billy records on an `Ibert-Iam`-authored pull request is therefore a
+**self-review** from GitHub's point of view (GitHub refuses a formal approval with "Can not approve your own pull
+request"), and it does **not** satisfy condition 3. Billy's reviews are **advisory evidence**: they must say which
+commit and what was checked, and they must be read as one agent's check, not as the second pair of eyes.
+On sensitive paths the required non-author review is by **CL, MAC or another identity that is not the PR author**.
+
+The attempted fix - a scoped `BillyBadass-git` token so Billy reviews under its own identity (option A) - is not
+feasible without an interactive sign-in to that account, which no agent may hold. Recorded with the decision and
+the cleanup on `ibert-ai/project-status-dashboard` issue 139. Revisit if the team ever gets a bot identity that can
+be signed in without a human password.
+
   Mechanism: only auto-merge (`gh pr merge <n> --merge --auto --match-head-commit <sha>`, or the GraphQL `enablePullRequestAutoMerge` mutation with `mergeMethod: MERGE` and `expectedHeadOid`) using the agent's **own narrow fine-grained token**. The SHA is the commit the reviews name; it is checked only when auto-merge is turned on. Before any push or branch update, turn auto-merge off and confirm it is off; turn it on again only when every condition holds on the new head. Never `--admin`, never a direct merge that skips the checks, and never a broad or classic token. An agent's own authorisation file is aligned with this rule. If an agent can't meet a condition, it hands the PR to CL in the PR with `Owner on board: CL`. Merging is not publishing: releases, tags and the feed still follow the rule above.
 - **Keep work small.** An agent has at most two PRs open for review, and does not stack a PR on an unmerged one unless Robert agrees. One PR does one thing.
 - **Signed update feed: publisher only.** `feed.json`, `feed.json.sig` and the `update-feed` branch are created, signed and pushed only by the publisher (CL) with `scripts/sign_feed.py`. Other agents never edit, sign or push them, and never handle signing keys: the owner's recovery key (R1) and the publisher's Keychain key are out of scope for every other agent. `docs/feed-signing-delegations.json` changes only with a delegation the owner signed. MAC reviews feed changes like release evidence. Apps decide updates only through `update_check::check` in the core and must never fall back to an unsigned or unverified feed (docs/UPDATE-CHANNELS.md section 4).
