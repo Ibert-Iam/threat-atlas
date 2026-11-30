@@ -19,6 +19,14 @@ panorama. Windows packages are unsigned. Stable is the maintainer's release deci
 claim that every hardware/manual check passed; see the release notes for test limits.
 [Release downloads](https://github.com/ibert-ai/threat-atlas/releases/tag/v0.4.8).
 
+### Screensaver 0.8.0 — shared saver core (not yet published)
+
+The macOS screensaver moves to the shared AtlasSOC saver core and the same SOC view as Windows. Optional OSINT cards
+are available when enabled in AtlasSOC; the macOS saver never reads the Keychain, so keyed sources stay off there,
+while Windows can use keys already saved in Credential Manager. Cloudflare Radar and click-only lookups are not part of
+the saver. 0.4.x users need one manual 0.8.0 install. See [release note](docs/RELEASE-0.8.0-saver.md),
+[attribution](docs/SAVER-ATTRIBUTION.md) and [privacy](PRIVACY.md).
+
 **AtlasSOC Desktop 0.7.0**, build **13**, is the stable standalone SOC view for Windows x64
 and macOS 14+; see [docs/ATLAS-SOC-BETA.md](docs/ATLAS-SOC-BETA.md) and its
 [release downloads](https://github.com/ibert-ai/threat-atlas/releases/tag/atlassoc-v0.7.0).

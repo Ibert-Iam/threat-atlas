@@ -19,6 +19,14 @@ Linux x86_64 (windowed preview).
 - The Classic look is pinned by an automated test. Code for an optional Seeker theme is in the source but is not
   selectable in release builds.
 
+### Threat Atlas screensaver 0.8.0 (shared saver core, not yet published)
+
+Not a published release. The screensaver's macOS host moves to the shared AtlasSOC saver core and the same SOC view as
+Windows. Optional OSINT cards follow the switches in AtlasSOC: keyless sources can appear on both platforms; on Windows
+the saver can use keys already saved in Credential Manager, while the macOS saver never reads the Keychain and keyed
+sources stay off there. Cloudflare Radar and click-only lookups are not part of the saver. Existing 0.4.x users need
+one manual 0.8.0 install before the settings update line applies. See `RELEASE-0.8.0-saver.md` and `SAVER-ATTRIBUTION.md`.
+
 ### AtlasSOC Desktop 0.7.0 (build 13, stable, 11 November 2026)
 
 Windows x64 (installer with "Just me" or "Everyone", and portable ZIP, unsigned) and macOS 14+ universal
