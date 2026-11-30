@@ -1646,7 +1646,8 @@ struct DrawnLine {
     row: Option<usize>,
 }
 
-/// 11 px text is about 7.5 px per character. Segments are separated by ` · `.
+/// 11 px text is about 7.5 px per character. Segments are separated by ` · ` in the data and drawn
+/// with ` / `: the renderer only has ASCII glyphs and would show `?` for the middle dot.
 /// Up to two lines, packed in order. A segment that does not fit is not cut.
 /// SANS data is never credited without the name: if `SANS ISC` does not fit, the result is empty.
 fn credit_lines(credit: &str, room: f32) -> Vec<String> {
@@ -1661,7 +1662,7 @@ fn credit_lines(credit: &str, room: f32) -> Vec<String> {
         let candidate = if current.is_empty() {
             part.to_string()
         } else {
-            format!("{current} · {part}")
+            format!("{current} / {part}")
         };
         if candidate.chars().count() as f32 * CHAR <= room {
             current = candidate;
@@ -2463,6 +2464,10 @@ mod tests {
         let rows = drawn_rows(&drawn);
         assert_eq!(rows.len(), 3);
         assert_eq!(rows[2].text, "BAD SSL CERTS");
+        assert!(
+            drawn.iter().all(|line| line.text.is_ascii()),
+            "the renderer draws non-ASCII as ?"
+        );
         let credits: Vec<_> = drawn
             .iter()
             .filter(|line| line.role == super::LineRole::Credit)
