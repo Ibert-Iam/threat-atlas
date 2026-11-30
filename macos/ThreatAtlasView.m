@@ -130,10 +130,10 @@ static void AtlasWorkerRelease(void *worker) {
 }
 - (BOOL)hasConfigureSheet {return YES;}
 - (NSWindow *)configureSheet {
-    self.options=[[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,520,290) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+    self.options=[[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,520,360) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
     self.options.title=[NSString stringWithFormat:@"Threat Atlas SOC %@", [NSBundle bundleForClass:self.class].infoDictionary[@"CFBundleShortVersionString"]];
     NSTextField *text=[NSTextField wrappingLabelWithString:@"Threat Atlas screensaver • shared AtlasSOC view\n\nGreyNoise records and rotating country focus. Optional OSINT sources are off unless the screensaver can read your AtlasSOC Settings. Sources that need an API key stay off, and the screensaver never reads your Keychain.\n\nLIVE means records arrived within 10 seconds. Source cards show their own freshness. Cloudflare Radar is not included in the screensaver. Disconnections trigger automatic retry. The header shows UTC and system local time. Observation times are receipt times in UTC; the provider supplies no event timestamps.\n\nUse macOS settings for idle time and password requirements."];
-    text.frame=NSMakeRect(20,105,480,170);[self.options.contentView addSubview:text];
+    text.frame=NSMakeRect(20,105,480,240);[self.options.contentView addSubview:text];
     self.updateLine=[NSTextField wrappingLabelWithString:@"Checking for updates…"];
     self.updateLine.frame=NSMakeRect(20,55,480,40);[self.options.contentView addSubview:self.updateLine];
     self.updateButton=[NSButton buttonWithTitle:@"Update…" target:self action:@selector(downloadUpdate:)];
