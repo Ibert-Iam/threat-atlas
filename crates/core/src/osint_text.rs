@@ -255,6 +255,7 @@ pub fn cards(view: &View, enabled: &[String], now_ms: u64) -> Vec<IntelCard> {
                 } else {
                     format!("{} KNOWN CVES", h.vulns.len())
                 },
+                credit: "NON-COMMERCIAL · SHODAN INTERNETDB".into(),
                 rows: h
                     .vulns
                     .iter()
@@ -276,6 +277,7 @@ pub fn cards(view: &View, enabled: &[String], now_ms: u64) -> Vec<IntelCard> {
                 "TOP GROUP: {}",
                 s.by_group.first().map_or("N/A".into(), |g| up(&g.0))
             ),
+            credit: "NON-COMMERCIAL · RANSOMWARE.LIVE".into(),
             rows: bars(&s.by_country, 3),
         });
     }
@@ -292,6 +294,7 @@ pub fn cards(view: &View, enabled: &[String], now_ms: u64) -> Vec<IntelCard> {
             title: "KNOWN EXPLOITED / CISA".into(),
             headline: format!("{} VULNERABILITIES", view.kev.len()),
             caption: "HIGHEST EXPLOIT LIKELIHOOD (EPSS)".into(),
+            credit: "FIRST EPSS · CISA KEV".into(),
             rows: top
                 .iter()
                 .take(3)
@@ -315,6 +318,7 @@ pub fn cards(view: &View, enabled: &[String], now_ms: u64) -> Vec<IntelCard> {
                 .first()
                 .map_or("N/A".into(), |p| format!("PORT {}", p.target_port)),
             caption: format!("HONEYPOT RECORDS, {}", up(&r.date)),
+            credit: "CC BY-NC-SA 4.0 · SANS ISC".into(),
             rows: r
                 .ports
                 .iter()
@@ -333,6 +337,7 @@ pub fn cards(view: &View, enabled: &[String], now_ms: u64) -> Vec<IntelCard> {
             title: "OTX COMMUNITY PULSES / 24 H".into(),
             headline: format!("{} PULSES", o.pulses),
             caption: format!("{} INDICATORS, COMMUNITY REPORTS", o.indicators),
+            credit: "NON-COMMERCIAL · ALIENVAULT OTX".into(),
             rows: o
                 .families
                 .iter()
@@ -351,6 +356,7 @@ pub fn cards(view: &View, enabled: &[String], now_ms: u64) -> Vec<IntelCard> {
             title: "URLHAUS MALWARE LINKS / RECENT".into(),
             headline: format!("{} LINKS", u.total),
             caption: format!("{} ONLINE NOW, COUNTS ONLY", u.online),
+            credit: "FAIR USE · ABUSE.CH URLHAUS".into(),
             rows: u
                 .tags
                 .iter()
@@ -369,6 +375,7 @@ pub fn cards(view: &View, enabled: &[String], now_ms: u64) -> Vec<IntelCard> {
             title: "THREATFOX INDICATORS / 24 H".into(),
             headline: format!("{} NEW", t.total),
             caption: "ABUSE.CH, COUNTS ONLY".into(),
+            credit: "FAIR USE · ABUSE.CH THREATFOX".into(),
             rows: t
                 .malware
                 .iter()
@@ -394,6 +401,7 @@ pub fn cards(view: &View, enabled: &[String], now_ms: u64) -> Vec<IntelCard> {
             title: "CERTIFICATE WATCH / YOUR DOMAINS".into(),
             headline: format!("{new} NEW"),
             caption: format!("{} DOMAINS, PUBLIC CT LOGS", view.ct.len()),
+            credit: "OWN DOMAINS · SSLMATE".into(),
             rows: view
                 .ct
                 .iter()
@@ -411,36 +419,57 @@ pub fn cards(view: &View, enabled: &[String], now_ms: u64) -> Vec<IntelCard> {
             title: "TOR EXIT NODES".into(),
             headline: format!("{} NODES", view.tor_count),
             caption: "ANONYMISED TRAFFIC, NOT NECESSARILY MALICIOUS".into(),
+            credit: "TOR PROJECT".into(),
             rows: Vec::new(),
         });
     }
     let mut lists = Vec::new();
-    if let Some(d) = view.spamhaus.as_ref().filter(|_| on(Source::SpamhausDrop)) {
+    let mut list_credit: Vec<&str> = Vec::new();
+    let spamhaus_on = view.spamhaus.is_some() && on(Source::SpamhausDrop);
+    let phish_on = view.phish.is_some() && on(Source::PhishTank);
+    let sslbl_on = view.sslbl_updated_ms != 0 && on(Source::Sslbl);
+    if let Some(d) = view.spamhaus.as_ref().filter(|_| spamhaus_on) {
         lists.push(IntelRow {
             label: "SPAMHAUS DROP".into(),
             fraction: None,
             value: (d.v4.entries.len() + d.v6.entries.len()).to_string(),
         });
     }
-    if let Some(p) = view.phish.as_ref().filter(|_| on(Source::PhishTank)) {
+    if let Some(p) = view.phish.as_ref().filter(|_| phish_on) {
         lists.push(IntelRow {
             label: "PHISHING DOMAINS".into(),
             fraction: None,
             value: p.len().to_string(),
         });
     }
-    if view.sslbl_updated_ms != 0 && on(Source::Sslbl) {
+    if sslbl_on {
         lists.push(IntelRow {
             label: "BAD SSL CERTS".into(),
             fraction: None,
             value: view.sslbl_total.to_string(),
         });
     }
+    if phish_on {
+        list_credit.push("MIT");
+    }
+    if sslbl_on {
+        list_credit.push("CC0");
+    }
+    if spamhaus_on {
+        list_credit.push("SPAMHAUS");
+    }
+    if phish_on {
+        list_credit.push("PHISHING.DATABASE");
+    }
+    if sslbl_on {
+        list_credit.push("ABUSE.CH SSLBL");
+    }
     if !lists.is_empty() {
         out.push(IntelCard {
             title: "THREAT LISTS".into(),
             headline: format!("{} LISTS LOADED", lists.len()),
             caption: "CHECK AN ITEM IN SETTINGS > VIEW".into(),
+            credit: list_credit.join(" · "),
             rows: lists,
         });
     }
@@ -809,5 +838,124 @@ mod tests {
         let off = cards(&view, &["tor-exit".to_string()], 1_000_000);
         assert_eq!(off.len(), 1, "a source that is off shows no card");
         assert!(cards(&view, &[], 1_000_000).is_empty());
+    }
+
+    #[test]
+    #[allow(clippy::field_reassign_with_default)]
+    fn every_card_names_its_source_and_licence() {
+        use crate::osint::{EpssScore, KevEntry, KevWithEpss, SansPort, SansReport};
+        use crate::osint_abusech::{ThreatFoxSummary, UrlhausSummary};
+        use crate::osint_internetdb::InternetDbHost;
+        use crate::osint_phishtank::parse_list;
+        use crate::osint_ransomware::Summary as RansomSummary;
+        use crate::osint_worker::{CtDomain, LookupView, OtxSummary, SpamhausData};
+        use std::sync::Arc;
+
+        let mut view = View::default();
+        view.kev_updated_ms = 1;
+        view.kev = vec![KevWithEpss {
+            kev: KevEntry {
+                cve: "CVE-2024-0001".into(),
+                vendor: String::new(),
+                product: String::new(),
+                name: String::new(),
+                date_added: String::new(),
+                due_date: String::new(),
+                ransomware: String::new(),
+                description: String::new(),
+            },
+            epss: Some(EpssScore {
+                cve: "CVE-2024-0001".into(),
+                epss: 0.5,
+                percentile: 0.5,
+            }),
+        }];
+        view.tor_updated_ms = 1;
+        view.tor_count = 3;
+        view.sans = Some(SansReport {
+            date: "2026-01-01".into(),
+            ports: vec![SansPort {
+                rank: 1,
+                target_port: 22,
+                records: 10,
+                targets: 2,
+                sources: 2,
+            }],
+        });
+        view.ransom = Some(RansomSummary {
+            total: 4,
+            window_days: 30,
+            ..RansomSummary::default()
+        });
+        view.otx = Some(OtxSummary::default());
+        view.urlhaus = Some(UrlhausSummary::default());
+        view.threatfox = Some(ThreatFoxSummary::default());
+        view.ct = vec![CtDomain {
+            domain: "example.com".into(),
+            new_total: 1,
+            ..CtDomain::default()
+        }];
+        view.spamhaus = Some(Arc::new(SpamhausData::default()));
+        view.phish = Some(Arc::new(parse_list(b"example.com\n").unwrap()));
+        view.sslbl_updated_ms = 1;
+        view.sslbl_total = 2;
+        view.lookup = Some(LookupView {
+            ip: "203.0.113.10".into(),
+            outcome: Ok(Some(InternetDbHost {
+                ip: "203.0.113.10".into(),
+                ports: vec![80],
+                hostnames: Vec::new(),
+                cpes: Vec::new(),
+                tags: Vec::new(),
+                vulns: Vec::new(),
+            })),
+            at_ms: 1_000_000,
+            from_cache: true,
+        });
+        let enabled = [
+            "cisa-kev",
+            "tor-exit",
+            "sans-isc",
+            "ransomware-live",
+            "alienvault-otx",
+            "urlhaus",
+            "threatfox",
+            "cert-watch",
+            "spamhaus-drop",
+            "phishtank",
+            "sslbl",
+            "shodan-internetdb",
+        ]
+        .map(str::to_string)
+        .to_vec();
+        let shown = cards(&view, &enabled, 1_000_000);
+        let credit = |prefix: &str| {
+            shown
+                .iter()
+                .find(|c| c.title.starts_with(prefix))
+                .unwrap_or_else(|| panic!("missing card {prefix}"))
+                .credit
+                .clone()
+        };
+        assert!(credit("KNOWN EXPLOITED").contains("FIRST EPSS"));
+        assert_eq!(credit("TOR EXIT"), "TOR PROJECT");
+        let sans = credit("TOP ATTACKED PORTS");
+        assert!(sans.contains("CC BY-NC-SA"), "{sans}");
+        assert!(sans.contains("SANS ISC"), "{sans}");
+        assert!(credit("RANSOMWARE").contains("NON-COMMERCIAL"));
+        assert!(credit("OTX").contains("NON-COMMERCIAL"));
+        assert!(credit("URLHAUS").contains("FAIR USE"));
+        assert!(credit("THREATFOX").contains("FAIR USE"));
+        assert!(credit("CERTIFICATE WATCH").contains("SSLMATE"));
+        assert!(credit("SHODAN").contains("NON-COMMERCIAL"));
+        let lists = credit("THREAT LISTS");
+        assert!(lists.contains("MIT"), "{lists}");
+        assert!(lists.contains("PHISHING.DATABASE"), "{lists}");
+        assert!(lists.contains("CC0"), "{lists}");
+        assert!(lists.contains("SPAMHAUS"), "{lists}");
+        let phish_only = cards(&view, &["phishtank".to_string()], 1_000_000);
+        assert_eq!(phish_only.len(), 1);
+        assert!(phish_only[0].credit.starts_with("MIT"));
+        assert!(phish_only[0].credit.contains("PHISHING.DATABASE"));
     }
 }
