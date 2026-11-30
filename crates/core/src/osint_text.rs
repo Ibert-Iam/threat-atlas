@@ -841,6 +841,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::field_reassign_with_default)]
     fn every_card_names_its_source_and_licence() {
         use crate::osint::{EpssScore, KevEntry, KevWithEpss, SansPort, SansReport};
         use crate::osint_abusech::{ThreatFoxSummary, UrlhausSummary};
