@@ -144,6 +144,10 @@ pub struct Renderer {
     local_location: Option<(f64, f64)>,
     /// The SOC frame is painted for the screensaver: no "SOC DESKTOP" badge and the saver's own version.
     pub(crate) saver_identity: bool,
+    /// Cached once-per-minute solar night/twilight tint; the mask is not recomputed per frame.
+    night: Option<(u64, Pixmap)>,
+    /// Web page (GreyNoise only): no Radar wording in the static frame.
+    pub(crate) web_mode: bool,
 }
 /// Column boundary between the map and the right-hand panels in the 1440x900 layout.
 pub(crate) const WIDE_SPLIT: f32 = 1015.;
@@ -262,6 +266,8 @@ impl Renderer {
             pal,
             local_location: None,
             saver_identity: false,
+            night: None,
+            web_mode: false,
         }
     }
     /// Frame x for a layout x: right-hand column shifted in a wide SOC frame.
@@ -285,8 +291,17 @@ impl Renderer {
     pub fn theme(&self) -> SaverTheme {
         self.theme
     }
-    /// The user's actual position, used to centre the Seeker rings.
+    /// The user's actual position, used to centre the Seeker rings and the viewer marker.
+    /// Non-finite or out-of-range values are ignored, so a bad call draws nothing and
+    /// does not replace a position the host already passed.
     pub fn set_local_location(&mut self, lat: f64, lon: f64) {
+        if !lat.is_finite()
+            || !lon.is_finite()
+            || !(-90.0..=90.0).contains(&lat)
+            || !(-180.0..=180.0).contains(&lon)
+        {
+            return;
+        }
         self.local_location = Some((lat, lon));
     }
     /// Frame size in pixels; `WIDTH` x `HEIGHT` except in the panorama layout.
@@ -307,6 +322,60 @@ impl Renderer {
     fn draw_release_label(&mut self, release: &str) {
         self.text(1120, 875, 12, &release_label(release), MUTED);
     }
+    /// Draw the cached night/twilight tint over the map, below country highlights, routes and labels.
+    fn draw_night(&mut self, now_ms: u64) {
+        const X: f32 = 45.0;
+        const Y: f32 = 230.0;
+        const W: u32 = 940;
+        const H: u32 = 470;
+        let minute = now_ms / 60_000;
+        if !self.night.as_ref().is_some_and(|(m, _)| *m == minute) {
+            let mut mask = Pixmap::new(W, H).unwrap();
+            let (sub_lat, sub_lon) = crate::solar::subsolar_point(now_ms);
+            let sun_lat = sub_lat.to_radians();
+            let sun_lon = sub_lon.to_radians();
+            let data = mask.data_mut();
+            for y in 0..H {
+                let lat = 90.0 - 180.0 * (y as f64 + 0.5) / H as f64;
+                for x in 0..W {
+                    let lon = -180.0 + 360.0 * (x as f64 + 0.5) / W as f64;
+                    let cz = lat.to_radians().sin() * sun_lat.sin()
+                        + lat.to_radians().cos()
+                            * sun_lat.cos()
+                            * (lon.to_radians() - sun_lon).cos();
+                    let twilight = (-6.0f64).to_radians().sin();
+                    let alpha = if cz < twilight {
+                        0.45
+                    } else if cz < 0.0 {
+                        0.45 * (cz / twilight).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                    if alpha > 0.0 {
+                        let a = (alpha * 255.0) as u8;
+                        let i = (y as usize * W as usize + x as usize) * 4;
+                        // Premultiplied RGBA, matching tiny-skia's Pixmap format.
+                        data[i] = (2.0 * alpha) as u8;
+                        data[i + 1] = (6.0 * alpha) as u8;
+                        data[i + 2] = (13.0 * alpha) as u8;
+                        data[i + 3] = a;
+                    }
+                }
+            }
+            self.night = Some((minute, mask));
+        }
+        if let Some((_, mask)) = &self.night {
+            self.pix.draw_pixmap(
+                X as i32,
+                Y as i32,
+                mask.as_ref(),
+                &PixmapPaint::default(),
+                Transform::identity(),
+                None,
+            );
+        }
+    }
+
     /// Background, panels, graticule and land shared by the screensaver and the standalone SOC view.
     fn base_map(&mut self) {
         let pal = self.pal;
@@ -754,6 +823,14 @@ impl Renderer {
             );
         }
     }
+    /// Gold dot at a host-supplied position. No position, and no time-zone guess: nothing.
+    fn draw_viewer_marker(&mut self) {
+        let Some((lat, lon)) = self.local_location else {
+            return;
+        };
+        let (x, y) = xy(lon, lat);
+        self.dot(x, y, 3.5, self.pal.gold, 255);
+    }
     fn dot(&mut self, x: f32, y: f32, r: f32, c: [u8; 3], a: u8) {
         let x = self.wx(x);
         if let Some(path) = PathBuilder::from_circle(x, y, r) {
@@ -856,6 +933,7 @@ impl Renderer {
             return self.draw_panorama(s);
         }
         self.pix.data_mut().copy_from_slice(self.base.data());
+        self.draw_night(s.now_ms);
         let pal = self.pal;
         let classes = self.countries.classes(s);
         if classes != self.country_classes {
@@ -879,6 +957,8 @@ impl Renderer {
         if pal.seeker {
             self.seeker_overlay();
         }
+        // Above the base map and the country tint, under arcs and labels. Small on purpose.
+        self.draw_viewer_marker();
         self.update_routes(s, xy);
         self.draw_routes(s.now_ms, 212., 100.);
         self.draw_hour_zones(s.now_ms);
@@ -1039,10 +1119,110 @@ mod tests {
             .map(|b| format!("{b:02x}"))
             .collect();
         assert_eq!(
-            hex, "ab6c57c60574519aa430373afa6379b5e34bcd066896d7dd418a1611bac412a6",
+            hex, "648b06947ac397aee806942af2ebee12d04bfeadae4cb7d2bdc37cf8cd2bbb7b",
             "Classic frame changed"
         );
     }
+
+    /// 2026-03-20 12:07 UTC. The sun is near Greenwich, so the Atlantic pixel is day and the
+    /// Pacific pixel is night. The hash pins that whole classic frame.
+    #[test]
+    fn classic_frame_at_equinox_noon_pins_the_night_side() {
+        use sha2::{Digest, Sha256};
+        const EQUINOX_NOON_MS: u64 = 1_774_008_420_000;
+        crate::clock::TEST_OFFSET.with(|o| o.set(Some(0)));
+        let mut renderer = Renderer::new();
+        let mut state = State::default();
+        state.ingest(
+            r#"[{"source":{"latitude":52,"longitude":5,"country":"NL"},"destination":{"latitude":40,"longitude":-100,"country":"US"},"intention":"malicious"}]"#,
+            1000,
+        );
+        let mut px = renderer.draw(&state.snapshot(EQUINOX_NOON_MS)).to_vec();
+        crate::clock::TEST_OFFSET.with(|o| o.set(None));
+        let rgb = |x: usize, y: usize| {
+            let i = (y * WIDTH as usize + x) * 4;
+            px[i] as u16 + px[i + 1] as u16 + px[i + 2] as u16
+        };
+        // Equator: longitude -30 (day) and 170 (night), both open ocean on this map.
+        assert!(
+            rgb(959, 465) + 20 < rgb(437, 465),
+            "night pixel {} should be darker than day pixel {}",
+            rgb(959, 465),
+            rgb(437, 465)
+        );
+        for y in 868..HEIGHT as usize {
+            let row = y * WIDTH as usize * 4;
+            px[row + 1110 * 4..row + WIDTH as usize * 4].fill(0);
+        }
+        let hex: String = Sha256::digest(&px)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        assert_eq!(
+            hex, "76223cc12214b7a7702be087ecb3df4b2a21ad9560909afb519772b0c3751277",
+            "Classic equinox frame changed"
+        );
+    }
+    fn pinned_classic_frame(set_location: impl FnOnce(&mut Renderer)) -> Vec<u8> {
+        crate::clock::TEST_OFFSET.with(|o| o.set(Some(0)));
+        let mut renderer = Renderer::new();
+        set_location(&mut renderer);
+        let mut state = State::default();
+        state.ingest(
+            r#"[{"source":{"latitude":52,"longitude":5,"country":"NL"},"destination":{"latitude":40,"longitude":-100,"country":"US"},"intention":"malicious"}]"#,
+            1000,
+        );
+        let pixels = renderer.draw(&state.snapshot(1500)).to_vec();
+        crate::clock::TEST_OFFSET.with(|o| o.set(None));
+        pixels
+    }
+
+    fn rgb(pixels: &[u8], x: usize, y: usize) -> [u8; 3] {
+        let i = (y * WIDTH as usize + x) * 4;
+        [pixels[i], pixels[i + 1], pixels[i + 2]]
+    }
+
+    /// Sydney city centre (a public place). The projection is the map's own formula,
+    /// and the expected pixel is the one whose centre is closest to that point.
+    #[test]
+    fn viewer_marker_is_the_gold_dot_at_the_city_centre() {
+        const LAT: f64 = -33.8688;
+        const LON: f64 = 151.2093;
+        const X: usize = 909;
+        const Y: usize = 553;
+        let plain = pinned_classic_frame(|_| {});
+        let marked = pinned_classic_frame(|renderer| renderer.set_local_location(LAT, LON));
+        assert_eq!(rgb(&marked, X, Y), [224, 179, 106]);
+        assert_ne!(rgb(&plain, X, Y), [224, 179, 106]);
+        // The hour-zone label also turns gold when a longitude is set. That is outside this
+        // window, so a change here is the marker and nothing else.
+        let mut outside = 0usize;
+        for y in (Y - 20)..(Y + 20) {
+            for x in (X - 20)..(X + 20) {
+                let dx = x as f32 + 0.5 - 909.8243;
+                let dy = y as f32 + 0.5 - 553.4352;
+                if dx * dx + dy * dy > 36.0 && rgb(&plain, x, y) != rgb(&marked, x, y) {
+                    outside += 1;
+                }
+            }
+        }
+        assert_eq!(outside, 0, "marker changed pixels outside its dot");
+    }
+
+    #[test]
+    fn bad_coordinates_draw_no_marker() {
+        let plain = pinned_classic_frame(|_| {});
+        let bad = pinned_classic_frame(|renderer| {
+            renderer.set_local_location(f64::NAN, 0.0);
+            renderer.set_local_location(f64::INFINITY, 0.0);
+            renderer.set_local_location(91.0, 0.0);
+            renderer.set_local_location(-91.0, 0.0);
+            renderer.set_local_location(0.0, 181.0);
+            renderer.set_local_location(0.0, -181.0);
+        });
+        assert_eq!(plain, bad);
+    }
+
     #[test]
     fn seeker_theme_renders_a_full_frame() {
         let mut r = Renderer::new_with_theme(SaverTheme::Seeker);
