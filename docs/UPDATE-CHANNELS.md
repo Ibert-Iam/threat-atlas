@@ -21,7 +21,7 @@ section 10 were taken on 16 November 2026 (all recommendations accepted).
 
 - `crates/core/src/update.rs`: parses GitHub release JSON; `newer(body, current, include_prerelease)` picks the newest non-draft release; `is_prerelease(identity)` makes a pre-release build follow the beta channel. Only two modes exist (stable, "includes pre-releases").
 - `scripts/update-atlassoc.ps1`: Windows script with channels `stable` and `beta`; verifies the installer SHA-256 against the digest GitHub reports and starts the normal interactive installer.
-- `crates/windows/src/soc_update.rs`, `macos/Updater.swift`, `updater/Update-ThreatAtlas.ps1`: per-user updaters for the screensaver. They read only `releases/latest` (stable) and reject pre-releases. `docs/UPDATES.md` describes this and its trust rules.
+- `crates/windows/src/soc_update.rs`, `macos/Updater.swift`, `updater/Update-ThreatAtlas.ps1`: per-user updaters for the screensaver. They read only `releases/latest` (stable) and reject pre-releases. `docs/UPDATES.md` describes this and its trust rules. The macOS Swift helper in this list is no longer built or shipped, and it is not replaced. The screensaver signed-feed check stays.
 - AtlasSOC Settings → Updates in 0.8.0 shows the installed version/build and the signed-feed check. The old RC1 text that called a signed build “not Developer ID signed yet” is fixed in RC2.
 - AtlasSOC releases are never `releases/latest` (`make_latest=false`) while a screensaver stable is `releases/latest`, because the screensaver updaters read `releases/latest`. Stable AtlasSOC releases are published as non-pre-release (0.7.0, 0.8.0) but not latest. That coupling is exactly why a feed is needed.
 
@@ -170,7 +170,7 @@ All 13 questions were answered by the owner. Q-numbers match the interview.
 | Q10 | Banners appear at the top of the apps and in Settings → Updates; for the screensaver only in its settings dialog, never while it runs. |
 | Q11 | A banner can be dismissed per version and returns only for a newer version in the same channel; Settings always shows that an update exists. |
 | Q12 | The screensaver's Update button downloads and verifies the file, then opens the normal installer where the user approves UAC or the macOS prompt. |
-| Q13 | The macOS screensaver's existing automatic updater stays as an optional switch, off by default; with the switch off the banner and button apply. |
+| Q13 | The macOS screensaver's existing automatic updater stays as an optional switch, off by default; with the switch off the banner and button apply. Superseded for the packaged Swift helper: that helper is removed from the macOS package and is not replaced. The signed-feed check stays. |
 
 Still open (not decided): the exact wording of the consent text (work package WP7, owner review), the test plan for N → N+1 before a signed Windows build exists (WP9), and which version is the first to include the Updates view (owner decision at release planning).
 
