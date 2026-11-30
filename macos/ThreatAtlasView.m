@@ -1,4 +1,6 @@
 #import <ScreenSaver/ScreenSaver.h>
+#include <pwd.h>
+#include <unistd.h>
 extern void *ta_saver_new(void);
 extern const unsigned char *ta_saver_frame(void *session);
 extern void ta_saver_drop(void *session);
@@ -24,7 +26,12 @@ static void *AtlasWorkerAcquire(void) {
         if (!support) return NULL;
         // Separate writable cache: the app and saver never write each other's OSINT state.
         NSURL *cache=[support URLByAppendingPathComponent:@"ThreatAtlasSaver/osint" isDirectory:YES];
-        NSURL *settings=[support URLByAppendingPathComponent:@"ThreatAtlasPrivateRadar/settings.json"];
+        // AtlasSOC writes settings.json in the real home folder. The sandboxed legacyScreenSaver host maps
+        // Application Support into its container, but may read any path, so build the real one.
+        struct passwd *user=getpwuid(getuid());
+        if (!user || !user->pw_dir) return NULL;
+        NSString *home=[NSFileManager.defaultManager stringWithFileSystemRepresentation:user->pw_dir length:strlen(user->pw_dir)];
+        NSURL *settings=[NSURL fileURLWithPath:[home stringByAppendingPathComponent:@"Library/Application Support/ThreatAtlasPrivateRadar/settings.json"]];
         sharedWorker=ta_saver_worker_start(cache.fileSystemRepresentation,settings.fileSystemRepresentation,NULL,NULL);
         if (!sharedWorker) return NULL;
     }
@@ -60,6 +67,7 @@ static void AtlasWorkerRelease(void *worker) {
 }
 - (void)ensureRendering {
     if (!self.session) [self openSession];
+    else if (!self.worker) self.worker=AtlasWorkerAcquire();
     if (!self.fallbackTimer && self.window) {
         __weak ThreatAtlasSOCView *weakSelf=self;
         self.fallbackTimer=[NSTimer timerWithTimeInterval:self.animationTimeInterval repeats:YES block:^(NSTimer *timer){
