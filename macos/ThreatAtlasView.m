@@ -13,6 +13,14 @@ extern void ta_saver_worker_reload(void *);
 extern void *ta_saver_worker_osint(void *);
 extern void ta_saver_worker_stop(void *);
 
+// #92 (WP5): update line and Update button in the settings sheet. The core checks the signed feed through
+// update_check::check, and after the user's click downloads the offered package and checks size and SHA-256.
+// Nothing is installed here: Finder shows the verified file and the user installs it.
+extern void *ta_saver_update_new(void);
+extern int ta_saver_update_check(void *, const char *, const char *, unsigned char *, size_t);
+extern int ta_saver_update_download(void *, const char *, unsigned char *, size_t);
+extern void ta_saver_update_free(void *);
+
 // The saver never reads the Keychain: it runs inside Apple's shared screen saver host, where an access prompt
 // would appear over the saver and an "Always Allow" would extend to other savers. Keyed sources stay off here.
 
@@ -50,6 +58,9 @@ static void AtlasWorkerRelease(void *worker) {
 @property(nonatomic) NSTimeInterval lastReload;
 @property(nonatomic, strong) NSPanel *options;
 @property(nonatomic, strong) NSTimer *fallbackTimer;
+@property(nonatomic) void *update;
+@property(nonatomic, strong) NSTextField *updateLine;
+@property(nonatomic, strong) NSButton *updateButton;
 @end
 @implementation ThreatAtlasSOCView
 - (instancetype)initWithFrame:(NSRect)frame isPreview:(BOOL)preview {
@@ -57,7 +68,7 @@ static void AtlasWorkerRelease(void *worker) {
     if (self) {self.animationTimeInterval=preview ? 1.0/10.0 : 1.0/20.0;[self openSession];}
     return self;
 }
-- (void)dealloc {[_fallbackTimer invalidate];if (_worker) AtlasWorkerRelease(_worker);if (_session) ta_saver_drop(_session);}
+- (void)dealloc {[_fallbackTimer invalidate];if (_update) ta_saver_update_free(_update);if (_worker) AtlasWorkerRelease(_worker);if (_session) ta_saver_drop(_session);}
 - (void)openSession {
     if (self.session) return;
     self.session=ta_saver_new();
@@ -119,11 +130,68 @@ static void AtlasWorkerRelease(void *worker) {
 }
 - (BOOL)hasConfigureSheet {return YES;}
 - (NSWindow *)configureSheet {
-    self.options=[[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,520,240) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+    self.options=[[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,520,360) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
     self.options.title=[NSString stringWithFormat:@"Threat Atlas SOC %@", [NSBundle bundleForClass:self.class].infoDictionary[@"CFBundleShortVersionString"]];
     NSTextField *text=[NSTextField wrappingLabelWithString:@"Threat Atlas screensaver • shared AtlasSOC view\n\nGreyNoise records and rotating country focus. Optional OSINT sources are off unless the screensaver can read your AtlasSOC Settings. Sources that need an API key stay off, and the screensaver never reads your Keychain.\n\nLIVE means records arrived within 10 seconds. Source cards show their own freshness. Cloudflare Radar is not included in the screensaver. Disconnections trigger automatic retry. The header shows UTC and system local time. Observation times are receipt times in UTC; the provider supplies no event timestamps.\n\nUse macOS settings for idle time and password requirements."];
-    text.frame=NSMakeRect(20,55,480,170);[self.options.contentView addSubview:text];
-    NSButton *done=[NSButton buttonWithTitle:@"Done" target:self action:@selector(closeOptions:)];done.frame=NSMakeRect(405,15,95,32);[self.options.contentView addSubview:done];return self.options;
+    text.frame=NSMakeRect(20,105,480,240);[self.options.contentView addSubview:text];
+    self.updateLine=[NSTextField wrappingLabelWithString:@"Checking for updates…"];
+    self.updateLine.frame=NSMakeRect(20,55,480,40);[self.options.contentView addSubview:self.updateLine];
+    self.updateButton=[NSButton buttonWithTitle:@"Update…" target:self action:@selector(downloadUpdate:)];
+    self.updateButton.frame=NSMakeRect(290,15,105,32);self.updateButton.hidden=YES;[self.options.contentView addSubview:self.updateButton];
+    NSButton *done=[NSButton buttonWithTitle:@"Done" target:self action:@selector(closeOptions:)];done.frame=NSMakeRect(405,15,95,32);[self.options.contentView addSubview:done];
+    [self checkForUpdate];
+    return self.options;
+}
+- (NSURL *)saverFolder {
+    NSURL *support=[NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
+    return [support URLByAppendingPathComponent:@"ThreatAtlasSaver" isDirectory:YES];
+}
+// One check per opening of the sheet, never while the screensaver runs. The network call runs off the main
+// thread; every call on the handle goes through one serial queue, so a check and a download never overlap.
+- (dispatch_queue_t)updateQueue {
+    static dispatch_queue_t queue;static dispatch_once_t once;
+    dispatch_once(&once,^{queue=dispatch_queue_create("se.ibert.threatatlas.saver-update",DISPATCH_QUEUE_SERIAL);});
+    return queue;
+}
+- (void)checkForUpdate {
+    NSURL *folder=[self saverFolder];
+    if (!folder) {self.updateLine.stringValue=@"Update checks are not available here.";return;}
+    if (!self.update) self.update=ta_saver_update_new();
+    void *handle=self.update;
+    NSString *state=[folder URLByAppendingPathComponent:@"update-check.json"].path;
+    self.updateButton.hidden=YES;
+    dispatch_async([self updateQueue],^{
+        unsigned char line[512]={0};
+        int offered=ta_saver_update_check(handle,state.fileSystemRepresentation,"macos-universal",line,sizeof line);
+        NSString *text=[NSString stringWithUTF8String:(const char *)line] ?: @"The update check failed; your version is unchanged.";
+        dispatch_async(dispatch_get_main_queue(),^{
+            self.updateLine.stringValue=text;
+            self.updateButton.hidden=(offered!=1);self.updateButton.enabled=YES;
+        });
+    });
+}
+- (void)downloadUpdate:(id)sender {
+    NSURL *folder=[self saverFolder];
+    if (!folder || !self.update) return;
+    void *handle=self.update;
+    NSString *updates=[folder URLByAppendingPathComponent:@"updates" isDirectory:YES].path;
+    self.updateButton.enabled=NO;
+    self.updateLine.stringValue=@"Downloading and checking against the signed update list…";
+    dispatch_async([self updateQueue],^{
+        unsigned char out[2048]={0};
+        int ok=ta_saver_update_download(handle,updates.fileSystemRepresentation,out,sizeof out);
+        NSString *text=[NSString stringWithUTF8String:(const char *)out] ?: @"";
+        dispatch_async(dispatch_get_main_queue(),^{
+            if (ok==1 && text.length) {
+                NSURL *file=[NSURL fileURLWithPath:text];
+                self.updateLine.stringValue=@"Downloaded and checked (size and SHA-256 match the signed update list). Finder shows the file; open it to install. macOS asks before anything changes.";
+                [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[file]];
+            } else {
+                self.updateLine.stringValue=[NSString stringWithFormat:@"The update was not downloaded: %@.",text.length ? text : @"unknown error"];
+                self.updateButton.enabled=YES;
+            }
+        });
+    });
 }
 - (void)closeOptions:(id)sender {[self.options.sheetParent endSheet:self.options];}
 @end
