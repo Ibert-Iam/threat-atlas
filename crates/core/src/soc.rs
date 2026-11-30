@@ -374,10 +374,10 @@ impl Renderer {
                     36,
                     70,
                     14,
-                    if self.web_mode {
+                    if self.saver_identity {
+                        "SCREENSAVER / GREYNOISE LIVE + OPTIONAL OSINT"
+                    } else if self.web_mode {
                         "SECURITY OPERATIONS / GREYNOISE LIVE / WEB"
-                    } else if self.saver_identity {
-                        "SECURITY OPERATIONS / GREYNOISE LIVE"
                     } else {
                         "SECURITY OPERATIONS / GREYNOISE LIVE + CLOUDFLARE RADAR"
                     },
@@ -395,10 +395,10 @@ impl Renderer {
             35,
             875,
             12,
-            if self.web_mode {
+            if self.saver_identity {
+                "GREYNOISE: RECEIVED RECORDS, NOT UNIQUE ATTACKS | OPTIONAL OSINT: SOURCE CARDS | TIMES UTC"
+            } else if self.web_mode {
                 "GREYNOISE: RECEIVED RECORDS, NOT UNIQUE ATTACKS | TIMES UTC | IBERT.SE/ATLASSOC"
-            } else if self.saver_identity {
-                "GREYNOISE: RECEIVED RECORDS, NOT UNIQUE ATTACKS | TIMES UTC"
             } else {
                 "GREYNOISE: RECEIVED RECORDS, NOT UNIQUE ATTACKS | RADAR: AGGREGATE SHARES | TIMES UTC"
             },
@@ -962,8 +962,8 @@ impl SocView {
         // Say that instead, and keep the boxes empty until there is data to show.
         let waiting = s.status == "WAITING";
         // The desktop line keeps the Radar state, so its waiting text is shorter to fit.
-        // The saver has no Radar, so it uses the same line as the web page.
-        let status_line = if self.options.web || self.options.saver_identity {
+        // The saver and the web page have no Radar, so they show the longer text.
+        let status_line = if self.options.saver_identity || self.options.web {
             let text = if waiting {
                 "WAITING FOR FIRST RECORDS"
             } else {
@@ -1201,9 +1201,21 @@ impl SocView {
         for (i, note) in [
             "TINT: TOP CLASS, 5 MIN",
             arcs_note,
-            "PIE AREA = RADAR SHARE",
-            "TARGETS ONLY IF SUPPLIED",
-            "CLICK COUNTRY TO FOCUS",
+            if self.options.saver_identity {
+                "NO CLOUDFLARE RADAR"
+            } else {
+                "PIE AREA = RADAR SHARE"
+            },
+            if self.options.saver_identity {
+                "OSINT: ATLAS SETTINGS"
+            } else {
+                "TARGETS ONLY IF SUPPLIED"
+            },
+            if self.options.saver_identity {
+                "COUNTRY FOCUS ROTATES"
+            } else {
+                "CLICK COUNTRY TO FOCUS"
+            },
         ]
         .iter()
         .filter(|note| {

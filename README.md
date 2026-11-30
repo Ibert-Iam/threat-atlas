@@ -106,6 +106,16 @@ signed, notarized and stapled. Historical ad-hoc packages remain unchanged.
 The signing process is described in [signing instructions](docs/SIGNING.md). Do not disable
 OS security protections to run an untrusted download.
 
+## Screensaver 0.4.x users: one-time manual upgrade
+
+The 0.4.x screensaver updaters pin the old release URLs and cannot follow the signed feed. Install the 0.8.0
+screensaver **manually once** (0.8.0 is not yet published). Keep a working 0.4.x copy until the new saver has been
+previewed and tested.
+
+After that, on Windows the screensaver's settings window checks the signed feed when you open it and offers **Update**;
+nothing installs without your approval. On macOS the screensaver's Options sheet does the same check; **Update**
+downloads the file, verifies it against the signed feed and shows it in Finder, where you open it to install.
+
 ## Automatic updates
 
 AtlasSOC Desktop 0.8.0 checks the signed update feed from **Settings → Updates** on Windows and macOS. The feed is a
