@@ -16,8 +16,8 @@ the macOS version runs inside Apple's screen-saver host.
 ## Upgrading from 0.4.x — one time only
 
 The 0.4.x updaters pin the old release URLs and cannot follow the new signed feed. Install the 0.8.0 package
-**manually once**. After that, the Windows settings window checks the signed feed when opened and offers **Update**;
-macOS updates are manual for now. Keep a working 0.4.x copy until the new saver has been previewed and tested in System
+**manually once**. After that, the Windows settings window and the macOS Options sheet check the signed feed when
+opened and offer **Update** (macOS shows the verified file in Finder to open). Keep a working 0.4.x copy until the new saver has been previewed and tested in System
 Settings or Screen Saver Settings.
 
 ## Limits

@@ -113,8 +113,8 @@ screensaver **manually once** (0.8.0 is not yet published). Keep a working 0.4.x
 previewed and tested.
 
 After that, on Windows the screensaver's settings window checks the signed feed when you open it and offers **Update**;
-nothing installs without your approval. The macOS screensaver does not use the signed feed yet: install new versions
-manually.
+nothing installs without your approval. On macOS the screensaver's Options sheet does the same check; **Update**
+downloads the file, verifies it against the signed feed and shows it in Finder, where you open it to install.
 
 ## Automatic updates
 
