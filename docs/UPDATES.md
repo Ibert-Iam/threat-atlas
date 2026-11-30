@@ -12,20 +12,16 @@ at noon daily, with missed runs caught up when the user next signs in. No passwo
 elevation or execution-policy bypass is used. Managed execution policies may
 require signing the PowerShell script as well as the SCR and MSI.
 
-macOS includes a compiled universal Swift helper inside the signed preview app.
-Its menu enables/disables a LaunchAgent. Enable requires a Developer ID signed app
-and an already installed, matching signed saver in `~/Library/Screen Savers`.
-The app is copied to `~/Applications` if needed. Launchd checks at login/load and
-every 24 hours. System-wide screen saver installations are not auto-updated.
+macOS no longer ships that Swift helper or the preview menu that installed it.
+The package does not contain `ThreatAtlasUpdater` and does not install a LaunchAgent.
+The screensaver's signed-feed check, opened from the Options sheet, is unchanged.
 
-Both use the fixed public `ibert-ai/threat-atlas` GitHub latest-stable-release API,
-HTTPS, strict three-part versions, and reject prereleases/downgrades. Failed
+Windows uses the fixed public `ibert-ai/threat-atlas` GitHub latest-stable-release API,
+HTTPS, strict three-part versions, and rejects prereleases and downgrades. Failed
 checks leave the current installation in place. Windows defers when ThreatAtlas
-runs; macOS also defers for screen saver hosts, System Settings and the preview.
-An update may therefore wait for a later daily check. No lock/idle/password
-preferences are changed and no process is forcibly terminated. macOS uses staged
-bundle replacement and rollback on an installation error; Windows uses MSI
-transaction rollback. A Mac update takes effect on the next saver launch.
+runs, so an update may wait for a later daily check. No lock, idle or password
+preferences are changed and no process is forcibly terminated. Windows uses MSI
+transaction rollback.
 
 ## Release contract and trust
 
@@ -37,12 +33,10 @@ transaction rollback. A Mac update takes effect on the next saver launch.
   name stays the same. Update MSI ProductVersion and DocsVersion every release;
   keep the UpgradeCode.
 - Mac asset: `ThreatAtlas-macOS.zip`, containing `ThreatAtlasSOC.saver` and
-  `Threat Atlas SOC.app` with the embedded updater. Both bundle versions must
-  match the release tag. Sign nested components before the app using a Developer
-  ID Application identity; notarize and staple the app before packaging. The
-  updater checks Apple Developer ID signatures, exact bundle identifiers and the
-  installed Team ID, plus Gatekeeper assessment of the candidate app. Keep these
-  identifiers stable. A Team ID change requires a manual trusted upgrade.
+  `Threat Atlas SOC.app`. The app does not embed `ThreatAtlasUpdater`. Both bundle
+  versions must match the release tag. Sign nested components before the app using
+  a Developer ID Application identity; notarize and staple the app before packaging.
+  Keep the saver bundle identifier stable. A Team ID change requires a manual trusted upgrade.
 - GitHub API metadata/checksums alone never authorize installation. Unsigned,
   ad-hoc-signed, wrong-publisher or rejected artifacts fail closed. Never disable
   these checks to ship a preview. CI artifacts are not update sources.
@@ -53,15 +47,18 @@ Windows: `%LOCALAPPDATA%\ThreatAtlas\update-status.txt`. The all-users MSI does 
 updates** before uninstalling. If omitted, the orphaned task removes itself at
 its next run when it finds the saver absent.
 
-macOS: `~/Library/Logs/ThreatAtlas-update.log`. Disable in the preview menu before
-removing the app/saver. Manual removal: unload
-`~/Library/LaunchAgents/dev.threatatlas.updater.plist` with `launchctl bootout`,
-then delete that plist. Disabling does not remove the installed app or saver.
+macOS: the preview menu no longer enables or disables updates. An older install
+that did enable them can still have `~/Library/LaunchAgents/dev.threatatlas.updater.plist`
+pointing at `~/Applications/Threat Atlas SOC.app/Contents/MacOS/ThreatAtlasUpdater`.
+This package does not contain that binary and does not remove the agent. Unload it
+with `launchctl bootout`, then delete the plist. `~/Library/Logs/ThreatAtlas-update.log`
+may remain from the old helper. Removing the agent does not remove the installed app or saver.
 
 ## Required release validation
 
 In addition to compile/parser/version tests, test a signed N → N+1 upgrade on a
-clean Windows user and Intel/Apple Silicon Mac. Verify enabled/disabled scheduling,
+clean Windows user and Intel/Apple Silicon Mac. On macOS, confirm the package contains
+no `ThreatAtlasUpdater`. Verify enabled/disabled scheduling,
 existing saver selection and password settings, active saver deferral, offline
 retry, unchanged-version no-op, rejected unsigned/wrong-signer/older/prerelease
 artifacts, interrupted download, failed install rollback, and uninstall cleanup.
