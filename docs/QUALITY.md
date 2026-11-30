@@ -73,9 +73,13 @@ Three informational advisories are explicitly reviewed in `.cargo/audit.toml`:
 | RUSTSEC-2024-0370 | proc-macro-error 1.0.4 | Unmaintained macro on the Linux GTK dependency branch; not used by supported builds. |
 | RUSTSEC-2026-0192 | ttf-parser 0.25.1 | Unmaintained fontdue dependency; parses only the immutable bundled font, never network/user fonts. Plan migration to a maintained font stack. |
 
+chrono (RUSTSEC-2026-0543, unmaintained) was replaced by jiff in the core and its exception removed (#119).
+
 Both unfiltered and reviewed audit outputs are included in `evidence/`.
 The CI audit fails on new, unreviewed warnings/vulnerabilities. These exceptions
 must be revisited when updating dependencies or adding Linux/custom-font support.
+The PR/push audit runs in `build.yml`; `.github/workflows/audit.yml` runs the same
+pinned `cargo-audit 0.22.2` daily at 04:17 UTC and can be started manually.
 
 ## Hardening round for 0.8.0-rc.1
 
@@ -135,6 +139,100 @@ to 348, threads 12 to 9, CPU time 586 s in total (about 13 % of one core on aver
 The owner set the soak length to one hour for RC1; this is not a multi-hour soak. A second PC was assigned a
 30-minute soak; it is not part of this record unless its report is added to the release record.
 
+## Security review RC2 (part 1)
+
+Done 24 November 2026 for AtlasSOC 0.8.0-rc.2 (release gate 2), by the coding lead. This is the author-side
+review; the independent review is a separate gate item. Nothing here is a guarantee that the program is free of
+faults.
+
+**Scope.** Every change merged between tag `atlassoc-v0.8.0-rc.1` (4434b91) and `main` at 4807d49 in `crates`,
+`private-beta`, `scripts`, `.github` and `Cargo.lock` (56 files, about 6,600 lines added). Order of attention:
+the update path (`update_feed.rs`, `update_check.rs`, `feed_signature.rs`, Windows `soc_updates.rs` and
+`soc_update.rs`), the C interfaces (`saver_ffi.rs`, `saver.rs`, `osint_ffi.rs`), settings and state files
+(`saver_config.rs`, `soc_config.rs`), OSINT parsers and the worker, WinHTTP (`soc_radar.rs`), key handling
+(Credential Manager in `saver_host.rs`), the scripts (`get-latest.ps1`, `get-latest.sh`, `update_feed.py`,
+`update-atlassoc.ps1`, `sign-release-windows.ps1`) and the workflows. Open pull requests #143, #146, #152, #155,
+#156, #157, #158 and #159 were read only for what this code depends on (#148 is already merged and in scope).
+
+**Method.** Manual reading of the full diff with a threat model of: a network attacker, a compromised or
+replayed feed, a stolen delegated signing key, a malicious GitHub release (repository write access), hostile
+OSINT payloads, and a host program misusing the C interface. Each finding below was traced to the code path
+that reaches it. `cargo fmt --check`, `cargo test --workspace --locked` and `cargo clippy -D warnings` pass at
+4807d49.
+
+**What holds.** The feed signature check is strict and fails closed: only R1 or an unexpired R1-signed
+delegation is trusted, delegations cannot reach more than 400 days ahead, domain-separation strings stop a feed
+signature from counting as a delegation, the signature line format is exact and size-capped. The check order
+(trust root, signature, parse, timestamp, rollback mark) is correct, the rollback mark only moves forward and
+only after acceptance, and a failed download is reported as failed, never as up to date. Download URLs taken from the feed are
+compared by parsed parts (owner, repository, tag, file name), not by prefix, in Rust, Python and PowerShell
+alike. The saver reads the settings file with a size cap, drops unknown source ids, validates watch domains
+again in the worker, and requests nothing while every source is off. Keys come from Credential Manager
+in memory only; the C key callback is bounded by its capacity and its scratch buffer is cleared.
+
+**Findings.**
+
+| # | Severity | Where | Failure scenario | Fix | State |
+|---|---|---|---|---|---|
+| 1 | Medium | `crates/windows/src/soc_update.rs:173`, `scripts/update-atlassoc.ps1:49,119` | Settings → Updates offers a version from the signed feed, but "Install with the update script" ignores that offer: the script picks the newest release from the unauthenticated GitHub releases API and checks its SHA-256 against the digest GitHub itself reports. Anyone who can publish a release (a leaked repository token) gets that file installed, a withdrawn version can be installed, and the feed signature protects nothing at install time. Windows builds are not code-signed, so nothing else catches it. | Download exactly the asset the signed feed selected, check its size and the feed's SHA-256, and stop running the script from the app. | Open at 4807d49; fixed by PR #156 (download, verify, hand over to the installer; the app no longer runs the script). **The RC2 commit must contain #156.** |
+| 2 | Low | `crates/windows/src/soc_radar.rs:404` | `https_get_public` follows any redirect, including HTTPS → HTTP, so a redirecting public source could be read over plain HTTP. No key travels on this path. | Refuse redirects that leave HTTPS. | Open at 4807d49; fixed by PR #156 (hardening part). |
+| 3 | Low | `scripts/get-latest.sh:57`, `scripts/get-latest.ps1:92` | The download scripts still refuse to run without `--allow-unsigned-feed` / `-AllowUnsignedFeed` and then trust the feed by HTTPS alone. Now that the feed is signed, a user of the scripts gets less protection than the apps. Explicit opt-in, and documented. | Verify `feed.json.sig` in the scripts (or point users to the apps) once signing is live. | Open, follow-up. |
+| 4 | Low | `scripts/get-latest.ps1:102,126` | The feed size cap is checked after the whole response is read, and the asset download has no size cap until it completes (the size and hash are checked afterwards, so nothing unverified is kept). A hostile server can only waste bandwidth and disk until the timeout. | Stream with a byte limit. | Open, follow-up. |
+| 5 | Low | `crates/core/src/feed_signature.rs:184` | Delegation expiry uses the device clock. A device whose clock is set back keeps trusting an expired (possibly stolen) delegated key. Needs both a wrong clock and control of the published feed. | Accepted by design (no trusted time source); the rollback mark limits replay. | Accepted. |
+| 6 | Low | `crates/core/src/saver.rs:162-216`, `crates/core/src/saver_ffi.rs:144` | Only `ta_saver_new`, `ta_saver_frame`, `ta_saver_worker_start` and `ta_saver_worker_reload` are wrapped in `catch_unwind`. A panic inside `set_intel`, `fit*`, `drop` or `worker_stop` aborts the host process (defined behaviour since Rust 1.81, so no memory unsafety). | Wrap the remaining exports, or document abort-on-panic. | Open, follow-up. |
+| 7 | Low | `crates/core/src/saver_ffi.rs:38` | Resolved API keys are plain `String`s; they are not wiped from memory on drop. Readable only by a process with the same user's rights. | Optional: a zeroising wrapper. | Accepted. |
+| 8 | Low | `crates/core/src/feed.rs:271` | A hung DNS lookup leaves its detached thread running; repeated reconnects during a long DNS outage add one thread each until the lookups return. Bounded by the reconnect back-off. | None needed now; noted for soak tests. | Accepted. |
+| 9 | Info | `.github/workflows/audit.yml:15`, `build.yml`, `agent-health.yml` | `actions/checkout` keeps its default `persist-credentials: true`; most jobs have read-only `contents` permission. Two have `contents: write`: the manual `publish` job (`build.yml:115`) and `agent-health.yml:16`; where they check out the repository, a write token stays on the runner until the job ends. | Add `persist-credentials: false` where no push follows. | Open, hygiene. |
+
+No High finding. One Medium, open at 4807d49 and closed for RC2 only if the RC2 commit contains PR #156.
+
+**Dependencies on open pull requests.**
+- #156 closes findings 1 and 2. #157 is stacked on #152 and #156 and contains the same Windows change, so #156
+  should merge first and #157 then reduces to its macOS part.
+- #155 adds a `test-feed` Cargo feature that reads a test trust root and feed path from the environment. It is
+  safe only while release builds never enable that feature. The switch now lives in the core
+  (`update_test_feed.rs`) and serves macOS too; `private-beta/cloudflare-macos/build.sh` and
+  `scripts/build-windows-soc.ps1` refuse to package a binary that contains it.
+- #143 and #159 change `update_check.rs` and add the signing tool and the daily feed check; #152 adds the macOS
+  update FFI (`update_ffi.rs`) that #157 extends. These are outside part 1 and need their own review before
+  merge.
+- `scripts/update_feed.py` builds a feed without `signing_keys`; the signing step in #143 has to add the
+  delegation, or apps will accept only a feed signed directly with R1.
+
+## Hardening round for 0.8.0-rc.2 (Gate 3)
+
+Released as **AtlasSOC 0.8.0 stable, build 17** on 26 November 2026: the same code as candidate `1b52a34`, with only the
+version identity, the help-link tag and docs changed.
+
+Candidate `1b52a34` (threat-atlas `main`, 26 Nov 2026). The scope is everything since `atlassoc-v0.8.0-rc.1` (`4434b91`).
+
+**Numbers, before (rc.1) and after (rc.2 candidate):**
+
+| Measure | rc.1 | rc.2 candidate | Note |
+|---|---|---|---|
+| Workspace tests (`cargo test --workspace`) | 185 | 284 (+6 in the robustness PR) | updater, download/verify, time zones, test-feed confinement |
+| Update parser fuzz/property tests | – | 6 (random, mutated, pathological; 3 properties) | `crates/core/tests/update_parsers_robustness.rs` |
+| macOS desktop app, 1 h soak, memory (RSS) | – | 162 → 101 MB, last-30-min median 115 MB, falling | `b7527a5`, M1, macOS 27.2.1 |
+| macOS desktop app, 1 h soak, CPU (% of one core) | – | median 37 %; 63–97 % for about 8 min after start, then 30–46 % | the same run |
+| Windows desktop app, soak (private memory) | – | peak 51.7 MB, stable, single instance; run cut short and passed on Robert's (owner) order, 26 Nov | `b7527a5`, Windows 11 Pro 26300; memory rule: never over 100 MB, under 70 MB fine, ~55 MB average |
+
+**Windows note:** the Windows soak and acceptance ran on Billy's build of `b7527a5`. The release commit adds only tao 0.37.3, webpki-roots 1.0.12 and docs. CI on the release commit runs the Windows offline launch test and the installer install/upgrade/uninstall test on its own Windows build. Not run by hand: the menus (no input injection on the test host), an upgrade from the RC1 package, and Windows 10.
+
+**CPU note:** an earlier run on `cbb9b28` held 70–100 % for 30 minutes and recovered on its own. The `b7527a5` run showed only an 8-minute peak after start. Both recover without intervention and memory does not grow. This is recorded as ⚠️ for a targeted look at Realtime arc pacing (PR 146) after RC2. It does not block.
+
+**Unsafe audit:** 31 lines containing `unsafe` were added since rc.1.
+- **FFI entry points** (`saver.rs`, `saver_ffi.rs`, `update_ffi.rs`): every entry point accepts null and documents its `# Safety` contract. Byte and string inputs are length-bounded or checked as UTF-8.
+- **Windows** (`soc_host.rs`, `soc_update.rs`): Win32 calls (`MessageBoxW`, `IsWindow`, menus) only on handles the app created or checked.
+- **Counting allocator:** in `examples/saver_memory.rs` only, never shipped.
+- **Open:** Low finding 6 from part 1, `catch_unwind` missing on some saver FFI entry points. A follow-up; it does not block.
+
+**Dependencies:** webpki-roots 1.0.12 and tao 0.37.3 merged into the candidate (Robert: no old frameworks).
+- The RustSec audit and Dependabot are green.
+- The one open Dependabot alert (glib, medium) is not compiled for any target: `cargo tree -i glib --target <t>` is empty for Windows, macOS (arm64 and x86_64) and Linux. It is only a Linux GTK lockfile entry of tao.
+- `THIRD-PARTY-NOTICES.txt` is regenerated for the new versions.
+
+**Security sub-tasks** (workflow 3a): every RC2 work package ✅ or ⚠️, with no 🚨 open (#101).
+
 ## Still requiring acceptance testing
 
 - MSI installation, upgrade, rollback, user-launched setup and uninstallation on
@@ -148,11 +246,11 @@ The owner set the soak length to one hour for RC1; this is not a multi-hour soak
   hardware, offline/resume behavior and extended memory/CPU soak testing.
 - Provider authorization/terms for public distribution. Code licensing does not
   license the upstream feed. No automatic feed-freshness authenticity proof exists.
-- DNS resolution is delegated to the OS and can delay background-worker shutdown.
-  Network connect/read/write operations otherwise have explicit timeouts; do not
-  claim immediate shutdown or zero background traffic after stopping a session.
-- Developer ID/notarization and Windows Authenticode signing are not configured.
-  Published 0.4.0 and development builds remain ad-hoc signed on Mac and unsigned on Windows.
+- DNS resolution is bounded to 5 s and the feed worker stops within 100 ms while DNS is
+  pending (0.8.0-rc.2); a blocked resolver thread may still finish in the background.
+- macOS releases are Developer ID signed and notarised (team 7NXP86HMVH); local
+  development builds are ad-hoc. Windows builds stay unsigned (Robert, 24 Nov 2026); the
+  update path verifies size and SHA-256 against the signed feed instead.
 
 Re-run these checks after dependencies or implementation change. Keep prior
 known-working releases available until the candidate passes platform acceptance.

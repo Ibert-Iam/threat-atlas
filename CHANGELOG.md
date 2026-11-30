@@ -1,3 +1,37 @@
+## Screensaver 0.8.0 — shared saver core
+
+- macOS screensaver moves to the shared AtlasSOC saver core and the same SOC view as Windows.
+- Optional OSINT cards appear when the source is enabled in AtlasSOC. On Windows, sources that need a key use the key
+  AtlasSOC saved in Credential Manager; the macOS saver never reads the Keychain, so those stay off there.
+- Cloudflare Radar and click-only lookups are not part of the screensaver.
+- 0.4.x users need one manual 0.8.0 install. After that, the screensaver's settings (Windows dialog, macOS Options
+  sheet) check the signed feed and offer **Update**; on macOS the verified file is shown in Finder to open.
+
+## AtlasSOC Desktop 0.8.0 — stable, 26 November 2026, build 17
+
+Stable release for Windows x64 (unsigned) and macOS 14+ (Developer ID signed and notarised). It is the tested 0.8.0-rc.2
+code (candidate `1b52a34`) with only the version identity changed; rc.2 was not published separately. Everything
+below under 0.8.0-rc.2 and 0.8.0-rc.1 is in this release.
+
+## AtlasSOC Desktop 0.8.0-rc.2 — release candidate 2, 26 November 2026, build 16
+
+Pre-release (not the latest stable) for Windows x64 (unsigned) and macOS 14+ (Developer ID signed and notarised).
+
+- Settings → Updates on Windows and macOS: a daily check of the signed update feed (Ed25519, offline owner key with
+  delegated signing key), channels Stable / Release Candidates / Betas, and a clear result for every outcome. A failed
+  check is never shown as "up to date".
+- Download and verify: the installer or app named in the signed feed is downloaded only after a click and checked
+  for exact size and SHA-256. On macOS it must also carry the official Developer ID and pass Gatekeeper. The Windows
+  installer opens in its normal window, and on macOS the checked app is shown in Finder. Nothing installs silently.
+- Stability: the feed worker stops promptly even when DNS is slow.
+- Realtime mode: sampled real observation arcs are spread across incoming batches, with at most one second of visual
+  delay; receipt counters and source timestamps remain unchanged.
+- Dependencies: webpki-roots 1.0.12 (TLS root certificates) and tao 0.37.3 (Windows window layer).
+- Map: compass and hourly time-zone labels, each on its zone's meridian; the viewer's own zone shows the real local hour from the system clock (civil time zone and daylight saving time), in gold.
+- Fixes: help links in the Windows and macOS apps point to the public repository.
+- Hardening: dependency audit in CI.
+- Not in this release: Windows code signing.
+
 ## AtlasSOC Desktop 0.8.0-rc.1 — release candidate 1, 16 November 2026, build 15
 
 - Pre-release (not the latest stable) for Windows x64 (installer and portable ZIP, unsigned) and macOS 14+. No Linux build.

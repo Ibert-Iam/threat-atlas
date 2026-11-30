@@ -34,6 +34,12 @@ use std::{
 };
 
 static FETCH: std::sync::OnceLock<Fetch> = std::sync::OnceLock::new();
+// Tests run several workers in one process. Each worker keeps the fetch it was started with,
+// so one test's requests are not counted as another's. Release builds keep the process-wide hook.
+#[cfg(test)]
+thread_local! {
+    static LOCAL_FETCH: std::cell::Cell<Option<Fetch>> = const { std::cell::Cell::new(None) };
+}
 
 /// Fetches with the function the host supplied at start. No answer when none was set.
 /// POST hook, set by the host next to the GET hook. Without it a source that needs POST says so.
@@ -55,6 +61,10 @@ fn post_public(
 }
 
 fn fetch_public(host: &str, path: &str, headers: &str, max_bytes: usize) -> Option<Reply> {
+    #[cfg(test)]
+    if let Some(fetch) = LOCAL_FETCH.with(|slot| slot.get()) {
+        return fetch(host, path, headers, max_bytes);
+    }
     (FETCH.get()?)(host, path, headers, max_bytes)
 }
 
@@ -203,10 +213,9 @@ pub struct LookupView {
 struct Cache {
     kev: Vec<KevWithEpss>,
     kev_updated_ms: u64,
-    /// About 400,000 scores. Kept in its own file (`osint-epss.json`) so the small cache is not rewritten
-    /// with 25 MB every time a source updates; still read from an older cache file.
-    #[serde(skip_serializing)]
-    epss: Vec<EpssScore>,
+    /// The EPSS scores themselves (about 400,000, 25 MB as JSON) live only in their own file (`osint-epss.json`)
+    /// and are never held in memory: the KEV join reads the few it needs from that file. An `epss` list in an older
+    /// cache file is moved to that file once at start.
     epss_updated_ms: u64,
     tor: Vec<IpAddr>,
     tor_updated_ms: u64,
@@ -293,7 +302,13 @@ impl Osint {
         let worker_keys = keys.clone();
         let watch = Arc::new(Mutex::new(Vec::new()));
         let worker_watch = watch.clone();
-        thread::spawn(move || worker(directory, state, rx, switches, worker_keys, worker_watch));
+        thread::spawn(move || {
+            #[cfg(test)]
+            LOCAL_FETCH.with(|slot| slot.set(Some(fetch)));
+            #[cfg(not(test))]
+            let _ = fetch;
+            worker(directory, state, rx, switches, worker_keys, worker_watch);
+        });
         Self {
             shared,
             wake,
@@ -338,6 +353,45 @@ impl Osint {
         count
     }
 
+    /// Applies switches, keys and watch list as one update and wakes the worker once. All three are written while
+    /// holding their locks together (always in the order switches, keys, watch), and the worker reads the ones it
+    /// needs for a request under the same locks in the same order (`snapshot_key`, `snapshot_watch`). A request
+    /// therefore sees either the old settings or the new ones, never a removed domain with a new key or a source
+    /// that is off with a new key.
+    pub fn apply_config(
+        &self,
+        enabled: Vec<String>,
+        keys: Vec<(Source, Option<String>)>,
+        watch: Vec<String>,
+    ) {
+        let mut list = osint_certstream::WatchList::default();
+        for d in &watch {
+            let _ = list.add(d);
+        }
+        let watch = list.domains().to_vec();
+        let wanted: BTreeMap<String, String> = keys
+            .into_iter()
+            .filter_map(|(source, key)| {
+                let key = key?.trim().to_owned();
+                (!key.is_empty()).then(|| (osint::source_spec(source).id.to_owned(), key))
+            })
+            .collect();
+        {
+            let mut e = self.enabled.lock().unwrap();
+            let mut k = self.keys.lock().unwrap();
+            let mut w = self.watch.lock().unwrap();
+            *e = enabled;
+            *k = wanted;
+            *w = watch;
+        }
+        let _ = self.wake.send(Command::Refresh);
+    }
+
+    /// The certificate watch list in use.
+    pub fn watch(&self) -> Vec<String> {
+        self.watch.lock().unwrap().clone()
+    }
+
     pub fn view(&self) -> View {
         self.shared.lock().unwrap().clone()
     }
@@ -380,6 +434,36 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
         return None;
     }
     serde_json::from_slice(&fs::read(path).ok()?).ok()
+}
+
+/// EPSS scores for these KEV entries only, from the saved EPSS file (none when it is missing or unreadable).
+fn kev_scores(epss_file: &Path, entries: &[osint::KevEntry]) -> Vec<EpssScore> {
+    let wanted: std::collections::HashSet<&str> = entries.iter().map(|e| e.cve.as_str()).collect();
+    let Ok(meta) = fs::metadata(epss_file) else {
+        return Vec::new();
+    };
+    if meta.len() > 64 * 1024 * 1024 {
+        return Vec::new();
+    }
+    fs::read(epss_file)
+        .ok()
+        .and_then(|bytes| osint::epss_for(&bytes, &wanted).ok())
+        .unwrap_or_default()
+}
+
+/// Older cache files carried the EPSS list inline. Move it to its own file once, so it is never loaded with the cache.
+fn migrate_epss(cache_path: &Path, epss_file: &Path) {
+    #[derive(Deserialize)]
+    struct Legacy {
+        #[serde(default)]
+        epss: Vec<EpssScore>,
+    }
+    if epss_file.exists() {
+        return;
+    }
+    if let Some(legacy) = read_json::<Legacy>(cache_path).filter(|l| !l.epss.is_empty()) {
+        save(epss_file, &legacy.epss);
+    }
 }
 
 fn save<T: Serialize>(path: &Path, value: &T) {
@@ -698,6 +782,39 @@ fn poll_otx(key: &str, since_ms: u64) -> Result<OtxSummary, (OtxError, Option<u6
     })
 }
 
+/// The key for `source` as the settings stand right now, or `None` when the source is off or has no key. Reads the
+/// switches and the keys under both locks (same order as `apply_config`).
+fn snapshot_key(
+    enabled: &Mutex<Vec<String>>,
+    keys: &Mutex<BTreeMap<String, String>>,
+    source: Source,
+) -> Option<String> {
+    let e = enabled.lock().unwrap();
+    let k = keys.lock().unwrap();
+    if !is_enabled(&e, source) {
+        return None;
+    }
+    k.get(osint::source_spec(source).id).cloned()
+}
+
+/// The certificate watch list and the key as one coherent pair; empty and `None` while the source is off.
+fn snapshot_watch(
+    enabled: &Mutex<Vec<String>>,
+    keys: &Mutex<BTreeMap<String, String>>,
+    watch: &Mutex<Vec<String>>,
+) -> (Vec<String>, Option<String>) {
+    let e = enabled.lock().unwrap();
+    let k = keys.lock().unwrap();
+    let w = watch.lock().unwrap();
+    if !is_enabled(&e, Source::CertStream) {
+        return (Vec::new(), None);
+    }
+    (
+        w.clone(),
+        k.get(osint::source_spec(Source::CertStream).id).cloned(),
+    )
+}
+
 fn worker(
     directory: PathBuf,
     shared: Arc<Mutex<View>>,
@@ -712,9 +829,7 @@ fn worker(
     let cache_path = directory.join("osint-cache.json");
     let mut gates: Gates = read_json(&state_path).unwrap_or_default();
     let mut cache: Cache = read_json(&cache_path).unwrap_or_default();
-    if cache.epss.is_empty() {
-        cache.epss = read_json(&directory.join(EPSS_FILE)).unwrap_or_default();
-    }
+    migrate_epss(&cache_path, &directory.join(EPSS_FILE));
     let mut notes: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
     let mut last_internetdb: Option<u64> = None;
     let mut abuse_memory: BTreeMap<String, (u64, CheckResult)> = BTreeMap::new();
@@ -742,10 +857,10 @@ fn worker(
             let saved = validators(&gates, Source::Epss);
             match get(EPSS_HOST, EPSS_PATH, MAX_EPSS_BYTES, &saved) {
                 Ok(Some(fetched)) => {
-                    match gunzip(&fetched.body).and_then(|csv| osint::parse_epss(&csv)) {
-                        Ok(scores) => {
-                            save(&directory.join(EPSS_FILE), &scores);
-                            cache.epss = scores;
+                    match gunzip(&fetched.body).and_then(|csv| osint::epss_csv_to_json(&csv)) {
+                        Ok((json, _count)) => {
+                            let _ = write_atomic(&directory.join(EPSS_FILE), &json);
+                            drop(json);
                             cache.epss_updated_ms = now;
                             remember(&mut gates, Source::Epss, &fetched);
                             gate(&mut gates, Source::Epss).success(now, epss_spec.min_interval_ms);
@@ -779,7 +894,8 @@ fn worker(
             match get(KEV_HOST, KEV_PATH, MAX_KEV_BYTES, &saved) {
                 Ok(Some(fetched)) => match osint::parse_kev(&fetched.body) {
                     Ok(entries) => {
-                        cache.kev = osint::join_kev_epss(entries, cache.epss.clone(), KEV_LIMIT);
+                        let scores = kev_scores(&directory.join(EPSS_FILE), &entries);
+                        cache.kev = osint::join_kev_epss(entries, scores, KEV_LIMIT);
                         cache.kev_updated_ms = now;
                         remember(&mut gates, Source::CisaKev, &fetched);
                         gate(&mut gates, Source::CisaKev).success(now, kev_spec.min_interval_ms);
@@ -1088,7 +1204,7 @@ fn worker(
 
         let otx_spec = osint::source_spec(Source::Otx);
         if on(Source::Otx) && gate(&mut gates, Source::Otx).due(now) {
-            let key = keys.lock().unwrap().get(otx_spec.id).cloned();
+            let key = snapshot_key(&enabled, &keys, Source::Otx);
             match key {
                 None => {
                     notes.insert(
@@ -1130,7 +1246,7 @@ fn worker(
 
         let urlhaus_spec = osint::source_spec(Source::Urlhaus);
         if on(Source::Urlhaus) && gate(&mut gates, Source::Urlhaus).due(now) {
-            let key = keys.lock().unwrap().get(urlhaus_spec.id).cloned();
+            let key = snapshot_key(&enabled, &keys, Source::Urlhaus);
             match key {
                 None => {
                     notes.insert(
@@ -1206,7 +1322,7 @@ fn worker(
 
         let threatfox_spec = osint::source_spec(Source::ThreatFox);
         if on(Source::ThreatFox) && gate(&mut gates, Source::ThreatFox).due(now) {
-            let key = keys.lock().unwrap().get(threatfox_spec.id).cloned();
+            let key = snapshot_key(&enabled, &keys, Source::ThreatFox);
             match key {
                 None => {
                     notes.insert(
@@ -1281,10 +1397,8 @@ fn worker(
             dirty = true;
         }
 
-        let ct_spec = osint::source_spec(Source::CertStream);
         if on(Source::CertStream) {
-            let domains = watch.lock().unwrap().clone();
-            let key = keys.lock().unwrap().get(ct_spec.id).cloned();
+            let (domains, key) = snapshot_watch(&enabled, &keys, &watch);
             // Forget domains that are no longer watched.
             let before = cache.ct.len();
             cache.ct.retain(|d, _| domains.contains(d));
@@ -1435,6 +1549,46 @@ fn worker(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn requests_see_one_generation_of_settings() {
+        let worker = Osint::start(
+            std::env::temp_dir().join("atlas-snapshot"),
+            Vec::new(),
+            |_, _, _, _| None,
+        );
+        let ct = osint::source_spec(Source::CertStream).id.to_string();
+        worker.apply_config(
+            vec![ct.clone()],
+            vec![(Source::CertStream, Some("old-key-0123456789".into()))],
+            vec!["old.example".into()],
+        );
+        let (domains, key) = snapshot_watch(&worker.enabled, &worker.keys, &worker.watch);
+        assert_eq!(domains, vec!["old.example".to_string()]);
+        assert_eq!(key.as_deref(), Some("old-key-0123456789"));
+        worker.apply_config(
+            vec![ct],
+            vec![(Source::CertStream, Some("new-key-0123456789".into()))],
+            vec!["new.example".into()],
+        );
+        let (domains, key) = snapshot_watch(&worker.enabled, &worker.keys, &worker.watch);
+        assert_eq!(domains, vec!["new.example".to_string()]);
+        assert_eq!(key.as_deref(), Some("new-key-0123456789"));
+        // Switched off: no domain and no key are handed out, whatever is stored.
+        worker.apply_config(
+            Vec::new(),
+            vec![(Source::CertStream, Some("new-key-0123456789".into()))],
+            vec!["new.example".into()],
+        );
+        assert_eq!(
+            snapshot_watch(&worker.enabled, &worker.keys, &worker.watch),
+            (Vec::new(), None)
+        );
+        assert_eq!(
+            snapshot_key(&worker.enabled, &worker.keys, Source::Otx),
+            None
+        );
+    }
+
     use super::*;
 
     #[test]
@@ -1453,6 +1607,50 @@ mod tests {
         assert!(!is_enabled(&["first-epss".to_string()], Source::CisaKev));
     }
 
+    #[test]
+    fn kev_join_reads_only_its_scores_from_the_epss_file_and_old_caches_move_there() {
+        let dir = std::env::temp_dir().join(format!("atlas-epss-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let (cache_path, epss_file) = (dir.join("osint-cache.json"), dir.join(EPSS_FILE));
+        let score = |cve: &str, epss| EpssScore {
+            cve: cve.into(),
+            epss,
+            percentile: 0.5,
+        };
+        // An older cache with the list inline: moved to its own file, and the cache itself still loads.
+        let legacy = serde_json::json!({
+            "kev_updated_ms": 7,
+            "epss": [score("CVE-2026-0001", 0.9), score("CVE-2026-0002", 0.1), score("CVE-2020-9999", 0.5)],
+        });
+        fs::write(&cache_path, serde_json::to_vec(&legacy).unwrap()).unwrap();
+        migrate_epss(&cache_path, &epss_file);
+        assert!(epss_file.exists());
+        assert_eq!(read_json::<Cache>(&cache_path).unwrap().kev_updated_ms, 7);
+        let kev: Vec<osint::KevEntry> = serde_json::from_value(serde_json::json!([
+            {"cveID": "CVE-2026-0002"}, {"cveID": "CVE-2026-0001"}, {"cveID": "CVE-2026-0003"}
+        ]))
+        .unwrap();
+        let mut scores = kev_scores(&epss_file, &kev);
+        scores.sort_by(|a, b| a.cve.cmp(&b.cve));
+        assert_eq!(
+            scores,
+            vec![score("CVE-2026-0001", 0.9), score("CVE-2026-0002", 0.1)]
+        );
+        let joined = osint::join_kev_epss(kev.clone(), scores, KEV_LIMIT);
+        assert_eq!(joined[0].kev.cve, "CVE-2026-0001");
+        assert!(joined[2].epss.is_none());
+        // A second start does not overwrite the file, and no file means no scores.
+        fs::write(&epss_file, b"[]").unwrap();
+        migrate_epss(&cache_path, &epss_file);
+        assert!(kev_scores(&epss_file, &kev).is_empty());
+        fs::remove_file(&epss_file).unwrap();
+        fs::write(&cache_path, b"{}").unwrap();
+        migrate_epss(&cache_path, &epss_file);
+        assert!(!epss_file.exists() && kev_scores(&epss_file, &kev).is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
     static SEEN: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
@@ -1467,6 +1665,8 @@ mod tests {
     #[test]
     fn nothing_is_requested_while_every_source_is_off() {
         use std::sync::atomic::Ordering::SeqCst;
+        CALLS.store(0, SeqCst);
+        SEEN.lock().unwrap().clear();
         let dir = std::env::temp_dir().join(format!("atlassoc-offtest-{}", std::process::id()));
         let worker = Osint::start(dir.clone(), Vec::new(), counting_fetch);
         worker.lookup("1.1.1.1".parse().unwrap());

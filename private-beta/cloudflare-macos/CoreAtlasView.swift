@@ -118,6 +118,39 @@ final class CoreAtlas {
     }
 }
 
+/// Preferred content minimum. It is reduced so the window frame, including the title bar,
+/// never exceeds the monitor work area. A non-finite or empty work area keeps the preferred size.
+enum WindowMinimum {
+    static let preferredWidth: CGFloat = 1000
+    static let preferredHeight: CGFloat = 760
+    /// Content size that fits `workWidth` x `workHeight` after `titleBarHeight` is removed.
+    /// The title bar sits outside the content, so clamping to the whole visible frame would
+    /// make the window taller than the work area.
+    static func size(workWidth: CGFloat, workHeight: CGFloat, titleBarHeight: CGFloat = 0) -> CGSize {
+        let bar = titleBarHeight.isFinite && titleBarHeight > 0 ? titleBarHeight : 0
+        guard workWidth.isFinite, workHeight.isFinite, workWidth >= 1, workHeight >= 1 else {
+            return CGSize(width: preferredWidth, height: preferredHeight)
+        }
+        let height = max(1, workHeight - bar)
+        return CGSize(width: min(preferredWidth, workWidth), height: min(preferredHeight, height))
+    }
+    /// Height of a standard titled window's title bar, from AppKit's frame conversion.
+    static func titleBarHeight() -> CGFloat {
+        let frame = NSRect(x: 0, y: 0, width: 400, height: 300)
+        let style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
+        let content = NSWindow.contentRect(forFrameRect: frame, styleMask: style)
+        let bar = frame.height - content.height
+        return bar.isFinite && bar > 0 ? bar : 0
+    }
+    static func current() -> CGSize {
+        guard let screen = NSApp.keyWindow?.screen ?? NSScreen.main else {
+            return CGSize(width: preferredWidth, height: preferredHeight)
+        }
+        let area = screen.visibleFrame.size
+        return size(workWidth: area.width, workHeight: area.height, titleBarHeight: titleBarHeight())
+    }
+}
+
 /// Aspect-fit placement of the frame inside a view, and the inverse mapping for the mouse.
 struct FrameFit {
     let scale: CGFloat, origin: CGPoint

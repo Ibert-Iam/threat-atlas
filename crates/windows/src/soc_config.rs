@@ -52,6 +52,22 @@ impl Theme {
     }
 }
 
+/// What ends the screensaver (read by the saver, edited here). Any input stays the default.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum SaverDismiss {
+    #[default]
+    Any,
+    /// Mouse movement and clicks are ignored; only a key press ends the saver. Serialised as `"keys"`, the value
+    /// `threat_atlas_core::saver_config::Dismiss::KEYS_ONLY_VALUE` reads.
+    Keys,
+}
+impl SaverDismiss {
+    pub fn is_any(&self) -> bool {
+        *self == SaverDismiss::Any
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
@@ -72,6 +88,13 @@ pub struct Settings {
     pub enabled_sources: Vec<String>,
     /// Domains watched in the certificate logs (at most 10, the user's own).
     pub watch_domains: Vec<String>,
+    /// Omitted while Any, so settings files stay readable by earlier builds.
+    #[serde(skip_serializing_if = "SaverDismiss::is_any")]
+    pub saver_dismiss: SaverDismiss,
+    /// Settings → Updates channel. Omitted while it follows the installed build, so settings files stay
+    /// readable by earlier builds.
+    #[serde(skip_serializing_if = "crate::soc_updates::UpdateChannel::is_build")]
+    pub update_channel: crate::soc_updates::UpdateChannel,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -89,6 +112,8 @@ impl Default for Settings {
             radar_layer: true,
             enabled_sources: threat_atlas_core::osint::default_enabled_ids(),
             watch_domains: Vec::new(),
+            saver_dismiss: SaverDismiss::Any,
+            update_channel: crate::soc_updates::UpdateChannel::Build,
         }
     }
 }
@@ -204,6 +229,14 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 pub fn layout(width: u32, height: u32) -> (u32, u32, u32, u32) {
     layout_frame(width, height, 1440, 900)
 }
+
+/// Logical pixels for a panel of `pixels` at a scale of `percent` (100, 125, 150).
+/// Test-only: the Windows host keeps its fixed minimum, which already fits these areas.
+#[cfg(test)]
+fn logical_pixels(pixels: u32, percent: u32) -> u32 {
+    pixels.saturating_mul(100) / percent.max(1)
+}
+
 /// Aspect-fit a `frame_w` x `frame_h` frame inside a `width` x `height` window: (w, h, x, y).
 pub fn layout_frame(width: u32, height: u32, frame_w: u32, frame_h: u32) -> (u32, u32, u32, u32) {
     let (fw, fh) = (u64::from(frame_w.max(1)), u64::from(frame_h.max(1)));
@@ -318,6 +351,78 @@ mod tests {
         );
         fs::remove_file(path).unwrap();
     }
+    #[test]
+    fn update_channel_roundtrips_and_stays_out_of_default_files() {
+        use crate::soc_updates::UpdateChannel;
+        use threat_atlas_core::saver_config::{Dismiss, SaverSettings};
+        let path = scratch("update-channel.json");
+        Settings::default().save(&path).unwrap();
+        assert!(!fs::read_to_string(&path)
+            .unwrap()
+            .contains("update_channel"));
+        let rc = Settings {
+            update_channel: UpdateChannel::Rc,
+            ..Settings::default()
+        };
+        rc.save(&path).unwrap();
+        assert!(fs::read_to_string(&path)
+            .unwrap()
+            .contains("\"update_channel\": \"rc\""));
+        assert_eq!(Settings::load(&path).0, rc);
+        // The screensaver reads the same file and must not trip over the new field.
+        assert_eq!(SaverSettings::load(&path).dismiss, Dismiss::AnyInput);
+        fs::write(&path, br#"{"update_channel":"nightly"}"#).unwrap();
+        assert_eq!(
+            Settings::load(&path).0,
+            Settings::default(),
+            "unknown channel falls back to defaults"
+        );
+        let _ = fs::remove_file(&path);
+    }
+    #[test]
+    fn saver_dismissal_roundtrips_and_the_saver_reads_it() {
+        use threat_atlas_core::saver_config::{Dismiss, SaverSettings};
+        let path = scratch("dismiss.json");
+        // Default: not written, so earlier builds still read the file, and the saver keeps any-input dismissal.
+        Settings::default().save(&path).unwrap();
+        assert!(!fs::read_to_string(&path).unwrap().contains("saver_dismiss"));
+        assert_eq!(SaverSettings::load(&path).dismiss, Dismiss::AnyInput);
+        let keys = Settings {
+            saver_dismiss: SaverDismiss::Keys,
+            ..Settings::default()
+        };
+        keys.save(&path).unwrap();
+        assert!(fs::read_to_string(&path).unwrap().contains(&format!(
+            r#""saver_dismiss": "{}""#,
+            Dismiss::KEYS_ONLY_VALUE
+        )));
+        // Survives a restart (reload) and is what the saver sees.
+        assert_eq!(Settings::load(&path), (keys.clone(), None));
+        let saver = SaverSettings::load(&path);
+        assert_eq!(saver.dismiss, Dismiss::KeysOnly);
+        assert_eq!(saver.enabled_sources, keys.enabled_sources);
+        fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn scaled_laptop_frames_stay_inside_the_window() {
+        for (width, height, percent) in [
+            (1920, 1080, 125),
+            (1366, 768, 100),
+            (1366, 768, 125),
+            (1366, 768, 150),
+        ] {
+            let (lw, lh) = (
+                logical_pixels(width, percent),
+                logical_pixels(height, percent),
+            );
+            let frame_w = frame_width(lw, lh);
+            let (dw, dh, x, y) = layout_frame(lw, lh, frame_w, 900);
+            assert!(dw > 0 && dh > 0 && x + dw <= lw && y + dh <= lh);
+            // The fixed Windows minimum already fits these work areas, so it is left unchanged.
+            assert!(640 <= lw && 400 <= lh, "{lw}x{lh}");
+        }
+    }
+
     #[test]
     fn resolution_mapping_fits_portrait_ultrawide_and_tiny_windows() {
         for (w, h) in [

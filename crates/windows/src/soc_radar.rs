@@ -332,7 +332,7 @@ pub(crate) fn https_get(host: &str, path: &str, headers: &str, max_bytes: usize)
     https_get_policy(host, path, headers, max_bytes, false, None)
 }
 
-/// HTTPS GET for public, keyless data. Redirects are followed; cookies stay disabled.
+/// HTTPS GET for public, keyless data. HTTPS redirects are followed (never down to HTTP); cookies stay disabled.
 pub(crate) fn https_get_public(
     host: &str,
     path: &str,
@@ -369,7 +369,8 @@ fn https_get_policy(
     let host = wide(host);
     let path = wide(path);
     let verb = wide(if post_body.is_some() { "POST" } else { "GET" });
-    let headers = wide(headers);
+    // WinHttpAddRequestHeaders rejects an empty string, so an empty `headers` means "add none".
+    let headers = (!headers.is_empty()).then(|| wide(headers));
     // SAFETY: strings outlive the calls; handles are closed by `Handle` in reverse order.
     unsafe {
         let session = Handle(WinHttpOpen(
@@ -400,7 +401,7 @@ fn https_get_policy(
             return None;
         }
         let policy: u32 = if follow {
-            WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS
+            WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP
         } else {
             WINHTTP_OPTION_REDIRECT_POLICY_NEVER
         };
@@ -421,21 +422,22 @@ fn https_get_policy(
         {
             return None;
         }
-        if WinHttpAddRequestHeaders(
-            request.0,
-            headers.as_ptr(),
-            u32::MAX,
-            WINHTTP_ADDREQ_FLAG_ADD,
-        ) == 0
-            || WinHttpSendRequest(
+        if headers.as_ref().is_some_and(|headers| {
+            WinHttpAddRequestHeaders(
                 request.0,
-                std::ptr::null(),
-                0,
-                post_body.map_or(std::ptr::null(), |b| b.as_ptr().cast()),
-                post_body.map_or(0, |b| b.len() as u32),
-                post_body.map_or(0, |b| b.len() as u32),
-                0,
+                headers.as_ptr(),
+                u32::MAX,
+                WINHTTP_ADDREQ_FLAG_ADD,
             ) == 0
+        }) || WinHttpSendRequest(
+            request.0,
+            std::ptr::null(),
+            0,
+            post_body.map_or(std::ptr::null(), |b| b.as_ptr().cast()),
+            post_body.map_or(0, |b| b.len() as u32),
+            post_body.map_or(0, |b| b.len() as u32),
+            0,
+        ) == 0
             || WinHttpReceiveResponse(request.0, std::ptr::null_mut()) == 0
         {
             return None;

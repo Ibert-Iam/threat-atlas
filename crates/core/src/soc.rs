@@ -3,7 +3,7 @@
 //! fading arcs; country tints that change over minutes, not seconds.
 //! Severity is red/yellow/green only; information uses subtle slate blue and grey.
 use super::{xy, Renderer, MUTED};
-use crate::feed::Snapshot;
+use crate::feed::{Received, Snapshot};
 use crate::radar::{self, Aggregate, Freshness};
 use std::collections::VecDeque;
 use tiny_skia::*;
@@ -69,6 +69,17 @@ pub struct IntelRow {
 /// How long one card stays before the next one is shown.
 const CARD_MS: u64 = 8_000;
 
+/// Counter text for the header boxes. Before the first record arrives the values are legitimately
+/// zero, and a row of zeros reads as "nothing is happening" rather than "nothing has arrived yet";
+/// show an empty dash in that state instead.
+pub fn counter_text(waiting: bool, value: u64) -> String {
+    if waiting {
+        "-".to_string()
+    } else {
+        value.to_string()
+    }
+}
+
 /// Informational layers (Radar aggregates, status) must never read as severity.
 pub const INFO: [u8; 3] = [116, 151, 189];
 const TEXT: [u8; 3] = [203, 222, 235];
@@ -94,6 +105,25 @@ pub const REALTIME_ARCS_PER_SECOND: f64 = 40.;
 pub const REALTIME_MAX_ARCS: usize = 160;
 pub const REALTIME_ARC_LIFE_MS: u64 = 3000;
 const REALTIME_FADE_IN_MS: u64 = 250;
+/// Visual playback only. Receipt timestamps, counters and source freshness are never delayed.
+/// Shortest spread, and the spread used before two batches have been seen.
+const REALTIME_PLAYBACK_MS: u64 = 1000;
+/// Longest spread. Both realtime legends state this maximum delay.
+const REALTIME_PLAYBACK_MAX_MS: u64 = 6000;
+const REALTIME_INTERVALS: usize = 10;
+const REALTIME_LEGEND: &str = "ARCS: <=40/S, <=6S DELAY";
+const REALTIME_LEGEND_WIDE: &str = "ARCS <=40/S, <=6S DELAY";
+
+/// Lower median of the last batch intervals, clamped to 1–6 s. Empty means the 1 s floor.
+fn realtime_playback_ms(intervals: &VecDeque<u64>) -> u64 {
+    if intervals.is_empty() {
+        return REALTIME_PLAYBACK_MS;
+    }
+    let mut ordered: Vec<u64> = intervals.iter().copied().collect();
+    ordered.sort_unstable();
+    ordered[(ordered.len() - 1) / 2].clamp(REALTIME_PLAYBACK_MS, REALTIME_PLAYBACK_MAX_MS)
+}
+const REALTIME_PENDING_ARCS: usize = 40;
 const REALTIME_LIST_REFRESH_MS: u64 = 500;
 /// Country tints and outlines are redrawn at most once a second (or when options change).
 const OVERLAY_REFRESH_MS: u64 = 1000;
@@ -136,6 +166,10 @@ pub struct Options {
     pub radar_hidden: Vec<String>,
     /// Host status shown while there is no Radar data; hosts know why, the view does not.
     pub radar_note: Option<String>,
+    /// Footer shows the screensaver's own version (`version.json`) instead of the Desktop's. Screensaver hosts set it.
+    pub saver_identity: bool,
+    /// Web page (ibert.se/AtlasSOC): GreyNoise only, so the frame drops the Radar wording and panel.
+    pub web: bool,
     pub theme: Theme,
 }
 impl Default for Options {
@@ -148,6 +182,8 @@ impl Default for Options {
             radar_layer: true,
             radar_hidden: Vec::new(),
             radar_note: None,
+            saver_identity: false,
+            web: false,
             theme: Theme::Classic,
         }
     }
@@ -244,6 +280,12 @@ struct Arc {
     /// Realtime arcs carry a head dot that travels source to destination once (no looping).
     travelling: bool,
 }
+struct PendingArc {
+    received: Received,
+    due: u64,
+    /// Spread this arc was given. Ageing uses this, not a later longer window.
+    play_ms: u64,
+}
 struct Line {
     route: String,
     class: usize,
@@ -254,16 +296,26 @@ pub struct SocView {
     pub options: Options,
     arcs: VecDeque<Arc>,
     last_sequence: u64,
+    pending_arcs: VecDeque<PendingArc>,
+    arc_options: Option<(Motion, [bool; 3], Option<usize>)>,
     tokens: f64,
     /// xorshift state for realtime sampling (display only, not security-relevant).
     rng: u64,
     last_ms: u64,
+    /// Arrival time of the previous realtime batch. None until the first batch.
+    last_batch_ms: Option<u64>,
+    /// Gaps between realtime batches, oldest first, at most ten.
+    batch_intervals: VecDeque<u64>,
     list: Vec<Line>,
     list_ms: u64,
     overlay_ms: u64,
     overlay_key: Option<OverlayKey>,
-    /// Map + tints + outlines + rings, rebuilt with the overlay; each frame starts from a copy.
-    composed: Pixmap,
+    /// Map + tints + outlines + rings, rebuilt with the overlay. Only the rows where it differs from the
+    /// renderer's base are kept (`composed_rows`, starting at frame row `composed_top`); each frame starts from
+    /// the base with those rows copied over. Outside them the composed frame equals the base, so this is
+    /// pixel-identical to keeping the full frame, at a fraction of the memory.
+    composed_rows: Vec<u8>,
+    composed_top: usize,
     icons: Vec<Icon>,
     counts: (Vec<(usize, [u64; 3])>, [u64; 3]),
     /// Theme the renderer's static base was painted for; repainted when `options.theme` changes.
@@ -290,6 +342,8 @@ pub fn lon_lat(x: f32, y: f32) -> Option<(f64, f64)> {
 impl Renderer {
     pub fn new_soc() -> Self {
         let mut r = Self::blank();
+        // Not kept: the SOC view builds its country layer once a second in a pixmap it frees right after.
+        r.country_overlay = Pixmap::new(1, 1).unwrap();
         r.paint_soc_base(Theme::Classic);
         r
     }
@@ -320,19 +374,34 @@ impl Renderer {
                     36,
                     70,
                     14,
-                    "SECURITY OPERATIONS / GREYNOISE LIVE + CLOUDFLARE RADAR",
+                    if self.saver_identity {
+                        "SCREENSAVER / GREYNOISE LIVE + OPTIONAL OSINT"
+                    } else if self.web_mode {
+                        "SECURITY OPERATIONS / GREYNOISE LIVE / WEB"
+                    } else {
+                        "SECURITY OPERATIONS / GREYNOISE LIVE + CLOUDFLARE RADAR"
+                    },
                     MUTED,
                 );
                 self.text(1044, 225, 15, "LATEST SELECTED RECORDS", INFO);
                 self.text(45, 750, 14, "RECEIVED RECORDS / SECOND (LAST 90 S)", MUTED);
             }
-            Theme::Dashboard => self.dashboard_base(),
+            Theme::Dashboard => {
+                self.dashboard_base();
+                self.draw_compass(120.0, 570.0, 55.0);
+            }
         }
         self.text(
             35,
             875,
             12,
-            "GREYNOISE: RECEIVED RECORDS, NOT UNIQUE ATTACKS | RADAR: AGGREGATE SHARES | TIMES UTC",
+            if self.saver_identity {
+                "GREYNOISE: RECEIVED RECORDS, NOT UNIQUE ATTACKS | OPTIONAL OSINT: SOURCE CARDS | TIMES UTC"
+            } else if self.web_mode {
+                "GREYNOISE: RECEIVED RECORDS, NOT UNIQUE ATTACKS | TIMES UTC | IBERT.SE/ATLASSOC"
+            } else {
+                "GREYNOISE: RECEIVED RECORDS, NOT UNIQUE ATTACKS | RADAR: AGGREGATE SHARES | TIMES UTC"
+            },
             MUTED,
         );
         self.desktop_version_label();
@@ -340,7 +409,11 @@ impl Renderer {
     }
     /// "SOC DESKTOP" after the title, so this window is never mistaken for the screensaver, and an
     /// orange BETA stamp while the host says this is a beta build.
+    /// The screensaver shows only "THREAT ATLAS".
     fn desktop_badge(&mut self, x: i32, y: i32, size: u16) {
+        if self.saver_identity {
+            return;
+        }
         self.text(x, y, size, "SOC DESKTOP", [150, 190, 210]);
         let stamp = beta_stamp();
         if !stamp.is_empty() {
@@ -426,6 +499,16 @@ impl Renderer {
         }
     }
 }
+/// Frame width for a window or viewport of `width` x `height` (any unit, only the shape counts), in steps of
+/// 8 pixels between `WIDTH` and `max`: the frame keeps its 900-pixel height and widens with the screen.
+pub fn layout_width(width: u32, height: u32, max: u32) -> u32 {
+    let max = max.max(crate::WIDTH);
+    if width == 0 || height == 0 {
+        return crate::WIDTH;
+    }
+    let wanted = u64::from(width) * u64::from(crate::HEIGHT) / u64::from(height) / 8 * 8;
+    (wanted.min(u64::from(max)) as u32).clamp(crate::WIDTH, max)
+}
 impl SocView {
     pub fn new() -> Self {
         Self {
@@ -433,14 +516,19 @@ impl SocView {
             options: Options::default(),
             arcs: VecDeque::new(),
             last_sequence: 0,
+            pending_arcs: VecDeque::new(),
+            arc_options: None,
             tokens: 1.,
             rng: 0x9e37_79b9_7f4a_7c15,
             last_ms: 0,
+            last_batch_ms: None,
+            batch_intervals: VecDeque::new(),
             list: Vec::new(),
             list_ms: 0,
             overlay_ms: 0,
             overlay_key: None,
-            composed: Pixmap::new(crate::WIDTH, crate::HEIGHT).unwrap(),
+            composed_rows: Vec::new(),
+            composed_top: 0,
             icons: Vec::new(),
             counts: (Vec::new(), [0; 3]),
             base_theme: Theme::Classic,
@@ -459,7 +547,7 @@ impl SocView {
         if width != self.width() {
             self.renderer.resize_wide(width);
             self.renderer.paint_soc_base(self.base_theme);
-            self.composed = Pixmap::new(width, crate::HEIGHT).unwrap();
+            self.composed_rows = Vec::new();
             self.overlay_key = None;
         }
         width
@@ -490,8 +578,21 @@ impl SocView {
     /// first. Realtime: many, sampled uniformly so the colour mix matches what actually arrived.
     fn update_arcs(&mut self, s: &Snapshot) {
         let now = s.now_ms;
-        let elapsed = now.saturating_sub(self.last_ms).min(5000) as f64;
+        let elapsed_ms = now.saturating_sub(self.last_ms).min(5000);
+        let elapsed = elapsed_ms as f64;
         self.last_ms = now;
+        let options = (
+            self.options.motion,
+            self.options.severities,
+            self.options.focus,
+        );
+        if self.arc_options != Some(options) {
+            self.pending_arcs.clear();
+            self.arcs.clear();
+            self.arc_options = Some(options);
+            self.last_batch_ms = None;
+            self.batch_intervals.clear();
+        }
         let (rate, cap, life, fade_in) = match self.options.motion {
             Motion::Realtime => (
                 REALTIME_ARCS_PER_SECOND,
@@ -520,44 +621,94 @@ impl SocView {
             return;
         }
         if self.options.motion == Motion::Realtime {
-            let take = self.tokens.floor() as usize;
-            if take > 0 && fresh.len() > take {
-                // Reservoir sampling: every arrival has the same chance, whatever the batch pattern.
-                let mut picked: Vec<_> = fresh[..take].to_vec();
-                for (i, record) in fresh.iter().enumerate().skip(take) {
-                    let j = (self.next_random() % (i as u64 + 1)) as usize;
-                    if j < take {
-                        picked[j] = record;
+            // A few frames of credit permit fractional pacing at low frame rates, but idle
+            // time cannot bankroll another visible burst when the feed resumes.
+            self.tokens = self
+                .tokens
+                .min((elapsed_ms.min(100) as f64 / 1000. * rate).ceil() + 1.);
+            if matches!(s.status.as_str(), "OFFLINE" | "STALE") {
+                self.pending_arcs.clear();
+            } else {
+                // A batch is the new records on this frame. The first one has no interval and
+                // uses the 1 s floor. Later ones spread over the median of the last ten gaps.
+                let mut playback = realtime_playback_ms(&self.batch_intervals);
+                if !fresh.is_empty() {
+                    if let Some(previous) = self.last_batch_ms {
+                        self.batch_intervals.push_back(now.saturating_sub(previous));
+                        while self.batch_intervals.len() > REALTIME_INTERVALS {
+                            self.batch_intervals.pop_front();
+                        }
                     }
+                    self.last_batch_ms = Some(now);
+                    playback = realtime_playback_ms(&self.batch_intervals);
                 }
-                fresh = picked;
+                fresh.retain(|r| now.saturating_sub(r.received_ms) <= playback);
+                // Select a bounded, unbiased subset of actual arrivals, independently of the
+                // rendering budget. A drained budget must not discard the next second's data.
+                if fresh.len() > REALTIME_PENDING_ARCS {
+                    let mut picked = fresh[..REALTIME_PENDING_ARCS].to_vec();
+                    for (i, record) in fresh.iter().enumerate().skip(REALTIME_PENDING_ARCS) {
+                        let j = (self.next_random() % (i as u64 + 1)) as usize;
+                        if j < REALTIME_PENDING_ARCS {
+                            picked[j] = record;
+                        }
+                    }
+                    fresh = picked;
+                }
+                let count = fresh.len() as u64;
+                for (i, r) in fresh.into_iter().enumerate() {
+                    self.pending_arcs.push_back(PendingArc {
+                        received: r.clone(),
+                        due: now + i as u64 * playback / count,
+                        play_ms: playback,
+                    });
+                }
+                self.pending_arcs
+                    .retain(|p| now.saturating_sub(p.received.received_ms) <= p.play_ms);
+                self.pending_arcs.make_contiguous().sort_by_key(|p| p.due);
+                // Keep near-term work under sustained input; never accumulate a long backlog.
+                self.pending_arcs.truncate(REALTIME_PENDING_ARCS);
+                let frame_budget =
+                    ((elapsed_ms.min(100) as f64 / 1000.) * rate).ceil().max(1.) as usize;
+                let frame_budget = frame_budget.min(self.tokens.floor() as usize);
+                for _ in 0..frame_budget {
+                    if self.pending_arcs.front().is_none_or(|p| p.due > now) {
+                        break;
+                    }
+                    let p = self.pending_arcs.pop_front().unwrap();
+                    self.tokens -= 1.;
+                    self.admit_arc(&p.received, now, life, fade_in);
+                }
             }
         } else {
-            fresh.sort_by_key(|r| r.record.class()); // stable: newest first within a class
-        }
-        for r in fresh {
-            if self.tokens < 1. {
-                break;
+            fresh.sort_by_key(|r| r.record.class());
+            for r in fresh {
+                if self.tokens < 1. {
+                    break;
+                }
+                self.tokens -= 1.;
+                self.admit_arc(r, now, life, fade_in);
             }
-            self.tokens -= 1.;
-            self.arcs.push_back(Arc {
-                a: xy(r.record.source.longitude, r.record.source.latitude),
-                b: xy(
-                    r.record.destination.longitude,
-                    r.record.destination.latitude,
-                ),
-                born: now,
-                class: r.record.class(),
-                life,
-                fade_in,
-                travelling: self.options.motion == Motion::Realtime,
-            });
         }
         self.arcs
             .retain(|a| now.saturating_sub(a.born) < a.life && a.class < 3);
         while self.arcs.len() > cap {
             self.arcs.pop_front();
         }
+    }
+    fn admit_arc(&mut self, r: &Received, now: u64, life: u64, fade_in: u64) {
+        self.arcs.push_back(Arc {
+            a: xy(r.record.source.longitude, r.record.source.latitude),
+            b: xy(
+                r.record.destination.longitude,
+                r.record.destination.latitude,
+            ),
+            born: now,
+            class: r.record.class(),
+            life,
+            fade_in,
+            travelling: self.options.motion == Motion::Realtime,
+        });
     }
     /// Draw one frame. `counts` are per-country and overall malicious/suspicious/benign counts
     /// for the last few minutes; `radar` is the latest validated Cloudflare snapshot, if any.
@@ -569,8 +720,13 @@ impl SocView {
         radar_received_ms: u64,
     ) -> &[u8] {
         self.counts = counts;
-        if self.options.theme != self.base_theme {
+        if self.options.theme != self.base_theme
+            || self.options.saver_identity != self.renderer.saver_identity
+            || self.options.web != self.renderer.web_mode
+        {
             self.base_theme = self.options.theme;
+            self.renderer.saver_identity = self.options.saver_identity;
+            self.renderer.web_mode = self.options.web;
             self.renderer.paint_soc_base(self.base_theme);
             self.overlay_key = None; // recompose tints and icons on the new base
         }
@@ -627,7 +783,10 @@ impl SocView {
                     (index, severity(dominant), ((22. + 78. * level) * dim) as u8)
                 })
                 .collect();
-            r.countries.fill(&mut r.country_overlay, &fills);
+            // Full-frame layer used only to build `composed`; dropped at the end of this block so it is not
+            // held between refreshes (5 to 8 MB depending on the frame width).
+            let mut overlay = Pixmap::new(r.pix.width(), r.pix.height()).unwrap();
+            r.countries.fill(&mut overlay, &fills);
 
             self.icons = match radar_data {
                 Some(data) if self.options.radar_layer => {
@@ -637,13 +796,13 @@ impl SocView {
             };
             if let Some(focus) = self.options.focus {
                 r.countries
-                    .outline(&mut r.country_overlay, &[(focus, 2.2, 230)], FOCUS);
+                    .outline(&mut overlay, &[(focus, 2.2, 230)], FOCUS);
             }
             let mut composed = r.base.clone();
             composed.draw_pixmap(
                 0,
                 0,
-                r.country_overlay.as_ref(),
+                overlay.as_ref(),
                 &PixmapPaint::default(),
                 Transform::identity(),
                 None,
@@ -655,9 +814,23 @@ impl SocView {
             for icon in order {
                 draw_icon(&mut composed, icon, alpha);
             }
-            self.composed = composed;
+            let (top, rows) = changed_rows(
+                r.base.data(),
+                composed.data(),
+                composed.width() as usize * 4,
+            );
+            self.composed_top = top;
+            self.composed_rows = rows;
         }
-        r.pix.data_mut().copy_from_slice(self.composed.data());
+        r.pix.data_mut().copy_from_slice(r.base.data());
+        let start = self.composed_top * r.pix.width() as usize * 4;
+        if let Some(target) = r
+            .pix
+            .data_mut()
+            .get_mut(start..start + self.composed_rows.len())
+        {
+            target.copy_from_slice(&self.composed_rows);
+        }
         for icon in self.icons.iter().filter(|i| !i.label.is_empty()) {
             let (x, y) = icon.at;
             let colour = if icon.target { TARGET } else { INFO };
@@ -776,6 +949,7 @@ impl SocView {
                 intel: &self.intel,
             };
             panel.draw(r);
+            r.draw_hour_zones(now);
             return r.pix.data();
         }
 
@@ -783,13 +957,28 @@ impl SocView {
         let (utc, local) = crate::clock::labels(now);
         r.text(1044, 24, 18, &utc, [218, 236, 242]);
         r.text(1044, 50, 18, &local, [218, 236, 242]);
-        r.text(
-            1044,
-            80,
-            13,
-            &format!("GREYNOISE {} | RADAR {}", s.status, radar_label),
-            INFO,
-        );
+        // Before the first record arrives the counters are legitimately zero, and a row of
+        // zeros reads as "nothing is happening" rather than "nothing has arrived yet".
+        // Say that instead, and keep the boxes empty until there is data to show.
+        let waiting = s.status == "WAITING";
+        // The desktop line keeps the Radar state, so its waiting text is shorter to fit.
+        // The saver and the web page have no Radar, so they show the longer text.
+        let status_line = if self.options.saver_identity || self.options.web {
+            let text = if waiting {
+                "WAITING FOR FIRST RECORDS"
+            } else {
+                s.status.as_str()
+            };
+            format!("GREYNOISE {text}")
+        } else {
+            let text = if waiting {
+                "NO RECORDS YET"
+            } else {
+                s.status.as_str()
+            };
+            format!("GREYNOISE {text} | RADAR {radar_label}")
+        };
+        r.text(1044, 80, 13, &status_line, INFO);
         let total = self.counts.1;
         let rate: u64 = s.rate.iter().rev().take(10).sum::<u64>() / 10;
         let focus = self
@@ -812,15 +1001,19 @@ impl SocView {
             let (label, value, colour) = match i {
                 0..=2 if selected[i] => (
                     format!("{} / 5 MIN", CLASS_NAMES[i]),
-                    total[i].to_string(),
+                    counter_text(waiting, total[i]),
                     severity(i),
                 ),
                 0..=2 => (
                     format!("{} / HIDDEN", CLASS_NAMES[i]),
-                    total[i].to_string(),
+                    counter_text(waiting, total[i]),
                     MUTED,
                 ),
-                3 => ("RECORDS / S (10 S AVG)".into(), rate.to_string(), INFO),
+                3 => (
+                    "RECORDS / S (10 S AVG)".into(),
+                    counter_text(waiting, rate),
+                    INFO,
+                ),
                 _ => ("FOCUS | MOTION".into(), format!("{focus} | {motion}"), INFO),
             };
             r.text(x + 12, 119, 12, &label, MUTED);
@@ -866,71 +1059,87 @@ impl SocView {
             r.text(1044, 258, 13, "NO SELECTED RECORDS YET", MUTED);
         }
 
-        // Right panel, lower half: Cloudflare Radar rows as supplied (informational).
-        let layer = if self.options.radar_layer {
-            ""
-        } else {
-            " (LAYER OFF)"
-        };
-        r.text(
-            1044,
-            560,
-            15,
-            &format!("CLOUDFLARE RADAR / TOP ROWS{layer}"),
-            INFO,
-        );
-        match radar_data {
-            Some(data) => {
-                for (i, row) in data
-                    .rows
-                    .iter()
-                    .take(if self.intel.is_empty() { 8 } else { 3 })
-                    .enumerate()
-                {
-                    let y = 590 + i as i32 * 26;
-                    let origin: String = row.origin_country_alpha2.trim().chars().take(8).collect();
-                    let target: String = row
-                        .target_country_alpha2
-                        .as_deref()
-                        .map_or("?".into(), |t| t.trim().chars().take(8).collect());
-                    let hidden = !self.options.radar_layer
-                        || self
-                            .options
-                            .radar_hidden
-                            .iter()
-                            .any(|h| h.eq_ignore_ascii_case(&origin));
-                    let note = if hidden { " (HIDDEN)" } else { "" };
+        if self.options.web {
+            r.text(1044, 560, 15, "ATLASSOC DESKTOP APP", INFO);
+            for (i, line) in [
+                "CLOUDFLARE RADAR, OSINT SOURCES",
+                "AND SETTINGS ARE IN THE FREE",
+                "DESKTOP APP FOR WINDOWS AND MACOS:",
+                "IBERT.SE",
+            ]
+            .iter()
+            .enumerate()
+            {
+                r.text(1044, 590 + i as i32 * 22, 12, line, MUTED);
+            }
+        } else if !self.options.saver_identity {
+            // Right panel, lower half: Cloudflare Radar rows as supplied (informational).
+            let layer = if self.options.radar_layer {
+                ""
+            } else {
+                " (LAYER OFF)"
+            };
+            r.text(
+                1044,
+                560,
+                15,
+                &format!("CLOUDFLARE RADAR / TOP ROWS{layer}"),
+                INFO,
+            );
+            match radar_data {
+                Some(data) => {
+                    for (i, row) in data
+                        .rows
+                        .iter()
+                        .take(if self.intel.is_empty() { 8 } else { 3 })
+                        .enumerate()
+                    {
+                        let y = 590 + i as i32 * 26;
+                        let origin: String =
+                            row.origin_country_alpha2.trim().chars().take(8).collect();
+                        let target: String = row
+                            .target_country_alpha2
+                            .as_deref()
+                            .map_or("?".into(), |t| t.trim().chars().take(8).collect());
+                        let hidden = !self.options.radar_layer
+                            || self
+                                .options
+                                .radar_hidden
+                                .iter()
+                                .any(|h| h.eq_ignore_ascii_case(&origin));
+                        let note = if hidden { " (HIDDEN)" } else { "" };
+                        r.text(
+                            1044,
+                            y,
+                            12,
+                            &format!("{:>2}. {origin} -> {target}{note}", i + 1),
+                            if hidden { MUTED } else { TEXT },
+                        );
+                        let label: String = data.value_label(i).chars().take(16).collect();
+                        r.text(1290, y, 12, &label, if hidden { MUTED } else { INFO });
+                    }
                     r.text(
                         1044,
-                        y,
-                        12,
-                        &format!("{:>2}. {origin} -> {target}{note}", i + 1),
-                        if hidden { MUTED } else { TEXT },
+                        805,
+                        11,
+                        &format!(
+                            "AGGREGATE, NOT LIVE | {radar_label} | {}",
+                            data.normalization
+                        ),
+                        MUTED,
                     );
-                    let label: String = data.value_label(i).chars().take(16).collect();
-                    r.text(1290, y, 12, &label, if hidden { MUTED } else { INFO });
                 }
-                r.text(
+                None => r.text(
                     1044,
-                    805,
-                    11,
-                    &format!(
-                        "AGGREGATE, NOT LIVE | {radar_label} | {}",
-                        data.normalization
-                    ),
+                    590,
+                    12,
+                    self.options
+                        .radar_note
+                        .as_deref()
+                        .unwrap_or("NO RADAR DATA YET (SEE STATUS IN THE APP)"),
                     MUTED,
-                );
+                ),
             }
-            None => r.text(
-                1044,
-                590,
-                12,
-                self.options
-                    .radar_note
-                    .as_deref()
-                    .unwrap_or("NO RADAR DATA YET (SEE STATUS IN THE APP)"),
-                MUTED,
-            ),
         }
 
         // Live intelligence cards below the Radar rows: one at a time, rotating every few seconds.
@@ -957,6 +1166,7 @@ impl SocView {
         }
         for (i, (target, label)) in [(false, "RADAR ORIGIN"), (true, "RADAR TARGET")]
             .into_iter()
+            .filter(|_| !self.options.web && !self.options.saver_identity)
             .enumerate()
         {
             let y = 816 + i as i32 * 18;
@@ -971,18 +1181,34 @@ impl SocView {
             r.text(660, y, 11, label, TEXT);
         }
         let arcs_note = if self.options.motion == Motion::Realtime {
-            "ARCS: UP TO 40/S, 3 S"
+            REALTIME_LEGEND
         } else {
             "ARCS: MAX 2/S, FADE 8 S"
         };
         for (i, note) in [
             "TINT: TOP CLASS, 5 MIN",
             arcs_note,
-            "PIE AREA = RADAR SHARE",
-            "TARGETS ONLY IF SUPPLIED",
-            "CLICK COUNTRY TO FOCUS",
+            if self.options.saver_identity {
+                "NO CLOUDFLARE RADAR"
+            } else {
+                "PIE AREA = RADAR SHARE"
+            },
+            if self.options.saver_identity {
+                "OSINT: ATLAS SETTINGS"
+            } else {
+                "TARGETS ONLY IF SUPPLIED"
+            },
+            if self.options.saver_identity {
+                "COUNTRY FOCUS ROTATES"
+            } else {
+                "CLICK COUNTRY TO FOCUS"
+            },
         ]
         .iter()
+        .filter(|note| {
+            !self.options.web
+                || !(note.contains("RADAR") || note.contains("TARGETS") || note.contains("CLICK"))
+        })
         .enumerate()
         {
             r.text(820, 762 + i as i32 * 18, 11, note, MUTED);
@@ -996,6 +1222,7 @@ impl SocView {
                 MUTED,
             );
         }
+        r.draw_hour_zones(now);
         r.pix.data()
     }
     /// Details for the country under a frame point, as JSON for the host's hover panel.
@@ -1078,11 +1305,12 @@ impl Dashboard<'_> {
         if let Some(&(x, y, w, h, _)) = tiles.get(11) {
             top_countries(r, &self.counts.0, selected, (x, y, w, h), 232, TEXT);
         }
+        let waiting = s.status == "WAITING";
         for (i, &(x, y, _, _, _)) in tiles.iter().take(5).enumerate() {
             let (value, colour, note) = match i {
-                0..=2 if selected[i] => (total[i].to_string(), severity(i), ""),
-                0..=2 => (total[i].to_string(), MUTED, "HIDDEN"),
-                3 => (rate.to_string(), ACCENT, ""),
+                0..=2 if selected[i] => (counter_text(waiting, total[i]), severity(i), ""),
+                0..=2 => (counter_text(waiting, total[i]), MUTED, "HIDDEN"),
+                3 => (counter_text(waiting, rate), ACCENT, ""),
                 _ => (format!("{focus} | {motion}"), ACCENT, ""),
             };
             let size = if i == 4 { 24 } else { 36 };
@@ -1101,7 +1329,7 @@ impl Dashboard<'_> {
 
         // 06: map tile hints, focused-country callout, status line under the map.
         let arcs_note = if o.motion == Motion::Realtime {
-            "ARCS UP TO 40/S, 3 S"
+            REALTIME_LEGEND_WIDE
         } else {
             "ARCS MAX 2/S, FADE 8 S"
         };
@@ -1130,7 +1358,13 @@ impl Dashboard<'_> {
                 "GREYNOISE {}{error} | RADAR {} | {utc} | {local} | {}",
                 s.status,
                 self.radar_label,
-                crate::render::release_label(include_str!("../../../atlassoc-beta-version.json"))
+                if self.options.saver_identity {
+                    crate::render::release_label(include_str!("../../../version.json"))
+                } else {
+                    crate::render::release_label(include_str!(
+                        "../../../atlassoc-beta-version.json"
+                    ))
+                }
             ),
             TEXT,
         );
@@ -1392,39 +1626,57 @@ fn draw_port_block(r: &mut Renderer, card: &IntelCard, area: (f32, f32, f32, f32
     let top = (y + h) as i32 - 138;
     r.rect(x + 19., top as f32 - 8., w - 38., 1., INFO, 70);
     r.text(left, top, 13, port_block_title(w - 38.), INFO);
-    let chars = ((w - 38.) / 7.5).max(4.) as usize;
+    let room = w - 38.;
     for (i, row) in card.rows.iter().take(5).enumerate() {
         let yy = top + 22 + i as i32 * 22;
-        r.text(
-            left,
-            yy,
-            11,
-            &row.label.chars().take(12).collect::<String>(),
-            TEXT,
-        );
-        // The bar sits BEHIND the value: it runs the whole row width, is drawn first and dimmer,
-        // and the number is drawn on top in the bright text colour, so even the top port (a full
-        // length bar) never hides its own count, however narrow the column is.
-        if let Some(f) = row.fraction {
-            let bar = (w - 38.) - 78.;
-            r.rect(left as f32 + 78., yy as f32 - 1., bar, 12., INFO, 22);
+        let v: String = row.value.chars().take(10).collect();
+        let layout = port_row_layout(room, &row.label, &v);
+        r.text(left, yy, 11, &layout.label, TEXT);
+        // The bar sits BEHIND the value: it is drawn first and dimmer, and the number is drawn on
+        // top in the bright text colour, so even the top port never hides its own count.
+        if let (Some(f), Some((bx, bw))) = (row.fraction, layout.bar) {
+            r.rect(left as f32 + bx, yy as f32 - 1., bw, 12., INFO, 22);
             r.rect(
-                left as f32 + 78.,
+                left as f32 + bx,
                 yy as f32 - 1.,
-                (bar * f.clamp(0., 1.)).max(1.),
+                (bw * f.clamp(0., 1.)).max(1.),
                 12.,
                 INFO,
                 95,
             );
         }
-        let v: String = row.value.chars().take(10).collect();
-        r.text(
-            left + (chars.saturating_sub(v.len()) as f32 * 7.5) as i32,
-            yy,
-            11,
-            &v,
-            TEXT,
-        );
+        r.text(left + layout.value_x as i32, yy, 11, &v, TEXT);
+    }
+}
+
+/// Where one ports row goes inside `room` pixels (11 px text is about 7.5 px per character).
+struct PortRow {
+    label: String,
+    /// Bar start and width relative to the row's left edge; `None` when the column is too narrow.
+    bar: Option<(f32, f32)>,
+    value_x: f32,
+}
+
+/// Lays out a ports row so the label, bar and value never overlap: a narrow column drops the
+/// "PORT " prefix, then the bar, and the value always stays right-aligned after the label.
+fn port_row_layout(room: f32, label: &str, value: &str) -> PortRow {
+    const CHAR: f32 = 7.5;
+    const GAP: f32 = 8.;
+    let value_w = value.chars().count() as f32 * CHAR;
+    let mut label: String = label.chars().take(12).collect();
+    if label.chars().count() as f32 * CHAR + GAP + value_w > room {
+        if let Some(rest) = label.strip_prefix("PORT ") {
+            label = rest.to_string();
+        }
+    }
+    let label_w = label.chars().count() as f32 * CHAR;
+    let value_x = (room - value_w).max(label_w + GAP);
+    let bar_x = 78f32.max(label_w + GAP);
+    let bar_w = value_x - GAP - bar_x;
+    PortRow {
+        label,
+        bar: (bar_w >= 24.).then_some((bar_x, bar_w)),
+        value_x,
     }
 }
 
@@ -1641,6 +1893,23 @@ fn radar_icons(
     }
     icons
 }
+/// The first row where `composed` differs from `base` and a copy of the rows from there to the last differing
+/// row (empty when nothing differs). `stride` is the byte length of one row.
+fn changed_rows(base: &[u8], composed: &[u8], stride: usize) -> (usize, Vec<u8>) {
+    let differs = |row: &usize| {
+        base[row * stride..(row + 1) * stride] != composed[row * stride..(row + 1) * stride]
+    };
+    let rows = composed.len() / stride.max(1);
+    let Some(first) = (0..rows).find(differs) else {
+        return (0, Vec::new());
+    };
+    let last = (first..rows).rev().find(differs).unwrap_or(first);
+    (
+        first,
+        composed[first * stride..(last + 1) * stride].to_vec(),
+    )
+}
+
 fn draw_icon(pixmap: &mut Pixmap, icon: &Icon, alpha: f32) {
     let (x, y) = icon.at;
     let stroke = |pixmap: &mut Pixmap, path: &Path, rgb: [u8; 3], a: f32, width: f32| {
@@ -1702,6 +1971,20 @@ fn draw_icon(pixmap: &mut Pixmap, icon: &Icon, alpha: f32) {
 }
 #[cfg(test)]
 mod tests {
+    use super::changed_rows;
+
+    #[test]
+    fn changed_rows_keeps_only_the_differing_band() {
+        let base = vec![0u8; 4 * 5];
+        let mut composed = base.clone();
+        assert_eq!(changed_rows(&base, &composed, 4), (0, Vec::new()));
+        composed[4 + 1] = 9; // row 1
+        composed[3 * 4] = 7; // row 3
+        let (top, rows) = changed_rows(&base, &composed, 4);
+        assert_eq!(top, 1);
+        assert_eq!(rows, composed[4..16].to_vec());
+    }
+
     #[test]
     fn release_stamp_names_beta_rc_and_stable() {
         let id = |pre: &str, build: u32| {
@@ -1715,6 +1998,61 @@ mod tests {
         assert_eq!(super::release_stamp(&id("\"rc.2\"", 16)), "RC2 0.8.0 B16");
         assert_eq!(super::release_stamp(&id("null", 17)), "");
         assert_eq!(super::release_stamp("not json"), "");
+    }
+
+    #[test]
+    fn the_saver_frame_has_no_soc_desktop_badge() {
+        use crate::feed::State;
+        let header = |saver: bool| {
+            let mut view = super::SocView::default();
+            view.options.saver_identity = saver;
+            let frame = view
+                .draw(&State::default().snapshot(0), (Vec::new(), [0; 3]), None, 0)
+                .to_vec();
+            let width = view.width() as usize;
+            // The badge sits right of "THREAT ATLAS" in the classic heading.
+            (25..60)
+                .flat_map(|y| (270..460).map(move |x| (y * width + x) * 4))
+                .map(|i| frame[i..i + 3].to_vec())
+                .collect::<Vec<_>>()
+        };
+        let desktop = header(false);
+        let saver = header(true);
+        assert_ne!(
+            desktop, saver,
+            "the saver header must differ from AtlasSOC's"
+        );
+        assert!(
+            saver.windows(2).all(|w| w[0] == w[1]),
+            "nothing is drawn after THREAT ATLAS in the saver header"
+        );
+    }
+
+    #[test]
+    fn port_rows_never_overlap_in_narrow_or_wide_columns() {
+        for room in [70f32, 90., 110., 130., 200., 360.] {
+            for value in ["7", "746725", "1234567890"] {
+                let row = super::port_row_layout(room, "PORT 22222", value);
+                let label_end = row.label.chars().count() as f32 * 7.5;
+                assert!(
+                    row.value_x >= label_end + 8.,
+                    "value overlaps label at {room}"
+                );
+                if let Some((x, w)) = row.bar {
+                    assert!(
+                        x >= label_end && x + w <= row.value_x,
+                        "bar overlaps at {room}"
+                    );
+                }
+            }
+        }
+        // Wide columns keep the full label and the bar; narrow ones keep only the port number.
+        let wide = super::port_row_layout(360., "PORT 22", "746725");
+        assert_eq!(wide.label, "PORT 22");
+        assert!(wide.bar.is_some());
+        let narrow = super::port_row_layout(100., "PORT 22", "746725");
+        assert_eq!(narrow.label, "22");
+        assert!(narrow.bar.is_none());
     }
 
     #[test]
@@ -2068,6 +2406,339 @@ mod tests {
         }
     }
     #[test]
+    fn realtime_batch_keeps_launching_between_arrivals() {
+        let mut view = SocView::new();
+        let mut state = State::default();
+        let start = 2_000_000;
+        // A provider delivers one second of observations at once.
+        for _ in 0..40 {
+            state.ingest(&row("NL", "US", "benign"), start);
+        }
+        let mut launches = Vec::new();
+        for frame in 0..40 {
+            let now = start + frame * 25;
+            view.update_arcs(&state.snapshot(now));
+            launches.push(view.arcs.iter().filter(|a| a.born == now).count());
+        }
+        let late_frames = launches[1..].iter().filter(|&&n| n > 0).count();
+        assert!(
+            late_frames >= 30,
+            "batch then pause: launches per frame {launches:?}"
+        );
+        assert!(
+            launches.iter().all(|&n| n <= 2),
+            "one arrival must not launch the entire batch: {launches:?}"
+        );
+    }
+    #[test]
+    fn realtime_queue_is_bounded_and_preserves_receipts() {
+        let mut view = SocView::new();
+        let mut state = State::default();
+        let start = 2_000_000;
+        for _ in 0..4000 {
+            state.ingest(&row("NL", "US", "benign"), start);
+        }
+        let before = state.snapshot(start);
+        view.update_arcs(&before);
+        assert!(view.pending_arcs.len() <= REALTIME_PENDING_ARCS);
+        for p in &view.pending_arcs {
+            assert_eq!(p.received.received_ms, start);
+        }
+        let after = state.snapshot(start);
+        assert_eq!(before.records, after.records);
+        assert_eq!(before.counts, after.counts);
+        assert_eq!(before.last_record_ms, after.last_record_ms);
+        let mut late = state.snapshot(start + REALTIME_PLAYBACK_MS + 1);
+        view.update_arcs(&late);
+        assert!(view.pending_arcs.is_empty(), "no aged backlog");
+        assert!(view.arcs.iter().all(|a| a.born == start));
+        late.status = "STALE".into();
+        late.now_ms += REALTIME_ARC_LIFE_MS;
+        view.update_arcs(&late);
+        assert!(view.arcs.is_empty());
+    }
+    #[test]
+    fn layout_width_follows_the_screen_shape_within_limits() {
+        assert_eq!(layout_width(1440, 900, 2160), 1440);
+        assert_eq!(
+            layout_width(390, 844, 2160),
+            1440,
+            "portrait phone keeps the base frame"
+        );
+        assert_eq!(layout_width(1920, 1080, 2160), 1600);
+        assert_eq!(layout_width(3440, 1440, 2160), 2144);
+        assert_eq!(layout_width(5120, 1440, 2160), 2160);
+        assert_eq!(layout_width(0, 0, 2160), 1440);
+        assert_eq!(layout_width(u32::MAX, 1, 2160), 2160);
+        assert_eq!(
+            layout_width(3000, 900, 100),
+            1440,
+            "max never below the base frame"
+        );
+        let mut view = SocView::new();
+        assert_eq!(view.set_width(layout_width(1920, 1080, 2160)), 1600);
+        assert_eq!(view.width(), 1600);
+    }
+    #[test]
+    fn web_mode_draws_and_restores_the_desktop_frame() {
+        let mut state = State::default();
+        state.ingest(&row("NL", "US", "malicious"), 1_000);
+        let snap = state.snapshot(1_500);
+        let mut view = SocView::new();
+        let desktop = view.draw(&snap, state.counts(1_500), None, 0).to_vec();
+        view.options.web = true;
+        let web = view.draw(&snap, state.counts(1_500), None, 0).to_vec();
+        assert_ne!(desktop, web, "web mode changes the Radar wording and panel");
+        view.options.web = false;
+        let back = view.draw(&snap, state.counts(1_500), None, 0).to_vec();
+        assert_eq!(desktop.len(), back.len());
+        assert!(!view.renderer.web_mode, "desktop base repainted");
+    }
+    #[test]
+    fn realtime_continuous_input_respects_rate_budget() {
+        let mut view = SocView::new();
+        let mut state = State::default();
+        let start = 2_000_000;
+        let mut admitted = 0;
+        for frame in 0..300 {
+            let now = start + frame * 16;
+            state.ingest(&row("NL", "US", "benign"), now);
+            view.update_arcs(&state.snapshot(now));
+            admitted += view.arcs.iter().filter(|a| a.born == now).count();
+            assert!(view.pending_arcs.len() <= REALTIME_PENDING_ARCS);
+        }
+        assert!(
+            admitted <= 194,
+            "40/s plus at most two frames credit: {admitted}"
+        );
+        assert!(
+            admitted > 150,
+            "sustained input should remain active: {admitted}"
+        );
+    }
+    #[test]
+    fn realtime_small_batches_are_spread_and_filters_cancel_pending() {
+        let mut view = SocView::new();
+        let mut state = State::default();
+        let start = 2_000_000;
+        for _ in 0..5 {
+            state.ingest(&row("NL", "US", "benign"), start);
+        }
+        for frame in 0..10 {
+            let now = start + frame * 100;
+            view.update_arcs(&state.snapshot(now));
+        }
+        let births: Vec<_> = view.arcs.iter().map(|a| a.born).collect();
+        assert_eq!(
+            births,
+            vec![start, start + 200, start + 400, start + 600, start + 800]
+        );
+        for _ in 0..40 {
+            state.ingest(&row("NL", "US", "benign"), start + 1000);
+        }
+        view.update_arcs(&state.snapshot(start + 1000));
+        assert!(!view.pending_arcs.is_empty());
+        view.options.severities[2] = false;
+        view.update_arcs(&state.snapshot(start + 1025));
+        assert!(view.pending_arcs.is_empty());
+        assert!(view.arcs.is_empty());
+        view.options.severities[2] = true;
+        state.ingest(&row("NL", "US", "benign"), start + 1100);
+        view.update_arcs(&state.snapshot(start + 1100));
+        let mut offline = state.snapshot(start + 1125);
+        offline.status = "OFFLINE".into();
+        view.update_arcs(&offline);
+        assert!(view.pending_arcs.is_empty());
+        view.options.motion = Motion::Still;
+        view.update_arcs(&offline);
+        assert!(view.arcs.is_empty());
+    }
+    /// Frames during one measured gap that launch at least one arc.
+    fn frames_with_launches(
+        view: &mut SocView,
+        state: &State,
+        start: u64,
+        frames: usize,
+        step: u64,
+    ) -> usize {
+        let mut covered = 0;
+        for i in 0..frames {
+            let now = start + i as u64 * step;
+            view.update_arcs(&state.snapshot(now));
+            if view.arcs.iter().any(|arc| arc.born == now) {
+                covered += 1;
+            }
+            assert!(view.pending_arcs.len() <= REALTIME_PENDING_ARCS);
+        }
+        covered
+    }
+    #[test]
+    fn realtime_four_second_batches_cover_at_least_eighty_percent_of_frames() {
+        let mut view = SocView::new();
+        let mut state = State::default();
+        let start = 2_000_000;
+        for _ in 0..40 {
+            state.ingest(&row("NL", "US", "benign"), start);
+        }
+        view.update_arcs(&state.snapshot(start));
+        view.update_arcs(&state.snapshot(start + 1_001));
+        assert!(
+            view.pending_arcs.is_empty(),
+            "one batch has no measured interval and stays inside 1 s"
+        );
+        let batch = start + 4_000;
+        for _ in 0..40 {
+            state.ingest(&row("NL", "US", "benign"), batch);
+        }
+        // 100 ms frames: a 1 s spread covers 10 of 40 frames (25 %). 4 s must cover at least 80 %.
+        let frames = 40;
+        let covered = frames_with_launches(&mut view, &state, batch, frames, 100);
+        assert!(
+            covered * 5 >= frames * 4,
+            "launches in {covered} of {frames} frames"
+        );
+    }
+    #[test]
+    fn realtime_sustained_batches_do_not_grow_the_queue() {
+        let mut view = SocView::new();
+        let mut state = State::default();
+        let start = 2_000_000;
+        let mut midway = Vec::new();
+        for batch in 0..12u64 {
+            let now = start + batch * 4_000;
+            for _ in 0..200 {
+                state.ingest(&row("NL", "US", "benign"), now);
+            }
+            for step in 0..40 {
+                let t = now + step * 100;
+                view.update_arcs(&state.snapshot(t));
+                assert!(
+                    view.pending_arcs.len() <= REALTIME_PENDING_ARCS,
+                    "pending {} at {t}",
+                    view.pending_arcs.len()
+                );
+                if step == 25 {
+                    midway.push(view.pending_arcs.len());
+                }
+            }
+        }
+        assert!(
+            midway[2..].iter().all(|&n| n > 0),
+            "a 4 s cadence still has queued arcs at 2.5 s: {midway:?}"
+        );
+        assert!(midway[11] <= midway[2], "queue grew: {midway:?}");
+    }
+    #[test]
+    fn realtime_stale_feed_clears_a_long_queue() {
+        let mut view = SocView::new();
+        let mut state = State::default();
+        let start = 2_000_000;
+        for _ in 0..40 {
+            state.ingest(&row("NL", "US", "benign"), start);
+        }
+        view.update_arcs(&state.snapshot(start));
+        let batch = start + 4_000;
+        for _ in 0..40 {
+            state.ingest(&row("NL", "US", "benign"), batch);
+        }
+        view.update_arcs(&state.snapshot(batch));
+        // 2 s is inside a 4 s spread and past the old 1 s window.
+        view.update_arcs(&state.snapshot(batch + 2_000));
+        assert!(
+            !view.pending_arcs.is_empty(),
+            "the measured interval must still be playing"
+        );
+        let mut stale = state.snapshot(batch + 2_100);
+        stale.status = "STALE".into();
+        view.update_arcs(&stale);
+        assert!(
+            view.pending_arcs.is_empty(),
+            "a stale feed clears the queue"
+        );
+    }
+    #[test]
+    fn realtime_fewer_than_two_batches_stays_inside_one_second() {
+        let mut view = SocView::new();
+        let mut state = State::default();
+        let start = 2_000_000;
+        view.update_arcs(&state.snapshot(start));
+        assert!(view.pending_arcs.is_empty());
+        for _ in 0..5 {
+            state.ingest(&row("NL", "US", "benign"), start);
+        }
+        view.update_arcs(&state.snapshot(start));
+        let latest = view
+            .pending_arcs
+            .iter()
+            .map(|pending| pending.due)
+            .max()
+            .expect("the first batch is spread, not dropped");
+        assert!(latest <= start + REALTIME_PLAYBACK_MS);
+        assert!(latest < start + 6_000);
+        view.update_arcs(&state.snapshot(start + REALTIME_PLAYBACK_MS + 1));
+        assert!(view.pending_arcs.is_empty());
+    }
+    #[test]
+    fn realtime_interval_median_clamps_and_keeps_ten() {
+        let mut view = SocView::new();
+        let mut state = State::default();
+        let start = 2_000_000;
+        let spread_end = |view: &SocView, now: u64| {
+            view.pending_arcs
+                .iter()
+                .filter(|pending| pending.received.received_ms == now)
+                .map(|pending| pending.due)
+                .max()
+                .unwrap_or(now)
+        };
+        let arrive = |view: &mut SocView, state: &mut State, now: u64, n: usize| {
+            for _ in 0..n {
+                state.ingest(&row("NL", "US", "benign"), now);
+            }
+            view.update_arcs(&state.snapshot(now));
+        };
+        arrive(&mut view, &mut state, start, 5);
+        // 0.5 s is below the floor, so the second batch still uses 1 s (last of 5 due at +800 ms).
+        let early = start + 500;
+        arrive(&mut view, &mut state, early, 5);
+        assert_eq!(spread_end(&view, early), early + 800);
+        // One 10 s gap, on its own, clamps to 6 s (last of 5 due at +4800 ms, not +8000 ms).
+        let mut slow_view = SocView::new();
+        let mut slow_state = State::default();
+        arrive(&mut slow_view, &mut slow_state, start, 1);
+        let slow = start + 10_000;
+        arrive(&mut slow_view, &mut slow_state, slow, 5);
+        assert_eq!(spread_end(&slow_view, slow), slow + 4_800);
+        // Ten long gaps, then enough 1 s gaps that only a window of 10 still knows them.
+        let mut view = SocView::new();
+        let mut state = State::default();
+        let mut now = start;
+        arrive(&mut view, &mut state, now, 1);
+        for _ in 0..10 {
+            now += 6_000;
+            arrive(&mut view, &mut state, now, 1);
+        }
+        for _ in 0..3 {
+            now += 1_000;
+            arrive(&mut view, &mut state, now, 1);
+        }
+        now += 1_000;
+        arrive(&mut view, &mut state, now, 5);
+        assert_eq!(
+            spread_end(&view, now),
+            now + 4_800,
+            "four short intervals must not evict a window of ten long ones"
+        );
+        now += 1_000;
+        arrive(&mut view, &mut state, now, 5);
+        assert_eq!(spread_end(&view, now), now + 800);
+    }
+    #[test]
+    fn realtime_legend_states_the_six_second_maximum() {
+        assert_eq!(REALTIME_LEGEND, "ARCS: <=40/S, <=6S DELAY");
+        assert_eq!(REALTIME_LEGEND_WIDE, "ARCS <=40/S, <=6S DELAY");
+    }
+    #[test]
     fn realtime_is_the_default() {
         assert_eq!(Options::default().motion, Motion::Realtime);
         assert_eq!(SocView::new().options.motion, Motion::Realtime);
@@ -2361,5 +3032,15 @@ mod tests {
             }
         }
         assert!(most > MAX_ARCS && most <= REALTIME_MAX_ARCS, "peak {most}");
+    }
+
+    #[test]
+    fn counters_show_a_dash_until_the_first_record_arrives() {
+        // Before the first record the totals are legitimately zero. A row of "0"s reads as
+        // "nothing is happening"; the dash says "nothing has arrived yet".
+        assert_eq!(counter_text(true, 0), "-");
+        assert_eq!(counter_text(true, 1234), "-");
+        assert_eq!(counter_text(false, 0), "0");
+        assert_eq!(counter_text(false, 1234), "1234");
     }
 }

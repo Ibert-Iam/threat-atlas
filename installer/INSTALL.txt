@@ -22,6 +22,13 @@ Downloaded SCR/ZIP: after checking the official source/checksum and choosing to 
 On 64-bit Windows, System32 is the 64-bit directory and SysWOW64 is 32-bit. This package is x64 and installs only to System32; do not copy it to SysWOW64. Manually copied files are not owned or cleaned up by this MSI.
 
 Detailed Windows installation/troubleshooting:
-https://github.com/ibert-ai/threat-atlas/blob/main/docs/WINDOWS-INSTALLATION.md
+https://github.com/Ibert-Iam/threat-atlas/blob/main/docs/WINDOWS-INSTALLATION.md
 
 Manual System32 copying requires elevation: open the copying tool or terminal with Run as administrator. The MSI requests administrator approval itself. Do not run the screensaver routinely as administrator. Automatic updates are not included in the all-users MSI; install future verified packages manually.
+
+
+Separate product - AtlasSOC Desktop 0.8.0 (build 17)
+This screensaver INSTALL.txt does not install AtlasSOC Desktop. The standalone AtlasSOC Windows installer is
+AtlasSOC-Setup-0.8.0-build16.exe and is unsigned; SmartScreen or policy may warn. After install, Settings > Updates
+checks the signed feed and downloads only after a click, verifying size and SHA-256 before opening the normal
+installer. Nothing installs silently. Verify the published checksum and do not disable Windows protections.

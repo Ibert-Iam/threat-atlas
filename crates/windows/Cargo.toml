@@ -10,15 +10,21 @@ default-run = "threat-atlas"
 name = "threat-atlas-soc"
 path = "src/soc_main.rs"
 
+[features]
+# Updater tests (WP9) only: lets ATLAS_TEST_FEED_PATH / ATLAS_TEST_ROOT pick a test feed and a throwaway
+# test root. Never enabled by the release build scripts.
+test-feed = ["threat-atlas-core/test-feed"]
+
 [dependencies]
 threat-atlas-core = { path = "../core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+jiff = "1"
 
 [build-dependencies]
 serde_json = "1"
 
 [target.'cfg(windows)'.dependencies]
-tao = "=0.37.2"
+tao = "=0.38.0"
 softbuffer = "=0.4.8"
 windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_LibraryLoader", "Win32_Networking_WinHttp", "Win32_Security_Credentials", "Win32_Graphics_Gdi", "Win32_UI_Shell", "Win32_System_DataExchange", "Win32_System_Memory"] }
