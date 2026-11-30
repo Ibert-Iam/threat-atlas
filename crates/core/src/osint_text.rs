@@ -318,7 +318,7 @@ pub fn cards(view: &View, enabled: &[String], now_ms: u64) -> Vec<IntelCard> {
                 .first()
                 .map_or("N/A".into(), |p| format!("PORT {}", p.target_port)),
             caption: format!("HONEYPOT RECORDS, {}", up(&r.date)),
-            credit: "CC BY-NC-SA 4.0 · SANS ISC".into(),
+            credit: "SANS ISC · CC BY-NC-SA 4.0".into(),
             rows: r
                 .ports
                 .iter()
@@ -940,8 +940,8 @@ mod tests {
         assert!(credit("KNOWN EXPLOITED").contains("FIRST EPSS"));
         assert_eq!(credit("TOR EXIT"), "TOR PROJECT");
         let sans = credit("TOP ATTACKED PORTS");
+        assert!(sans.starts_with("SANS ISC"), "{sans}");
         assert!(sans.contains("CC BY-NC-SA"), "{sans}");
-        assert!(sans.contains("SANS ISC"), "{sans}");
         assert!(credit("RANSOMWARE").contains("NON-COMMERCIAL"));
         assert!(credit("OTX").contains("NON-COMMERCIAL"));
         assert!(credit("URLHAUS").contains("FAIR USE"));

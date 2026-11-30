@@ -1593,10 +1593,8 @@ fn draw_intel_card(
     x: f32,
     y0: i32,
 ) {
-    let cut = |s: &str, n: usize| -> String { s.chars().take(n).collect() };
     let xi = x as i32;
     r.rect(x, y0 as f32, 350., 1., INFO, 70);
-    r.text(xi, y0 + 8, 13, &cut(&card.title, 34), INFO);
     // Page dots: which card of how many.
     for i in 0..total.min(12) {
         let dx = x + 350. - (total.min(12) - i) as f32 * 11.;
@@ -1609,62 +1607,156 @@ fn draw_intel_card(
             if i == index { 230 } else { 70 },
         );
     }
-    r.text(xi, y0 + 28, 22, &cut(&card.headline, 22), TEXT);
-    r.text(xi, y0 + 56, 11, &cut(&card.caption, 54), MUTED);
-    let credit = credit_that_fits(&card.credit, 350.);
-    let (row_y, credit_y) = intel_card_layout(card.rows.len(), !credit.is_empty());
-    for (i, row) in card.rows.iter().enumerate() {
-        let Some(&off) = row_y.get(i) else { break };
-        let y = y0 + off;
-        r.text(xi, y, 11, &cut(&row.label, 16), TEXT);
-        if let Some(f) = row.fraction {
-            let w = 150. * f.clamp(0., 1.);
-            r.rect(x + 116., y as f32 + 3., 150., 6., INFO, 40);
-            r.rect(x + 116., y as f32 + 3., w.max(1.), 6., INFO, 170);
+    for line in intel_card_drawn(card, 350.) {
+        let colour = match line.role {
+            LineRole::Title => INFO,
+            LineRole::Headline | LineRole::Row => TEXT,
+            LineRole::Caption | LineRole::Credit => MUTED,
+        };
+        r.text(xi, y0 + line.y, line.size, &line.text, colour);
+        if let Some(i) = line.row {
+            let y = y0 + line.y;
+            if let Some(f) = card.rows[i].fraction {
+                let w = 150. * f.clamp(0., 1.);
+                r.rect(x + 116., y as f32 + 3., 150., 6., INFO, 40);
+                r.rect(x + 116., y as f32 + 3., w.max(1.), 6., INFO, 170);
+            }
+            let value: String = card.rows[i].value.chars().take(10).collect();
+            r.text(xi + 278, y, 11, &value, INFO);
         }
-        r.text(xi + 278, y, 11, &cut(&row.value, 10), INFO);
     }
-    if let Some(off) = credit_y {
-        r.text(xi, y0 + off, 11, &credit, MUTED);
-    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LineRole {
+    Title,
+    Headline,
+    Caption,
+    Row,
+    Credit,
+}
+
+/// One string `draw_intel_card` or `draw_port_block` paints. `y` is the offset from the block top.
+struct DrawnLine {
+    y: i32,
+    size: u16,
+    text: String,
+    role: LineRole,
+    /// Index into the card's rows when `role` is `Row`.
+    row: Option<usize>,
 }
 
 /// 11 px text is about 7.5 px per character. Segments are separated by ` · `.
-/// The longest prefix of segments that fits is used, so a narrow column keeps the
-/// licence and drops the rest instead of drawing past the card.
-fn credit_that_fits(credit: &str, room: f32) -> String {
+/// Up to two lines, packed in order. A segment that does not fit is not cut.
+/// SANS data is never credited without the name: if `SANS ISC` does not fit, the result is empty.
+fn credit_lines(credit: &str, room: f32) -> Vec<String> {
     const CHAR: f32 = 7.5;
     if credit.is_empty() || room < CHAR {
-        return String::new();
+        return Vec::new();
     }
     let parts: Vec<&str> = credit.split(" · ").filter(|p| !p.is_empty()).collect();
-    for n in (1..=parts.len()).rev() {
-        let line = parts[..n].join(" · ");
-        if line.chars().count() as f32 * CHAR <= room {
-            return line;
+    let mut lines: Vec<String> = Vec::new();
+    let mut current = String::new();
+    for part in parts {
+        let candidate = if current.is_empty() {
+            part.to_string()
+        } else {
+            format!("{current} · {part}")
+        };
+        if candidate.chars().count() as f32 * CHAR <= room {
+            current = candidate;
+            continue;
         }
+        if !current.is_empty() && lines.is_empty() {
+            lines.push(std::mem::take(&mut current));
+            if part.chars().count() as f32 * CHAR <= room {
+                current = part.to_string();
+            }
+            continue;
+        }
+        if current.is_empty() {
+            continue;
+        }
+        break;
     }
-    String::new()
+    if !current.is_empty() && lines.len() < 2 {
+        lines.push(current);
+    }
+    if credit.contains("SANS ISC") && !lines.iter().any(|line| line.contains("SANS ISC")) {
+        return Vec::new();
+    }
+    lines
 }
 
-/// Row offsets and the credit offset, both from the top of the card.
-/// The card body is 132 px. A credit line takes the bottom and rows stop above it.
-fn intel_card_layout(row_count: usize, credit: bool) -> (Vec<i32>, Option<i32>) {
-    const CARD_H: i32 = 132;
-    const LINE: i32 = 11;
-    const GAP: i32 = 6;
-    let credit_y = credit.then_some(CARD_H - LINE - 4);
-    let limit = credit_y.unwrap_or(CARD_H) - GAP;
-    let mut rows = Vec::new();
-    let mut y = 76;
-    for _ in 0..row_count.min(3) {
-        if y + LINE > limit {
-            break;
-        }
-        rows.push(y);
-        y += 17;
-    }
+/// Row offsets and credit offsets, both from the top of the card.
+/// The card body is 132 px. Three rows stay visible with one or two credit lines, and nothing overlaps.
+fn intel_card_layout(row_count: usize, credit_lines: usize) -> (Vec<i32>, Vec<i32>) {
+    let rows_n = row_count.min(3);
+    let credit_n = credit_lines.min(2);
+    // Caption ends at 67. Credits sit on the bottom. Rows fill the gap with at least 2 px between bands.
+    let (start, step, credit_y) = match credit_n {
+        0 => (76, 17, Vec::new()),
+        1 => (72, 15, vec![119]),
+        _ => (69, 13, vec![108, 121]),
+    };
+    let rows = (0..rows_n).map(|i| start + i as i32 * step).collect();
     (rows, credit_y)
+}
+
+/// Text the rotating card paints for this width, in draw order. The same value drives `draw_intel_card`.
+fn intel_card_drawn(card: &IntelCard, room: f32) -> Vec<DrawnLine> {
+    let cut = |s: &str, n: usize| -> String { s.chars().take(n).collect() };
+    let credits = credit_lines(&card.credit, room);
+    // No SANS name means no SANS rows. The headline and caption stay; they are not the port list.
+    let row_count = if card.credit.contains("SANS ISC") && credits.is_empty() {
+        0
+    } else {
+        card.rows.len()
+    };
+    let (row_y, credit_y) = intel_card_layout(row_count, credits.len());
+    let mut out = vec![
+        DrawnLine {
+            y: 8,
+            size: 13,
+            text: cut(&card.title, 34),
+            role: LineRole::Title,
+            row: None,
+        },
+        DrawnLine {
+            y: 28,
+            size: 22,
+            text: cut(&card.headline, 22),
+            role: LineRole::Headline,
+            row: None,
+        },
+        DrawnLine {
+            y: 56,
+            size: 11,
+            text: cut(&card.caption, 54),
+            role: LineRole::Caption,
+            row: None,
+        },
+    ];
+    for (i, y) in row_y.into_iter().enumerate() {
+        let Some(row) = card.rows.get(i) else { break };
+        out.push(DrawnLine {
+            y,
+            size: 11,
+            text: cut(&row.label, 16),
+            role: LineRole::Row,
+            row: Some(i),
+        });
+    }
+    for (y, text) in credit_y.into_iter().zip(credits) {
+        out.push(DrawnLine {
+            y,
+            size: 11,
+            text,
+            role: LineRole::Credit,
+            row: None,
+        });
+    }
+    out
 }
 
 /// The ports block heading, shortened to fit the column (13 px text is about 7.8 px per character) so it
@@ -1681,36 +1773,83 @@ fn port_block_title(room: f32) -> &'static str {
         .unwrap_or("PORTS")
 }
 
-/// Credit offset, first row offset, row step and how many rows fit, measured from the block title.
-/// With a credit line the title, the line and the rows stay apart, and the block stays as short
-/// as the five-row block it replaces.
-fn port_block_layout(credit: bool) -> (Option<i32>, i32, i32, usize) {
-    if credit {
-        (Some(18), 36, 20, 4)
-    } else {
-        (None, 22, 22, 5)
+/// Credit offsets, first row offset, row step and how many rows fit, measured from the block title.
+/// With a credit line the title, the lines and the rows stay apart, and the block stays as short
+/// as the five-row block it replaces. Two credit lines are used when one line cannot name every source.
+fn port_block_layout(credit_lines: usize) -> (Vec<i32>, i32, i32, usize) {
+    match credit_lines {
+        0 => (Vec::new(), 22, 22, 5),
+        1 => (vec![18], 36, 20, 4),
+        _ => (vec![18, 33], 48, 18, 4),
     }
+}
+
+/// Text the standing ports block paints. Empty when the credit must name SANS ISC and that name does not fit:
+/// the rows are not drawn without it.
+fn port_block_drawn(card: &IntelCard, room: f32) -> Vec<DrawnLine> {
+    let credits = credit_lines(&card.credit, room);
+    if card.credit.contains("SANS ISC") && credits.is_empty() {
+        return Vec::new();
+    }
+    let (credit_y, row_y, step, max_rows) = port_block_layout(credits.len());
+    let mut out = vec![DrawnLine {
+        y: 0,
+        size: 13,
+        text: port_block_title(room).to_string(),
+        role: LineRole::Title,
+        row: None,
+    }];
+    for (y, text) in credit_y.into_iter().zip(credits) {
+        out.push(DrawnLine {
+            y,
+            size: 11,
+            text,
+            role: LineRole::Credit,
+            row: None,
+        });
+    }
+    for (i, row) in card.rows.iter().take(max_rows).enumerate() {
+        let value: String = row.value.chars().take(10).collect();
+        let layout = port_row_layout(room, &row.label, &value);
+        out.push(DrawnLine {
+            y: row_y + i as i32 * step,
+            size: 11,
+            text: layout.label,
+            role: LineRole::Row,
+            row: Some(i),
+        });
+    }
+    out
 }
 
 /// The standing ports block at the foot of the wide column: up to five rows, or four when the
 /// source line is shown.
 fn draw_port_block(r: &mut Renderer, card: &IntelCard, area: (f32, f32, f32, f32)) {
     let (x, y, w, h) = area;
+    let room = w - 38.;
+    let lines = port_block_drawn(card, room);
+    if lines.is_empty() {
+        return;
+    }
     let left = x as i32 + 19;
     let top = (y + h) as i32 - 138;
     r.rect(x + 19., top as f32 - 8., w - 38., 1., INFO, 70);
-    r.text(left, top, 13, port_block_title(w - 38.), INFO);
-    let room = w - 38.;
-    let credit = credit_that_fits(&card.credit, room);
-    let (credit_y, row_y, step, max_rows) = port_block_layout(!credit.is_empty());
-    if let Some(off) = credit_y {
-        r.text(left, top + off, 11, &credit, MUTED);
-    }
-    for (i, row) in card.rows.iter().take(max_rows).enumerate() {
-        let yy = top + row_y + i as i32 * step;
+    for line in lines {
+        let yy = top + line.y;
+        if line.role != LineRole::Row {
+            let colour = if line.role == LineRole::Title {
+                INFO
+            } else {
+                MUTED
+            };
+            r.text(left, yy, line.size, &line.text, colour);
+            continue;
+        }
+        let Some(i) = line.row else { continue };
+        let row = &card.rows[i];
         let v: String = row.value.chars().take(10).collect();
         let layout = port_row_layout(room, &row.label, &v);
-        r.text(left, yy, 11, &layout.label, TEXT);
+        r.text(left, yy, 11, &line.text, TEXT);
         // The bar sits BEHIND the value: it is drawn first and dimmer, and the number is drawn on
         // top in the bright text colour, so even the top port never hides its own count.
         if let (Some(f), Some((bx, bw))) = (row.fraction, layout.bar) {
@@ -2192,64 +2331,231 @@ mod tests {
         assert_eq!(super::port_block_title(160.), "TOP PORTS / DSHIELD");
     }
 
+    fn bands_do_not_overlap(bands: &[(i32, i32)]) {
+        for (i, a) in bands.iter().enumerate() {
+            for b in &bands[i + 1..] {
+                let overlap = a.0 < b.0 + b.1 && b.0 < a.0 + a.1;
+                assert!(!overlap, "overlap {a:?} {b:?}");
+            }
+        }
+    }
+
     #[test]
     fn card_credit_stays_inside_the_card_and_off_the_other_lines() {
         let fixed = [(8, 13), (28, 22), (56, 11)];
         for rows in 0..=5 {
-            for credit in [false, true] {
-                let (ys, credit_y) = super::intel_card_layout(rows, credit);
+            for credit_lines in 0..=2 {
+                let (ys, credit_y) = super::intel_card_layout(rows, credit_lines);
+                assert_eq!(ys.len(), rows.min(3));
+                assert_eq!(credit_y.len(), credit_lines.min(2));
                 let mut bands: Vec<(i32, i32)> = fixed.to_vec();
                 for y in &ys {
                     bands.push((*y, 11));
                 }
-                if let Some(y) = credit_y {
-                    bands.push((y, 11));
+                for y in &credit_y {
+                    bands.push((*y, 11));
                     assert!(y + 11 <= 132, "credit runs past the card");
                 }
-                for (i, a) in bands.iter().enumerate() {
-                    for b in &bands[i + 1..] {
-                        let overlap = a.0 < b.0 + b.1 && b.0 < a.0 + a.1;
-                        assert!(!overlap, "overlap {a:?} {b:?}");
-                    }
-                }
+                bands_do_not_overlap(&bands);
             }
         }
-        let (with_credit, credit_y) = super::intel_card_layout(3, true);
-        assert_eq!(with_credit.len(), 2);
-        assert!(credit_y.is_some());
-        let (no_credit, credit_y) = super::intel_card_layout(3, false);
+        let (no_credit, credit_y) = super::intel_card_layout(3, 0);
         assert_eq!(no_credit.len(), 3);
-        assert!(credit_y.is_none());
+        assert!(credit_y.is_empty());
 
-        let (credit_off, row_y, step, max_rows) = super::port_block_layout(true);
-        let credit_off = credit_off.unwrap();
-        assert!(credit_off >= 13 + 4, "credit overlaps the title");
-        assert!(row_y >= credit_off + 11 + 4, "rows overlap the credit");
-        let last = row_y + (max_rows as i32 - 1) * step;
-        assert!(last + 11 <= 121, "rows run past the old block");
-        let (none, row_y, _, max_rows) = super::port_block_layout(false);
-        assert!(none.is_none());
+        for lines in 0..=2 {
+            let (credit_y, row_y, step, max_rows) = super::port_block_layout(lines);
+            assert_eq!(credit_y.len(), lines);
+            let mut bands = vec![(0, 13)];
+            for y in &credit_y {
+                bands.push((*y, 11));
+            }
+            for i in 0..max_rows {
+                bands.push((row_y + i as i32 * step, 11));
+            }
+            let last = bands.last().copied().unwrap_or((0, 0));
+            assert!(last.0 + last.1 <= 121, "rows run past the old block");
+            bands_do_not_overlap(&bands);
+        }
+        let (none, row_y, _, max_rows) = super::port_block_layout(0);
+        assert!(none.is_empty());
         assert_eq!(row_y, 22);
         assert_eq!(max_rows, 5);
     }
 
     #[test]
     fn credit_line_fits_the_column_or_is_left_off() {
-        let sans = "CC BY-NC-SA 4.0 · SANS ISC";
+        let sans = "SANS ISC · CC BY-NC-SA 4.0";
         let phish = "MIT · PHISHING.DATABASE";
-        for room in [40., 70., 90., 120., 160., 200., 350.] {
-            for source in [sans, phish] {
-                let line = super::credit_that_fits(source, room);
-                let width = line.chars().count() as f32 * 7.5;
-                assert!(width <= room, "{line:?} is {width} px in {room}");
+        let lists = "MIT · CC0 · SPAMHAUS · PHISHING.DATABASE · ABUSE.CH SSLBL";
+        for room in [40., 70., 90., 92., 120., 160., 200., 350.] {
+            for source in [sans, phish, lists] {
+                for line in super::credit_lines(source, room) {
+                    let width = line.chars().count() as f32 * 7.5;
+                    assert!(width <= room, "{line:?} is {width} px in {room}");
+                }
             }
         }
-        assert!(super::credit_that_fits(sans, 200.).contains("CC BY-NC-SA"));
-        assert!(super::credit_that_fits(sans, 120.).contains("CC BY-NC-SA"));
-        assert!(super::credit_that_fits(sans, 40.).is_empty());
-        assert_eq!(super::credit_that_fits(phish, 40.), "MIT");
-        assert!(super::credit_that_fits(phish, 350.).contains("PHISHING.DATABASE"));
-        assert!(super::credit_that_fits("", 350.).is_empty());
+        let sans_wide = super::credit_lines(sans, 350.);
+        assert!(sans_wide.iter().any(|line| line.contains("SANS ISC")));
+        assert!(sans_wide.iter().any(|line| line.contains("CC BY-NC-SA")));
+        assert_eq!(super::credit_lines(sans, 92.), vec!["SANS ISC".to_string()]);
+        assert!(super::credit_lines(sans, 40.).is_empty());
+        assert_eq!(super::credit_lines(phish, 40.), vec!["MIT".to_string()]);
+        assert!(super::credit_lines(phish, 350.)
+            .join(" ")
+            .contains("PHISHING.DATABASE"));
+        assert!(super::credit_lines("", 350.).is_empty());
+        let named = super::credit_lines(lists, 350.);
+        assert_eq!(named.len(), 2, "{named:?}");
+        let joined = named.join(" ");
+        assert!(joined.contains("MIT"), "{joined}");
+        assert!(joined.contains("CC0"), "{joined}");
+        assert!(joined.contains("SPAMHAUS"), "{joined}");
+        assert!(joined.contains("PHISHING.DATABASE"), "{joined}");
+        assert!(joined.contains("ABUSE.CH SSLBL"), "{joined}");
+    }
+
+    fn card_row(label: &str, value: &str) -> super::IntelRow {
+        super::IntelRow {
+            label: label.into(),
+            fraction: None,
+            value: value.into(),
+        }
+    }
+
+    fn drawn_rows(lines: &[super::DrawnLine]) -> Vec<&super::DrawnLine> {
+        lines
+            .iter()
+            .filter(|line| line.role == super::LineRole::Row)
+            .collect()
+    }
+
+    fn assert_drawn_bands_fit(lines: &[super::DrawnLine], bottom: i32) {
+        for line in lines {
+            assert!(
+                line.y + line.size as i32 <= bottom,
+                "{:?} runs past {bottom}",
+                line.text
+            );
+        }
+        let bands: Vec<(i32, i32)> = lines
+            .iter()
+            .map(|line| (line.y, line.size as i32))
+            .collect();
+        bands_do_not_overlap(&bands);
+    }
+
+    #[test]
+    fn drawn_card_keeps_three_rows_and_names_every_list_source() {
+        let lists = super::IntelCard {
+            title: "THREAT LISTS".into(),
+            headline: "3 LISTS LOADED".into(),
+            caption: "CHECK AN ITEM IN SETTINGS > VIEW".into(),
+            credit: "MIT · CC0 · SPAMHAUS · PHISHING.DATABASE · ABUSE.CH SSLBL".into(),
+            rows: vec![
+                card_row("SPAMHAUS DROP", "1"),
+                card_row("PHISHING DOMAINS", "2"),
+                card_row("BAD SSL CERTS", "3"),
+            ],
+        };
+        let drawn = super::intel_card_drawn(&lists, 350.);
+        let rows = drawn_rows(&drawn);
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[2].text, "BAD SSL CERTS");
+        let credits: Vec<_> = drawn
+            .iter()
+            .filter(|line| line.role == super::LineRole::Credit)
+            .map(|line| line.text.as_str())
+            .collect();
+        assert_eq!(credits.len(), 2, "{credits:?}");
+        let joined = credits.join(" ");
+        assert!(joined.contains("SPAMHAUS"), "{joined}");
+        assert!(joined.contains("PHISHING.DATABASE"), "{joined}");
+        assert!(joined.contains("ABUSE.CH SSLBL"), "{joined}");
+        assert_drawn_bands_fit(&drawn, 132);
+
+        let kev = super::IntelCard {
+            title: "KNOWN EXPLOITED / CISA".into(),
+            headline: "3 CVES".into(),
+            caption: "FIRST EPSS IN THE CAPTION".into(),
+            credit: "FIRST EPSS · CISA KEV".into(),
+            rows: vec![
+                card_row("CVE-ONE", "1"),
+                card_row("CVE-TWO", "2"),
+                card_row("CVE-THREE", "3"),
+            ],
+        };
+        let drawn = super::intel_card_drawn(&kev, 350.);
+        let rows = drawn_rows(&drawn);
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[2].text, "CVE-THREE");
+        assert!(drawn
+            .iter()
+            .any(|line| line.role == super::LineRole::Credit && line.text.contains("CISA KEV")));
+        assert_drawn_bands_fit(&drawn, 132);
+    }
+
+    #[test]
+    fn narrow_ports_column_names_sans_or_hides_the_rows() {
+        let card = super::IntelCard {
+            title: "TOP ATTACKED PORTS / DSHIELD".into(),
+            headline: "3 PORTS".into(),
+            caption: "DATE".into(),
+            credit: "SANS ISC · CC BY-NC-SA 4.0".into(),
+            rows: vec![
+                super::IntelRow {
+                    label: "PORT 22".into(),
+                    fraction: Some(1.),
+                    value: "100".into(),
+                },
+                super::IntelRow {
+                    label: "PORT 80".into(),
+                    fraction: Some(0.5),
+                    value: "40".into(),
+                },
+                super::IntelRow {
+                    label: "PORT 443".into(),
+                    fraction: Some(0.2),
+                    value: "10".into(),
+                },
+            ],
+        };
+        let narrow = super::port_block_drawn(&card, 92.);
+        let credits: Vec<_> = narrow
+            .iter()
+            .filter(|line| line.role == super::LineRole::Credit)
+            .map(|line| line.text.as_str())
+            .collect();
+        assert_eq!(credits, ["SANS ISC"]);
+        assert!(!credits.iter().any(|line| line.contains("CC BY-NC-SA")));
+        assert_eq!(drawn_rows(&narrow).len(), 3);
+        assert_drawn_bands_fit(&narrow, 121);
+
+        let medium = super::port_block_drawn(&card, 160.);
+        let credits: Vec<_> = medium
+            .iter()
+            .filter(|line| line.role == super::LineRole::Credit)
+            .map(|line| line.text.as_str())
+            .collect();
+        assert_eq!(credits.len(), 2, "{credits:?}");
+        assert!(credits[0].contains("SANS ISC"), "{credits:?}");
+        assert!(credits.iter().any(|line| line.contains("CC BY-NC-SA")));
+        assert_eq!(drawn_rows(&medium).len(), 3);
+        assert_drawn_bands_fit(&medium, 121);
+
+        let hidden = super::port_block_drawn(&card, 40.);
+        assert!(
+            hidden.is_empty(),
+            "SANS rows must not be drawn when the name does not fit"
+        );
+        let card_hidden = super::intel_card_drawn(&card, 40.);
+        assert!(!card_hidden
+            .iter()
+            .any(|line| line.role == super::LineRole::Row));
+        assert!(!card_hidden
+            .iter()
+            .any(|line| line.text.contains("CC BY-NC-SA")));
     }
 
     #[test]
