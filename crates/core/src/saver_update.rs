@@ -174,6 +174,197 @@ pub fn download(get: Get, offer: &Selected) -> Result<Vec<u8>, String> {
     Ok(body)
 }
 
+/// Writes verified package bytes to a fresh, unguessable folder under `updates` (earlier downloads there are
+/// removed first), reads the file back and checks it once more against the offer. Returns the file's path.
+pub fn save_verified(
+    updates: &std::path::Path,
+    offer: &Selected,
+    bytes: &[u8],
+) -> Result<std::path::PathBuf, String> {
+    use std::io::{Read, Write};
+    update_package::verify(offer, bytes).map_err(|e| e.text())?;
+    let _ = std::fs::remove_dir_all(updates);
+    let folder = updates.join(format!("{:016x}", random_u64()));
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let file = folder.join(&offer.asset.name);
+    let written = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&file)
+        .and_then(|mut f| f.write_all(bytes).and_then(|()| f.sync_all()));
+    let mut saved = Vec::new();
+    let reread = written.and_then(|()| {
+        std::fs::File::open(&file)?
+            .take(offer.asset.size + 1)
+            .read_to_end(&mut saved)
+    });
+    if let Err(error) = reread {
+        let _ = std::fs::remove_dir_all(&folder);
+        return Err(error.to_string());
+    }
+    if let Err(error) = update_package::verify(offer, &saved) {
+        let _ = std::fs::remove_dir_all(&folder);
+        return Err(error.text());
+    }
+    Ok(file)
+}
+
+/// 64 bits from the standard library's per-process random hash keys (seeded by the OS) mixed with the clock:
+/// only to make the download folder name unguessable, not for cryptography.
+fn random_u64() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u128(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos()),
+    );
+    h.finish()
+}
+
+/// C hosts (the macOS screensaver's settings sheet) keep one check's offer in this handle between the check
+/// and the user's click on Update.
+pub struct UpdateHandle {
+    offer: Option<Selected>,
+}
+
+fn core_get(host: &str, path: &str, max: usize) -> Option<(u16, Vec<u8>)> {
+    crate::osint_net::https_get(host, path, "", max).map(|reply| (reply.status, reply.body))
+}
+
+unsafe fn c_text<'a>(ptr: *const std::ffi::c_char) -> Option<&'a str> {
+    if ptr.is_null() {
+        None
+    } else {
+        std::ffi::CStr::from_ptr(ptr).to_str().ok()
+    }
+}
+
+/// Copies `text` and a NUL into `out` when it fits; returns the text length (without NUL) either way.
+unsafe fn c_out(text: &str, out: *mut u8, cap: usize) -> usize {
+    if !out.is_null() && text.len() < cap {
+        std::ptr::copy_nonoverlapping(text.as_ptr(), out, text.len());
+        *out.add(text.len()) = 0;
+    }
+    text.len()
+}
+
+#[no_mangle]
+pub extern "C" fn ta_saver_update_new() -> *mut UpdateHandle {
+    Box::into_raw(Box::new(UpdateHandle { offer: None }))
+}
+
+/// Runs one check (network: the signed feed only) for `platform` (e.g. `macos-universal`) and saves the state
+/// at `state_path`. Writes the banner line to `line` and returns 1 when an Update button should be shown, 0
+/// otherwise, -1 on bad input. Blocking: call it off the main thread.
+/// # Safety
+/// `handle` from `ta_saver_update_new`, not used concurrently; strings NUL-terminated UTF-8; `line` has `cap`
+/// bytes.
+#[no_mangle]
+pub unsafe extern "C" fn ta_saver_update_check(
+    handle: *mut UpdateHandle,
+    state_path: *const std::ffi::c_char,
+    platform: *const std::ffi::c_char,
+    line: *mut u8,
+    cap: usize,
+) -> i32 {
+    let (Some(h), Some(state_path), Some(platform)) =
+        (handle.as_mut(), c_text(state_path), c_text(platform))
+    else {
+        return -1;
+    };
+    let state_path = std::path::PathBuf::from(state_path);
+    let platform = platform.to_owned();
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut state = std::fs::read(&state_path)
+            .ok()
+            .filter(|b| b.len() <= crate::update_check::MAX_STATE_BYTES)
+            .map(|b| CheckState::from_json(&b))
+            .unwrap_or_default();
+        let source = crate::update_test_feed::feed_source();
+        let outcome = run(
+            &core_get,
+            &source,
+            jiff::Timestamp::now(),
+            &platform,
+            Kind::Auto,
+            &mut state,
+        );
+        if let Some(parent) = state_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let temporary = state_path.with_extension(format!("{}.tmp", std::process::id()));
+        if std::fs::write(&temporary, state.to_json()).is_ok()
+            && std::fs::rename(&temporary, &state_path).is_err()
+        {
+            let _ = std::fs::remove_file(&temporary);
+        }
+        (describe(&outcome), offer(&outcome).cloned())
+    }));
+    let Ok((text, found)) = result else {
+        h.offer = None;
+        c_out(
+            "The update check failed; your version is unchanged.",
+            line,
+            cap,
+        );
+        return 0;
+    };
+    c_out(&text, line, cap);
+    h.offer = found;
+    i32::from(h.offer.is_some())
+}
+
+/// After the user clicked Update: downloads the offered package, checks it against the signed feed and saves it
+/// under `updates_dir` (see [`save_verified`]). Writes the saved file's path (or the reason it failed) to `out`
+/// and returns 1 on success, 0 on failure. Never installs anything. Blocking: call it off the main thread.
+/// # Safety
+/// As for [`ta_saver_update_check`].
+#[no_mangle]
+pub unsafe extern "C" fn ta_saver_update_download(
+    handle: *mut UpdateHandle,
+    updates_dir: *const std::ffi::c_char,
+    out: *mut u8,
+    cap: usize,
+) -> i32 {
+    let (Some(h), Some(dir)) = (handle.as_mut(), c_text(updates_dir)) else {
+        return 0;
+    };
+    let Some(found) = h.offer.clone() else {
+        c_out("No update is offered.", out, cap);
+        return 0;
+    };
+    let dir = std::path::PathBuf::from(dir);
+    let result = std::panic::catch_unwind(|| {
+        download(&core_get, &found).and_then(|bytes| save_verified(&dir, &found, &bytes))
+    })
+    .unwrap_or_else(|_| Err("the download failed".into()));
+    match result {
+        Ok(path) => {
+            let text = path.to_string_lossy();
+            if text.len() >= cap {
+                c_out("The download path is too long.", out, cap);
+                return 0;
+            }
+            c_out(&text, out, cap);
+            1
+        }
+        Err(why) => {
+            c_out(&why, out, cap);
+            0
+        }
+    }
+}
+
+/// # Safety
+/// `handle` null or from `ta_saver_update_new`, freed once.
+#[no_mangle]
+pub unsafe extern "C" fn ta_saver_update_free(handle: *mut UpdateHandle) {
+    if !handle.is_null() {
+        drop(Box::from_raw(handle));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -377,6 +568,53 @@ mod tests {
         ] {
             assert!(describe(&outcome).ends_with('.'));
             assert!(offer(&outcome).is_none());
+        }
+    }
+    #[test]
+    fn saved_package_is_verified_again_and_old_downloads_are_removed() {
+        let package = b"pretend zip".to_vec();
+        let (source, feed, sig) = signed(&package);
+        let get = |_: &str, path: &str, _: usize| {
+            Some(match path {
+                FEED_PATH => (200, feed.clone()),
+                p if p.ends_with(".sig") => (200, sig.clone()),
+                _ => (200, Vec::new()),
+            })
+        };
+        let mut state = CheckState::default();
+        let outcome = check_as(&get, &source, "0.4.8", Channel::Rc, &mut state);
+        let found = offer(&outcome).unwrap().clone();
+        let updates = std::env::temp_dir().join(format!("atlas-saver-update-{}", random_u64()));
+        let first = save_verified(&updates, &found, &package).unwrap();
+        assert_eq!(std::fs::read(&first).unwrap(), package);
+        assert!(first.starts_with(&updates));
+        let second = save_verified(&updates, &found, &package).unwrap();
+        assert!(!first.exists(), "earlier download removed");
+        assert_ne!(first, second);
+        assert!(save_verified(&updates, &found, b"other bytes").is_err());
+        let _ = std::fs::remove_dir_all(&updates);
+    }
+
+    #[test]
+    fn ffi_refuses_bad_input_and_download_needs_an_offer() {
+        unsafe {
+            let h = ta_saver_update_new();
+            let mut out = [0u8; 64];
+            assert_eq!(
+                ta_saver_update_check(h, std::ptr::null(), std::ptr::null(), out.as_mut_ptr(), 64),
+                -1
+            );
+            let dir = std::ffi::CString::new("/nonexistent/atlas").unwrap();
+            assert_eq!(
+                ta_saver_update_download(h, dir.as_ptr(), out.as_mut_ptr(), 64),
+                0
+            );
+            let text = std::ffi::CStr::from_ptr(out.as_ptr().cast())
+                .to_str()
+                .unwrap();
+            assert_eq!(text, "No update is offered.");
+            ta_saver_update_free(h);
+            ta_saver_update_free(std::ptr::null_mut());
         }
     }
 }
