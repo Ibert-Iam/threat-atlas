@@ -22,8 +22,8 @@ Not in the saver: Shodan InternetDB and AbuseIPDB (a click is needed) and Cloudf
 
 ## Open before release
 
-- The cards carry titles only. A source and licence line on screen (in particular CC BY-NC-SA 4.0 for SANS ISC and the
-  MIT notice for Phishing.Database) is not implemented yet.
+- Each card shows one short muted source and licence line inside the card. SANS ISC is credited as CC BY-NC-SA 4.0
+  and Phishing.Database as MIT. A column too narrow for that line leaves it off rather than overlapping the rows.
 - `Spamhaus` is used only as the factual data-source label; do not use it in marketing or promotional material.
 - No new logo is required. If a logo is used, only the approved Threat Atlas pack is allowed.
 - Review this list with the privacy section before any saver release.
