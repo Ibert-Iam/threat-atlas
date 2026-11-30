@@ -103,9 +103,56 @@ final class OsintController: ObservableObject {
         return String(decoding: data, as: UTF8.self)
     }
 
+    /// Non-secret, read-only settings contract consumed by the shared saver core.
+    /// Called only once the existing licence gate has allowed this controller to start.
+    /// Other fields already in the file (for example `saver_dismiss`) are kept; only the two OSINT fields are
+    /// replaced. The folder is user-only (0700) and the file 0600: it holds no secrets, but watched domains are
+    /// the user's own business.
+    private func saveSaverSettings() {
+        let manager = FileManager.default
+        let root = manager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ThreatAtlasPrivateRadar", isDirectory: true)
+        let file = root.appendingPathComponent("settings.json")
+        var object: [String: Any] = [:]
+        if manager.fileExists(atPath: file.path) {
+            // An unreadable, oversized or corrupt file is left as it is rather than replaced by two fields.
+            guard let existing = try? Data(contentsOf: file), existing.count <= 16384,
+                  let parsed = try? JSONSerialization.jsonObject(with: existing) as? [String: Any] else {
+                NSLog("Threat Atlas: screensaver settings file could not be read; left unchanged")
+                return
+            }
+            object = parsed
+        }
+        object["enabled_sources"] = enabled.sorted()
+        object["watch_domains"] = watchDomains
+        guard JSONSerialization.isValidJSONObject(object),
+              let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
+              data.count <= 16384 else { return }
+        do {
+            try manager.createDirectory(at: root, withIntermediateDirectories: true,
+                                        attributes: [.posixPermissions: 0o700])
+            try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
+            // Created 0600 from the start, then renamed over the old file, so the domains are never world-readable.
+            let temporary = root.appendingPathComponent(".settings-\(getpid()).tmp")
+            try? manager.removeItem(at: temporary)
+            guard manager.createFile(atPath: temporary.path, contents: data,
+                                     attributes: [.posixPermissions: 0o600]) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            guard rename(temporary.path, file.path) == 0 else {
+                try? manager.removeItem(at: temporary)
+                throw CocoaError(.fileWriteUnknown)
+            }
+        } catch {
+            // No credentials or provider data enter this file or diagnostic path.
+            NSLog("Threat Atlas: could not save screensaver source settings")
+        }
+    }
+
     /// Starts the worker. Call only after the licence was accepted (the app's consent gate).
     func start() {
         guard handle == nil else { return }
+        saveSaverSettings()
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("ThreatAtlasPrivateRadar/osint", isDirectory: true)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
@@ -137,6 +184,7 @@ final class OsintController: ObservableObject {
         watchDomains = Array(parts.prefix(10))
         UserDefaults.standard.set(watchDomains, forKey: Self.watchKey)
         pushWatch()
+        if handle != nil { saveSaverSettings() }
     }
 
     /// Queues the click-only AbuseIPDB check. Returns false when refused.
@@ -182,7 +230,7 @@ final class OsintController: ObservableObject {
     func set(_ id: String, on: Bool) {
         if on { enabled.insert(id) } else { enabled.remove(id) }
         UserDefaults.standard.set(enabled.sorted(), forKey: Self.defaultsKey)
-        if let handle { ta_osint_set_enabled(handle, json()) }
+        if let handle { ta_osint_set_enabled(handle, json()); saveSaverSettings() }
     }
 
     func refresh() { if let handle { ta_osint_refresh(handle) } }
