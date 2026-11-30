@@ -1,4 +1,6 @@
 #import <ScreenSaver/ScreenSaver.h>
+#include <pwd.h>
+#include <unistd.h>
 extern void *ta_saver_new(void);
 extern const unsigned char *ta_saver_frame(void *session);
 extern void ta_saver_drop(void *session);
@@ -32,7 +34,12 @@ static void *AtlasWorkerAcquire(void) {
         if (!support) return NULL;
         // Separate writable cache: the app and saver never write each other's OSINT state.
         NSURL *cache=[support URLByAppendingPathComponent:@"ThreatAtlasSaver/osint" isDirectory:YES];
-        NSURL *settings=[support URLByAppendingPathComponent:@"ThreatAtlasPrivateRadar/settings.json"];
+        // AtlasSOC writes settings.json in the real home folder. The sandboxed legacyScreenSaver host maps
+        // Application Support into its container, but may read any path, so build the real one.
+        struct passwd *user=getpwuid(getuid());
+        if (!user || !user->pw_dir) return NULL;
+        NSString *home=[NSFileManager.defaultManager stringWithFileSystemRepresentation:user->pw_dir length:strlen(user->pw_dir)];
+        NSURL *settings=[NSURL fileURLWithPath:[home stringByAppendingPathComponent:@"Library/Application Support/ThreatAtlasPrivateRadar/settings.json"]];
         sharedWorker=ta_saver_worker_start(cache.fileSystemRepresentation,settings.fileSystemRepresentation,NULL,NULL);
         if (!sharedWorker) return NULL;
     }
@@ -71,11 +78,14 @@ static void AtlasWorkerRelease(void *worker) {
 }
 - (void)ensureRendering {
     if (!self.session) [self openSession];
+    else if (!self.worker) self.worker=AtlasWorkerAcquire();
     if (!self.fallbackTimer && self.window) {
         __weak ThreatAtlasSOCView *weakSelf=self;
         self.fallbackTimer=[NSTimer timerWithTimeInterval:self.animationTimeInterval repeats:YES block:^(NSTimer *timer){
             ThreatAtlasSOCView *view=weakSelf;
             if (!view || !view.window) {[timer invalidate];return;}
+            // A preview in a System Settings window that is hidden or covered stays attached; skip its frames.
+            if (!(view.window.occlusionState & NSWindowOcclusionStateVisible)) return;
             [view setNeedsDisplay:YES];
         }];
         [NSRunLoop.mainRunLoop addTimer:self.fallbackTimer forMode:NSRunLoopCommonModes];
@@ -90,7 +100,7 @@ static void AtlasWorkerRelease(void *worker) {
 }
 - (void)startAnimation {[super startAnimation];[self ensureRendering];}
 - (void)stopAnimation {[self.fallbackTimer invalidate];self.fallbackTimer=nil;if (self.worker) {AtlasWorkerRelease(self.worker);self.worker=NULL;}if (self.session) {ta_saver_drop(self.session);self.session=NULL;}[super stopAnimation];}
-- (void)animateOneFrame {[self setNeedsDisplay:YES];}
+- (void)animateOneFrame {if (self.window && !(self.window.occlusionState & NSWindowOcclusionStateVisible)) return;[self setNeedsDisplay:YES];}
 - (void)drawRect:(NSRect)dirty {
     [[NSColor colorWithCalibratedRed:6.0/255 green:12.0/255 blue:20.0/255 alpha:1] setFill];NSRectFill(self.bounds);
     if (!self.session) {

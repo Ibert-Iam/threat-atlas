@@ -114,8 +114,13 @@ final class OsintController: ObservableObject {
             .appendingPathComponent("ThreatAtlasPrivateRadar", isDirectory: true)
         let file = root.appendingPathComponent("settings.json")
         var object: [String: Any] = [:]
-        if let existing = try? Data(contentsOf: file), existing.count <= 16384,
-           let parsed = try? JSONSerialization.jsonObject(with: existing) as? [String: Any] {
+        if manager.fileExists(atPath: file.path) {
+            // An unreadable, oversized or corrupt file is left as it is rather than replaced by two fields.
+            guard let existing = try? Data(contentsOf: file), existing.count <= 16384,
+                  let parsed = try? JSONSerialization.jsonObject(with: existing) as? [String: Any] else {
+                NSLog("Threat Atlas: screensaver settings file could not be read; left unchanged")
+                return
+            }
             object = parsed
         }
         object["enabled_sources"] = enabled.sorted()
@@ -126,9 +131,18 @@ final class OsintController: ObservableObject {
         do {
             try manager.createDirectory(at: root, withIntermediateDirectories: true,
                                         attributes: [.posixPermissions: 0o700])
-            try? manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
-            try data.write(to: file, options: .atomic)
-            try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+            try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
+            // Created 0600 from the start, then renamed over the old file, so the domains are never world-readable.
+            let temporary = root.appendingPathComponent(".settings-\(getpid()).tmp")
+            try? manager.removeItem(at: temporary)
+            guard manager.createFile(atPath: temporary.path, contents: data,
+                                     attributes: [.posixPermissions: 0o600]) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            guard rename(temporary.path, file.path) == 0 else {
+                try? manager.removeItem(at: temporary)
+                throw CocoaError(.fileWriteUnknown)
+            }
         } catch {
             // No credentials or provider data enter this file or diagnostic path.
             NSLog("Threat Atlas: could not save screensaver source settings")
