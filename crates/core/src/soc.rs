@@ -1074,6 +1074,7 @@ impl SocView {
             }
         } else if !self.options.saver_identity {
             // Right panel, lower half: Cloudflare Radar rows as supplied (informational).
+            // The screensaver has no Radar, so this block stays blank and the card moves up.
             let layer = if self.options.radar_layer {
                 ""
             } else {
@@ -1145,7 +1146,19 @@ impl SocView {
         // Live intelligence cards below the Radar rows: one at a time, rotating every few seconds.
         if !self.intel.is_empty() {
             let index = (now / CARD_MS) as usize % self.intel.len();
-            draw_intel_card(r, &self.intel[index], index, self.intel.len(), 1044., 662);
+            let card_y = if self.options.saver_identity {
+                560
+            } else {
+                662
+            };
+            draw_intel_card(
+                r,
+                &self.intel[index],
+                index,
+                self.intel.len(),
+                1044.,
+                card_y,
+            );
         }
 
         // Bottom panel: quiet volume bars and a legend.
@@ -1206,8 +1219,11 @@ impl SocView {
         ]
         .iter()
         .filter(|note| {
-            !self.options.web
-                || !(note.contains("RADAR") || note.contains("TARGETS") || note.contains("CLICK"))
+            let radar = note.contains("RADAR") || note.contains("TARGETS");
+            if self.options.saver_identity && radar {
+                return false;
+            }
+            !self.options.web || !(radar || note.contains("CLICK"))
         })
         .enumerate()
         {
@@ -2025,6 +2041,48 @@ mod tests {
         assert!(
             saver.windows(2).all(|w| w[0] == w[1]),
             "nothing is drawn after THREAT ATLAS in the saver header"
+        );
+    }
+
+    #[test]
+    fn saver_classic_hides_the_radar_panel() {
+        use crate::feed::State;
+        let frame = |saver: bool| {
+            let mut view = super::SocView::default();
+            view.options.saver_identity = saver;
+            if saver {
+                view.options.radar_layer = false;
+            }
+            let bytes = view
+                .draw(&State::default().snapshot(0), (Vec::new(), [0; 3]), None, 0)
+                .to_vec();
+            let width = view.width() as usize;
+            let take = |y0: usize, y1: usize, x0: usize, x1: usize| {
+                let mut out = Vec::new();
+                for y in y0..y1 {
+                    let start = (y * width + x0) * 4;
+                    out.extend_from_slice(&bytes[start..start + (x1 - x0) * 4]);
+                }
+                out
+            };
+            // The empty Radar sentence, and the "RADAR ORIGIN" legend line.
+            (take(576, 604, 1048, 1280), take(814, 828, 670, 800))
+        };
+        let (desk_panel, desk_legend) = frame(false);
+        let (saver_panel, saver_legend) = frame(true);
+        let flat = |pixels: &[u8]| pixels.chunks(4).all(|px| px == &pixels[..4]);
+        assert!(
+            !flat(&desk_panel),
+            "the desktop still draws the Radar panel"
+        );
+        assert!(
+            !flat(&desk_legend),
+            "the desktop still draws the Radar legend"
+        );
+        assert!(flat(&saver_panel), "the saver still draws the Radar panel");
+        assert!(
+            flat(&saver_legend),
+            "the saver still draws the Radar legend"
         );
     }
 
