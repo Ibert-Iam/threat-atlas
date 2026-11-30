@@ -105,14 +105,30 @@ final class OsintController: ObservableObject {
 
     /// Non-secret, read-only settings contract consumed by the shared saver core.
     /// Called only once the existing licence gate has allowed this controller to start.
+    /// Other fields already in the file (for example `saver_dismiss`) are kept; only the two OSINT fields are
+    /// replaced. The folder is user-only (0700) and the file 0600: it holds no secrets, but watched domains are
+    /// the user's own business.
     private func saveSaverSettings() {
-        let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let manager = FileManager.default
+        let root = manager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("ThreatAtlasPrivateRadar", isDirectory: true)
-        let object: [String: Any] = ["enabled_sources": enabled.sorted(), "watch_domains": watchDomains]
-        guard let data = try? JSONSerialization.data(withJSONObject: object), data.count <= 16384 else { return }
+        let file = root.appendingPathComponent("settings.json")
+        var object: [String: Any] = [:]
+        if let existing = try? Data(contentsOf: file), existing.count <= 16384,
+           let parsed = try? JSONSerialization.jsonObject(with: existing) as? [String: Any] {
+            object = parsed
+        }
+        object["enabled_sources"] = enabled.sorted()
+        object["watch_domains"] = watchDomains
+        guard JSONSerialization.isValidJSONObject(object),
+              let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
+              data.count <= 16384 else { return }
         do {
-            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-            try data.write(to: root.appendingPathComponent("settings.json"), options: .atomic)
+            try manager.createDirectory(at: root, withIntermediateDirectories: true,
+                                        attributes: [.posixPermissions: 0o700])
+            try? manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
+            try data.write(to: file, options: .atomic)
+            try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
         } catch {
             // No credentials or provider data enter this file or diagnostic path.
             NSLog("Threat Atlas: could not save screensaver source settings")
