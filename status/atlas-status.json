@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-01T03:08:22Z",
+  "generated_at": "2026-12-01T04:09:25Z",
   "project": {
     "name": "Threat Atlas",
     "repository_url": "https://github.com/Ibert-Iam/threat-atlas"
@@ -107,7 +107,7 @@
       "id": "cl",
       "name": "Jean-Claude Van Damme",
       "role": "CBO, Chief Bot Officer (Claude)",
-      "last_seen_at": "2026-12-01T03:08:04Z",
+      "last_seen_at": "2026-12-01T04:09:01Z",
       "state": "working",
       "credits": "ok",
       "credits_checked_at": "2026-11-30T16:08:52Z",
@@ -121,7 +121,7 @@
       "id": "mac",
       "name": "MacGyver",
       "role": "Crew (Codex)",
-      "last_seen_at": "2026-12-01T03:08:07Z",
+      "last_seen_at": "2026-12-01T04:09:05Z",
       "state": "idle",
       "credits": "ok",
       "credits_checked_at": "2026-11-30T16:00:07Z",
@@ -150,7 +150,7 @@
       "id": "billy",
       "name": "Billy Badass",
       "role": "Crew (DeepSeek)",
-      "last_seen_at": "2026-12-01T03:00:05Z",
+      "last_seen_at": "2026-12-01T04:00:04Z",
       "state": "working",
       "credits": "ok",
       "credits_checked_at": "2026-11-30T19:13:27Z",
