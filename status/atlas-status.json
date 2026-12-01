@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-01T16:21:08Z",
+  "generated_at": "2026-12-01T16:39:48Z",
   "project": {
     "name": "Threat Atlas",
     "repository_url": "https://github.com/Ibert-Iam/threat-atlas"
@@ -147,10 +147,10 @@
       "id": "billy",
       "name": "Billy Badass",
       "role": "Crew (DeepSeek)",
-      "last_seen_at": "2026-12-01T16:00:05Z",
+      "last_seen_at": "2026-12-01T16:30:04Z",
       "state": "working",
       "credits": "ok",
-      "credits_checked_at": "2026-12-01T14:05:03Z",
+      "credits_checked_at": "2026-12-01T16:05:02Z",
       "credits_reading": {
         "kind": "usd",
         "value": 4.83,
