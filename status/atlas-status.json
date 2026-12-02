@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-02T15:14:35Z",
+  "generated_at": "2026-12-02T16:13:54Z",
   "project": {
     "name": "Threat Atlas",
     "repository_url": "https://github.com/Ibert-Iam/threat-atlas"
@@ -132,7 +132,7 @@
       "id": "noris",
       "name": "Seek Norris",
       "role": "CMO, Chief Marketing Officer (DeepSeek)",
-      "last_seen_at": "2026-12-02T14:37:37Z",
+      "last_seen_at": "2026-12-02T15:41:56Z",
       "state": "working",
       "credits": "ok",
       "credits_checked_at": "2026-12-02T08:00:06Z",
