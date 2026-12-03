@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-11-26T20:37:07Z",
+  "generated_at": "2026-12-03T15:47:29Z",
   "products": {
     "atlassoc": {
       "channels": {
@@ -284,8 +284,8 @@
     "screensaver": {
       "channels": {
         "stable": {
-          "version": "0.4.8",
-          "tag": "v0.4.8"
+          "version": "0.8.0",
+          "tag": "v0.8.0"
         },
         "rc": {
           "version": "0.4.7-rc.1",
@@ -297,6 +297,64 @@
         }
       },
       "releases": [
+        {
+          "version": "0.8.0",
+          "build": null,
+          "tag": "v0.8.0",
+          "channel": "stable",
+          "published_at": "2026-12-03T15:46:39Z",
+          "assets": [
+            {
+              "platform": "any",
+              "kind": "checksums",
+              "name": "ThreatAtlas-v0.8.0-SHA256SUMS.txt",
+              "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.8.0/ThreatAtlas-v0.8.0-SHA256SUMS.txt",
+              "sha256": "c39d8a3e71b3ea57a7790eb438a9c3f53a3f85dab5ced098973f3815f4d6f9cd",
+              "size": 389
+            },
+            {
+              "platform": "any",
+              "kind": "checksums",
+              "name": "ThreatAtlas-v0.8.0-macOS-signed-SHA256.txt",
+              "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.8.0/ThreatAtlas-v0.8.0-macOS-signed-SHA256.txt",
+              "sha256": "b310ab71d59fc2a7461bca15974b84998917b4d22660af4fbe176a411af552cc",
+              "size": 95
+            },
+            {
+              "platform": "linux-x64",
+              "kind": "portable",
+              "name": "ThreatAtlas-Linux-0.8.0-x86_64.tar.gz",
+              "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.8.0/ThreatAtlas-Linux-0.8.0-x86_64.tar.gz",
+              "sha256": "2e42c013ec4f862cbf5d8bc913aa720d7a9c808255ab0d98324b797f57e4b2bc",
+              "size": 1941328
+            },
+            {
+              "platform": "macos-universal",
+              "kind": "portable",
+              "name": "ThreatAtlas-macOS-signed.zip",
+              "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.8.0/ThreatAtlas-macOS-signed.zip",
+              "sha256": "38f3ccb0dbfaf2cd5336773d075251679af24da6b6490fa4340766e6dc5d40b8",
+              "size": 7230272
+            },
+            {
+              "platform": "windows-x64",
+              "kind": "installer",
+              "name": "ThreatAtlas-0.8.0-x64.msi",
+              "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.8.0/ThreatAtlas-0.8.0-x64.msi",
+              "sha256": "56a5bacac264598c0adf4026f0bf10d58c7765051ba1460748be5117a50e828d",
+              "size": 2825216
+            },
+            {
+              "platform": "windows-x64",
+              "kind": "portable",
+              "name": "ThreatAtlas-Windows-v0.8.0.zip",
+              "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.8.0/ThreatAtlas-Windows-v0.8.0.zip",
+              "sha256": "73c5feb28f1f7b8abc004022df3f6cd1ed3b1882938255096c0735d330f4461a",
+              "size": 2539197
+            }
+          ],
+          "notes_url": "https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.8.0"
+        },
         {
           "version": "0.4.8",
           "build": null,
