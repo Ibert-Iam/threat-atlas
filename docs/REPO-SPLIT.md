@@ -31,6 +31,9 @@ So the feed and **every release, saver included, stay in `threat-atlas`**. The s
 3. Saver out: same method for `crates/saver-windows`, `macos/`, saver scripts and docs. Saver CI uploads build artifacts; release jobs stay in `threat-atlas`.
 4. Clean up `threat-atlas`: remove moved paths, update `build.yml`, `README.md`, `RELEASING.md`, `AGENTS.md` (repo list), board/project settings.
 
+## Links that must keep working
+ibert.se and the status page link to these `main` paths in `threat-atlas`; they stay here, and phase 4 must not move or rename them (checked 3 Dec 2026, all 200): `LICENSE`, `PRIVACY.md`, `README.md` (anchor `#install`), `docs/ATLAS-SOC-BETA.md`, `docs/ATLAS-SOC-LINUX.md`. Release, tag, issue and PR links are unaffected. Before phase 4 merges, re-run the link check over `ibert-ai/ibert-se`, `ibert-ai/threat-atlas-status-page` and the live pages.
+
 ## Out of scope
 No change to feed format, signing, keys, release URLs or tag names. No publishing. Private projects stay private.
 
