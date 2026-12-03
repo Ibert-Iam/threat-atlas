@@ -19,6 +19,11 @@ Linux x86_64 (windowed preview).
 - The Classic look is pinned by an automated test. Code for an optional Seeker theme is in the source but is not
   selectable in release builds.
 
+### Threat Atlas screensaver 0.8.1 (build 20, stable)
+
+Lower macOS CPU in full screen (no per-frame colour matching, Core Animation scaling) and two capped local file reads
+from the 0.8.0 security review. See `RELEASE-0.8.1-saver.md`.
+
 ### Threat Atlas screensaver 0.8.0 (build 19, stable, 3 December 2026)
 
 The screensaver's macOS host moves to the shared AtlasSOC saver core and the same SOC view as
