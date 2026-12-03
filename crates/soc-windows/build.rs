@@ -3,7 +3,7 @@ use std::{env, fs, path::PathBuf, process::Command};
 fn main() {
     let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("../..");
     let version_path = root.join("windows-soc-version.json");
-    let icon = root.join("assets/atlassoc/sentinel/AtlasSOC.ico");
+    let icon = root.join("assets/brand/ta/dark/ThreatAtlas.ico");
     println!("cargo:rerun-if-changed={}", version_path.display());
     println!("cargo:rerun-if-changed={}", icon.display());
     let metadata: serde_json::Value =

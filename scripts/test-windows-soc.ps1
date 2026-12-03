@@ -11,7 +11,7 @@ try {
     if (-not $native.WaitForExit(30000)) { throw 'Native offline smoke exceeded 30 seconds' }
     if ($native.ExitCode -ne 0) { throw "Native offline smoke failed: $($native.ExitCode)" }
     $result = Get-Content -Raw -LiteralPath $report | ConvertFrom-Json
-    if (-not $result.offline_test -or $result.feed_constructed -or $result.consent_written -or $result.frames_presented -lt 2 -or $result.windows -ne 1 -or -not $result.sentinel_icon_loaded) { throw 'Invalid native smoke evidence or missing Sentinel icon resource' }
+    if (-not $result.offline_test -or $result.feed_constructed -or $result.consent_written -or $result.frames_presented -lt 2 -or $result.windows -ne 1 -or -not $result.icon_loaded) { throw 'Invalid native smoke evidence or missing icon resource' }
     $after = if (Test-Path -LiteralPath $consent) { (Get-FileHash -LiteralPath $consent).Hash } else { 'absent' }
     if ($before -ne $after) { throw 'Offline smoke modified real user consent' }
     Get-Content -LiteralPath $report

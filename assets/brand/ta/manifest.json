@@ -1,0 +1,37 @@
+{
+  "identity": "Threat Atlas logo, Logo Pack 1.0",
+  "status": "Approved 16 Nov 2026. Dark is the default. Light is for light surfaces only. AtlasSOC uses this mark, not Sentinel.",
+  "palette_dark": {
+    "background": "#08151E",
+    "wordmark": "#EAF4FF",
+    "t": "#BBDDFF",
+    "a": "#35C5B7",
+    "globe": "#659DA7",
+    "signal": "#20A79F",
+    "signal_marked": "#BBDDFF"
+  },
+  "files": {
+    "dark/ThreatAtlas.icns": "7066fa8b263d32001bb8a834d57ec3a12bc62b967ace63cdda587ed8f3289ae3",
+    "dark/ThreatAtlas.ico": "5eb6bba08bb7a418992219b9ad7dccf657c1bbab735f04a719ff4bd93e812bf8",
+    "dark/favicon.ico": "3a3cd8f3f31851dc42175203bc9e15be806e1cbf58372506a1b90ef8d1a878a9",
+    "dark/ta-globe.svg": "2c4645358056c52f0d999e253db689e53c2530178faa1d0edb27995619ffbb22",
+    "dark/full-logo.svg": "03c75f47d1431ea1dc2e55471a0224530638f3d03ac0ab34cb79357d094bcbb5",
+    "light/ta-globe.svg": "804754bd10e26391c12077005aa538d6ba4b3ea54c53a385b962fbc9fc394a7b",
+    "light/full-logo.svg": "c76b26bab2b4f29249f02ded8408c69d4266dbeeca5e20fe2c81407671640242",
+    "png/dark/ta-globe-16.png": "4fe3343198d2cb397554fb3f7018160cddb329ce9b49d7a87b613e4016816120",
+    "png/dark/ta-globe-24.png": "0e005edf064631cf5b78b4f21aeae527738c8cd1970d98f90183fde08e05da39",
+    "png/dark/ta-globe-32.png": "28f2f92a67b1e621e4d8597a5d82dd1a5eebd5badfda717403a90a4a8518e4c6",
+    "png/dark/ta-globe-48.png": "fb05480c3d91ebac96093737bf8f6f48029c0083f94c49bbc5cb333f75aae363",
+    "png/dark/ta-globe-64.png": "537ee167f49a300d3552cac404fd51d93799463ae57d28155e6884af928db02a",
+    "png/dark/ta-globe-96.png": "b61880e1d98add680541d22dbb0b714bb9e022197155acceee5862ec64673e5b",
+    "png/dark/ta-globe-128.png": "18b1c8c585b896d9d1e4951eb88d07d9dc95242e6d369b820664a3e2e7a71001",
+    "png/dark/ta-globe-256.png": "0f083aa50d02c970193dacf749c952b2e9d18668a98cb32d3eb22f216c5de64d",
+    "png/dark/ta-globe-512.png": "de02273c5dbe535fe3b84bb9f58d599edff6403b764a195257d51c0c87c9a607",
+    "png/dark/ta-globe-1024.png": "786125ffd0b9e900e701d5077832efe8f2f8a82d350a9dcbf8496e1ee2e4e882"
+  },
+  "limits": [
+    "SVG, ICNS, favicon.ico and the dark globe PNGs are Logo Pack 1.0 bytes. ThreatAtlas.ico is built from those PNGs at 16, 24, 32, 48, 64, 96, 128 and 256 px because the pack favicon is only 16, 32 and 48.",
+    "The macOS screensaver thumbnails are the dark globe on #08151E at 288x180 and 576x360. They are not a new drawing.",
+    "Not a release package or publication approval."
+  ]
+}
