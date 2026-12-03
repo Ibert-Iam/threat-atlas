@@ -117,6 +117,7 @@ static void AtlasWorkerRelease(void *worker) {
     layer.contentsGravity=kCAGravityResizeAspect;
     layer.magnificationFilter=kCAFilterLinear;
     layer.minificationFilter=kCAFilterLinear;
+    layer.opaque=YES;
     if (!self.session) return;
     NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;
     if (self.worker && now-self.lastReload>=10) {ta_saver_worker_reload(self.worker);self.lastReload=now;}
@@ -130,8 +131,12 @@ static void AtlasWorkerRelease(void *worker) {
     // image owns a copy of the pixels.
     CFDataRef data=CFDataCreate(NULL,bytes,(CFIndex)(w*h*4));if (!data) return;
     CGDataProviderRef provider=CGDataProviderCreateWithCFData(data);CFRelease(data);
-    CGColorSpaceRef space=CGColorSpaceCreateDeviceRGB();
-    CGImageRef image=CGImageCreate(w,h,8,32,w*4,space,kCGImageAlphaPremultipliedLast|kCGBitmapByteOrder32Big,provider,NULL,false,kCGRenderingIntentDefault);
+    // Tag the frame with the display's own colour space and mark it opaque (the frame has no transparency). With a
+    // generic RGB space, macOS colour-matched every pixel of every frame on the CPU (vImage), the largest single cost
+    // in build 20's profile.
+    CGColorSpaceRef space=CGColorSpaceRetain(self.window.screen.colorSpace.CGColorSpace ?: self.window.colorSpace.CGColorSpace);
+    if (!space) space=CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGImageRef image=CGImageCreate(w,h,8,32,w*4,space,kCGImageAlphaNoneSkipLast|kCGBitmapByteOrder32Big,provider,NULL,false,kCGRenderingIntentDefault);
     CGColorSpaceRelease(space);CGDataProviderRelease(provider);
     if (!image) return;
     layer.contents=(__bridge id)image;
