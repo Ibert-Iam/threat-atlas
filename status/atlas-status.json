@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-03T15:30:40Z",
+  "generated_at": "2026-12-03T16:00:30Z",
   "project": {
     "name": "Threat Atlas",
     "repository_url": "https://github.com/Ibert-Iam/threat-atlas"
@@ -10,45 +10,45 @@
       "id": "screensaver",
       "name": "Threat Atlas screensaver",
       "stable": {
-        "tag": "v0.4.8",
-        "name": "Threat Atlas screensaver 0.4.8 \u2014 Stable \u00b7 Windows + Linux + macOS",
-        "published_at": "2026-11-11T11:38:59Z",
-        "url": "https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.4.8",
+        "tag": "v0.8.0",
+        "name": "Threat Atlas screensaver 0.8.0 \u2014 Stable \u00b7 Windows + Linux + macOS",
+        "published_at": "2026-12-03T15:46:39Z",
+        "url": "https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.8.0",
         "assets": [
           {
-            "name": "ThreatAtlas-0.4.8-x64.msi",
-            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.4.8/ThreatAtlas-0.4.8-x64.msi",
-            "sha256": "fde978feb110d783a623caaba23d543024e9f3ad59f82cd5c441bf6aea70dba0"
+            "name": "ThreatAtlas-0.8.0-x64.msi",
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.8.0/ThreatAtlas-0.8.0-x64.msi",
+            "sha256": "56a5bacac264598c0adf4026f0bf10d58c7765051ba1460748be5117a50e828d"
           },
           {
-            "name": "ThreatAtlas-Linux-0.4.8-x86_64.tar.gz",
-            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.4.8/ThreatAtlas-Linux-0.4.8-x86_64.tar.gz",
-            "sha256": "20837179f4efc0a0ac19cd1f336239a9f3fc094c6947186614d5aa08c4cad482"
+            "name": "ThreatAtlas-Linux-0.8.0-x86_64.tar.gz",
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.8.0/ThreatAtlas-Linux-0.8.0-x86_64.tar.gz",
+            "sha256": "2e42c013ec4f862cbf5d8bc913aa720d7a9c808255ab0d98324b797f57e4b2bc"
           },
           {
             "name": "ThreatAtlas-macOS-signed.zip",
-            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.4.8/ThreatAtlas-macOS-signed.zip",
-            "sha256": "520d9d8844ded00b4b1c20a2f610e819afa075b3a5f2c79f72cede1d0af52cc7"
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.8.0/ThreatAtlas-macOS-signed.zip",
+            "sha256": "38f3ccb0dbfaf2cd5336773d075251679af24da6b6490fa4340766e6dc5d40b8"
           },
           {
-            "name": "ThreatAtlas-source-v0.4.8.zip",
-            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.4.8/ThreatAtlas-source-v0.4.8.zip",
-            "sha256": "0dd662c810c6ae10cb825b75d6e7687d3b4a9f9ba4a8980b7f036d18131b3c41"
+            "name": "ThreatAtlas-source-v0.8.0.zip",
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.8.0/ThreatAtlas-source-v0.8.0.zip",
+            "sha256": "8c241c68aa6f686aafdd699037fa22d25eb25651c91c2b92792c395730ce6e0c"
           },
           {
-            "name": "ThreatAtlas-v0.4.8-macOS-signed-SHA256.txt",
-            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.4.8/ThreatAtlas-v0.4.8-macOS-signed-SHA256.txt",
-            "sha256": "39f741f575fce37ddb64316d1d622f2c9cbd013db995d2729654125240e4b6d1"
+            "name": "ThreatAtlas-v0.8.0-macOS-signed-SHA256.txt",
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.8.0/ThreatAtlas-v0.8.0-macOS-signed-SHA256.txt",
+            "sha256": "b310ab71d59fc2a7461bca15974b84998917b4d22660af4fbe176a411af552cc"
           },
           {
-            "name": "ThreatAtlas-v0.4.8-SHA256SUMS.txt",
-            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.4.8/ThreatAtlas-v0.4.8-SHA256SUMS.txt",
-            "sha256": "3ad4ed6fb801fd1ed8a405a6b20ff410f47b3ade0bdf79a0a3c6164846dcd5c3"
+            "name": "ThreatAtlas-v0.8.0-SHA256SUMS.txt",
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.8.0/ThreatAtlas-v0.8.0-SHA256SUMS.txt",
+            "sha256": "c39d8a3e71b3ea57a7790eb438a9c3f53a3f85dab5ced098973f3815f4d6f9cd"
           },
           {
-            "name": "ThreatAtlas-Windows-v0.4.8.zip",
-            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.4.8/ThreatAtlas-Windows-v0.4.8.zip",
-            "sha256": "e954e07d8096ac93868240a035af1785504cc6961b51fd88ea702c470fe8d642"
+            "name": "ThreatAtlas-Windows-v0.8.0.zip",
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.8.0/ThreatAtlas-Windows-v0.8.0.zip",
+            "sha256": "73c5feb28f1f7b8abc004022df3f6cd1ed3b1882938255096c0735d330f4461a"
           }
         ]
       },
@@ -107,7 +107,7 @@
       "id": "cl",
       "name": "Jean-Claude Van Damme",
       "role": "CBO, Chief Bot Officer (Claude)",
-      "last_seen_at": "2026-12-03T15:30:03Z",
+      "last_seen_at": "2026-12-03T16:00:05Z",
       "state": "working",
       "credits": "ok",
       "credits_checked_at": "2026-12-03T11:07:52Z",
@@ -135,13 +135,13 @@
       "id": "noris",
       "name": "Seek Norris",
       "role": "CMO, Chief Marketing Officer (DeepSeek)",
-      "last_seen_at": "2026-12-03T15:30:07Z",
+      "last_seen_at": "2026-12-03T16:00:11Z",
       "state": "working",
       "credits": "ok",
-      "credits_checked_at": "2026-12-03T14:00:21Z",
+      "credits_checked_at": "2026-12-03T16:00:11Z",
       "credits_reading": {
         "kind": "usd",
-        "value": 47.55,
+        "value": 47.47,
         "full": 50.0
       },
       "source": "status"
@@ -150,7 +150,7 @@
       "id": "billy",
       "name": "Billy Badass",
       "role": "Crew (DeepSeek)",
-      "last_seen_at": "2026-12-03T15:30:04Z",
+      "last_seen_at": "2026-12-03T16:00:04Z",
       "state": "working",
       "credits": "ok",
       "credits_checked_at": "2026-12-03T14:05:02Z",
@@ -165,7 +165,7 @@
       "id": "krock",
       "name": "Krock Bot",
       "role": "Crew (Grok)",
-      "last_seen_at": "2026-12-03T15:22:28Z",
+      "last_seen_at": "2026-12-03T15:34:58Z",
       "state": "idle",
       "credits": "unknown",
       "credits_checked_at": "2026-11-28T12:50:20Z",
