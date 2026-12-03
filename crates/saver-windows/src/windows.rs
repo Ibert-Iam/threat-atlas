@@ -194,6 +194,15 @@ fn parse_mode(args: &[String]) -> Result<Mode, String> {
     }
 }
 
+/// The display-mode file holds one word. Read at most 64 bytes; anything else, or an unreadable file, is Standard.
+fn panorama_enabled(path: &std::path::Path) -> bool {
+    use std::io::Read;
+    let mut text = String::new();
+    fs::File::open(path)
+        .and_then(|file| file.take(64).read_to_string(&mut text))
+        .is_ok_and(|_| text.trim() == "panorama")
+}
+
 /// How long the settings dialog waits for the update check before it opens without a result.
 const UPDATE_WAIT: Duration = Duration::from_secs(10);
 
@@ -201,7 +210,7 @@ const UPDATE_WAIT: Duration = Duration::from_secs(10);
 /// are chosen in AtlasSOC.
 fn configure(owner: Option<usize>) -> Result<(), Box<dyn Error>> {
     let path = panorama_setting().ok_or("Cannot find the local settings folder")?;
-    let enabled = fs::read_to_string(&path).is_ok_and(|mode| mode.trim() == "panorama");
+    let enabled = panorama_enabled(&path);
     let mode = if enabled { "Panorama" } else { "Standard" };
     // One signed-feed check per opening of the settings; never while the screensaver runs.
     // On its own thread with a short wait, so a hanging network never holds the dialog for long.
@@ -315,9 +324,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             ))
             .with_focused(false);
     } else if !windowed {
-        let panorama = panorama_setting()
-            .and_then(|path| fs::read_to_string(path).ok())
-            .is_some_and(|mode| mode.trim() == "panorama");
+        let panorama = panorama_setting().is_some_and(|path| panorama_enabled(&path));
         let mut monitors: Vec<_> = event_loop.available_monitors().take(3).collect();
         monitors.sort_by_key(|monitor| monitor.position().x);
         builder = match monitors.as_slice() {

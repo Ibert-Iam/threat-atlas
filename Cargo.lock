@@ -2293,7 +2293,7 @@ dependencies = [
 
 [[package]]
 name = "threat-atlas"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "jiff",
  "softbuffer",
@@ -2304,7 +2304,7 @@ dependencies = [
 
 [[package]]
 name = "threat-atlas-core"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "flate2",
  "fontdue",
@@ -2321,7 +2321,7 @@ dependencies = [
 
 [[package]]
 name = "threat-atlas-linux"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "minifb",
  "threat-atlas-core",
@@ -2329,7 +2329,7 @@ dependencies = [
 
 [[package]]
 name = "threat-atlas-soc"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "jiff",
  "serde",
@@ -2342,7 +2342,7 @@ dependencies = [
 
 [[package]]
 name = "threat-atlas-soc-linux"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "minifb",
  "serde_json",
@@ -2351,7 +2351,7 @@ dependencies = [
 
 [[package]]
 name = "threat-atlas-web"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "threat-atlas-core",
 ]

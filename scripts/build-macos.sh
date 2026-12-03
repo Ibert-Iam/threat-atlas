@@ -32,7 +32,7 @@ for target in "${targets[@]}"; do
   clang -arch "$arch" -mmacosx-version-min=12.0 -fobjc-arc -bundle \
     macos/ThreatAtlasView.m "${CARGO_TARGET_DIR:-target}/$target/release/libthreat_atlas_core.a" \
     -framework ScreenSaver -framework Cocoa -framework CoreGraphics -framework CoreFoundation -framework Security \
-    -framework SystemConfiguration -liconv -o "dist/ThreatAtlas-$arch"
+    -framework SystemConfiguration -framework QuartzCore -liconv -o "dist/ThreatAtlas-$arch"
   binaries+=("dist/ThreatAtlas-$arch")
 done
 if [[ ${#binaries[@]} == 1 ]]; then

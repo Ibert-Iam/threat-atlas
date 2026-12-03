@@ -3,7 +3,7 @@ members = ["crates/core", "crates/soc-windows", "crates/saver-windows", "crates/
 resolver = "2"
 
 [workspace.package]
-version = "0.8.0"
+version = "0.8.1"
 
 [profile.release]
 lto = true
