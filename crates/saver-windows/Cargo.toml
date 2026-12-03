@@ -1,0 +1,20 @@
+[package]
+name = "threat-atlas"
+version.workspace = true
+edition = "2021"
+license = "MIT"
+description = "Native SOC screensaver displaying public threat-map telemetry"
+
+[features]
+# Updater tests (WP9) only: lets ATLAS_TEST_FEED_PATH / ATLAS_TEST_ROOT pick a test feed and a throwaway
+# test root. Never enabled by the release build scripts.
+test-feed = ["threat-atlas-core/test-feed"]
+
+[dependencies]
+threat-atlas-core = { path = "../core" }
+jiff = "1"
+
+[target.'cfg(windows)'.dependencies]
+tao = "=0.38.0"
+softbuffer = "=0.4.8"
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_LibraryLoader", "Win32_Networking_WinHttp", "Win32_Security_Credentials", "Win32_Graphics_Gdi", "Win32_UI_Shell", "Win32_System_DataExchange", "Win32_System_Memory"] }

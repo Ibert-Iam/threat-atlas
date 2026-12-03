@@ -1,10 +1,9 @@
 [package]
-name = "threat-atlas"
+name = "threat-atlas-soc"
 version.workspace = true
 edition = "2021"
 license = "MIT"
-description = "Native SOC screensaver displaying public threat-map telemetry"
-default-run = "threat-atlas"
+description = "AtlasSOC desktop for Windows on public threat telemetry"
 
 [[bin]]
 name = "threat-atlas-soc"
