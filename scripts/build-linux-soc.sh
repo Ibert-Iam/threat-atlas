@@ -7,7 +7,7 @@ if [[ $(uname -s) != Linux ]]; then
   echo 'Build the AtlasSOC Linux preview on Linux.' >&2
   exit 1
 fi
-cargo build --release --locked -p threat-atlas-linux --bin atlassoc
+cargo build --release --locked -p threat-atlas-soc-linux --bin atlassoc
 version=$(python3 -I -c "import json; print(json.load(open('atlassoc-beta-version.json'))['version'])")
 build=$(python3 -I -c "import json; print(json.load(open('atlassoc-beta-version.json'))['build'])")
 arch=$(uname -m)

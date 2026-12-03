@@ -72,7 +72,7 @@ Main risks: Radar licence answer (mitigated by D2), a saver that spends more CPU
 
 ## 7. To-do: a proper Linux build of AtlasSOC (the SOC part)
 
-Requested by the owner on 16 November 2026, same reference `ATLAS-SAVER-PARITY-001`. The Linux SOC today is the 0.7.0 **preview** (`crates/linux`, 310 lines, `atlassoc` binary, CI-only): feed and renderer only. It has never run on a physical Linux desktop and lacks most of what Windows and macOS have. The core is shared, so the work is a host, not a rewrite.
+Requested by the owner on 16 November 2026, same reference `ATLAS-SAVER-PARITY-001`. The Linux SOC today is the 0.7.0 **preview** (`crates/soc-linux`, 310 lines, `atlassoc` binary, CI-only): feed and renderer only. It has never run on a physical Linux desktop and lacks most of what Windows and macOS have. The core is shared, so the work is a host, not a rewrite.
 
 Missing today (from `docs/ATLAS-SOC-LINUX.md`): the 13 OSINT sources, Cloudflare Radar, saved settings and the Settings window, update check, a fullscreen toggle, menus and table view, packaging beyond a tar.gz, native Wayland, and any test on real hardware or a second distribution.
 
