@@ -1,4 +1,15 @@
-# Screensaver 0.8.0 — shared saver core (not yet published)
+# Threat Atlas screensaver 0.8.0 — Stable · Windows + Linux + macOS
+
+Product 0.8.0, build 19. Stable release by the maintainer's decision of 27 November 2026 (no RC). It replaces 0.4.8 as
+the latest stable.
+
+## Included platforms
+
+- Windows 10/11 x64: all-users MSI and portable ZIP. Unsigned.
+- Linux x86_64: windowed preview archive (extract and run `AppRun`).
+- macOS 12+ (Apple silicon and Intel): `ThreatAtlas-macOS-signed.zip`, signed with Developer ID (Robert Ibert, team
+  7NXP86HMVH), notarized by Apple and stapled. Built on the maintainer's Mac from the same product code and attached
+  after the automated Windows/Linux publication, with its own SHA-256 file.
 
 This is the release note for the screensaver on the shared AtlasSOC saver core. Windows and macOS use the same view;
 the macOS version runs inside Apple's screen-saver host.
@@ -12,6 +23,8 @@ the macOS version runs inside Apple's screen-saver host.
 - Cloudflare Radar and click-only lookups are not part of the screensaver.
 - Screensaver attribution and privacy text are updated; see [SAVER-ATTRIBUTION.md](SAVER-ATTRIBUTION.md) and
   [PRIVACY.md](../PRIVACY.md).
+- macOS: the full-screen saver draws every frame again, so arcs show (build 18 skipped hidden-window frames in full
+  screen too). The System Settings preview still skips frames while hidden.
 - The macOS package no longer builds or signs the old Swift updater (`ThreatAtlasUpdater`). The screensaver's signed-feed check is unchanged. Do not add a replacement updater in this package.
 
 ## Upgrading from 0.4.x — one time only
@@ -32,7 +45,7 @@ rm "$HOME/Library/LaunchAgents/dev.threatatlas.updater.plist"
 
 ## Limits
 
-- macOS preview and real-idle acceptance are not implied by the shared-core change.
+- macOS full screen at Retina size uses about half of one CPU core while shown; it stops when dismissed.
 - The sandboxed screen-saver host may not see AtlasSOC's `settings.json`; optional sources then remain off.
 - Windows packages remain unsigned; macOS signing/notarization is stated on the exact release asset.
 - Source freshness and provider availability remain provider-dependent.
