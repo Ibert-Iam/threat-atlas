@@ -85,7 +85,9 @@ static void AtlasWorkerRelease(void *worker) {
             ThreatAtlasSOCView *view=weakSelf;
             if (!view || !view.window) {[timer invalidate];return;}
             // A preview in a System Settings window that is hidden or covered stays attached; skip its frames.
-            if (!(view.window.occlusionState & NSWindowOcclusionStateVisible)) return;
+            // Only the preview: legacyScreenSaver does not report the full-screen saver window as visible, and
+            // skipping there left about one frame every few seconds, so 3 s arcs never showed.
+            if (view.isPreview && !(view.window.occlusionState & NSWindowOcclusionStateVisible)) return;
             [view setNeedsDisplay:YES];
         }];
         [NSRunLoop.mainRunLoop addTimer:self.fallbackTimer forMode:NSRunLoopCommonModes];
@@ -100,7 +102,7 @@ static void AtlasWorkerRelease(void *worker) {
 }
 - (void)startAnimation {[super startAnimation];[self ensureRendering];}
 - (void)stopAnimation {[self.fallbackTimer invalidate];self.fallbackTimer=nil;if (self.worker) {AtlasWorkerRelease(self.worker);self.worker=NULL;}if (self.session) {ta_saver_drop(self.session);self.session=NULL;}[super stopAnimation];}
-- (void)animateOneFrame {if (self.window && !(self.window.occlusionState & NSWindowOcclusionStateVisible)) return;[self setNeedsDisplay:YES];}
+- (void)animateOneFrame {if (self.isPreview && self.window && !(self.window.occlusionState & NSWindowOcclusionStateVisible)) return;[self setNeedsDisplay:YES];}
 - (void)drawRect:(NSRect)dirty {
     [[NSColor colorWithCalibratedRed:6.0/255 green:12.0/255 blue:20.0/255 alpha:1] setFill];NSRectFill(self.bounds);
     if (!self.session) {
