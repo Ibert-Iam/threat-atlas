@@ -26,7 +26,7 @@ Implemented:
     lookup-only API), KEV+EPSS join and cap, Tor bulk exit list parser, SANS top-ports parser.
   - Nine unit tests: registry safety, rate gate/backoff, KEV parse, EPSS parse, join ordering,
     Tor dedupe, SANS parse, conditional-header safety. No live network in tests.
-- `crates/windows/src/soc_osint.rs`
+- `crates/soc-windows/src/soc_osint.rs`
   - Background worker for CISA KEV, FIRST EPSS and Tor exit list.
   - Persisted gates and cache under `%LOCALAPPDATA%\ThreatAtlasSOC\osint-state.json` and
     `osint-cache.json`; a restart cannot bypass the provider floor.
@@ -38,15 +38,15 @@ Implemented:
   - Started only after licence consent; never by the offline smoke test.
 - SANS ISC/DShield top target ports:
   - Parser in `crates/core/src/osint.rs` (document-object JSON shape, fixture tests).
-  - Hourly worker in `crates/windows/src/soc_osint.rs`; CC BY-NC-SA 4.0 attribution,
+  - Hourly worker in `crates/soc-windows/src/soc_osint.rs`; CC BY-NC-SA 4.0 attribution,
     non-commercial flag and a contact-bearing User-Agent. `429`/`Retry-After` is honoured.
   - **SANS ISC top ports** dialog.
-- `crates/windows/src/soc_host.rs`
+- `crates/soc-windows/src/soc_host.rs`
   - Right-click items: **Known exploited (KEV + EPSS)**, **Tor exit nodes**,
     **SANS ISC top ports**, **Refresh OSINT**, **OSINT sources / licences**.
   - Dialogs show top KEV entries with EPSS/due date, Tor count and age, worker notes, and the
     full source registry with licence/attribution/minimum interval/key requirement.
-- `crates/windows/src/soc_radar.rs`
+- `crates/soc-windows/src/soc_radar.rs`
   - Added `https_get_public`, which follows redirects for keyless public data while keeping
     cookies disabled. Token-bearing `https_get` still never follows redirects.
   - Exposed `retry_after_s` to the OSINT worker.
@@ -138,7 +138,7 @@ private `cl.json` before distributing.
 2. Branch from `codex/osint-sources` (or from `main` after this branch merges) and keep the
    existing `osint` registry/rate-gate types.
 3. For a new JSON/CSV source: add a parser and fixture tests in `crates/core/src/osint.rs`,
-   add the source spec, then add the worker branch in `crates/windows/src/soc_osint.rs`.
+   add the source spec, then add the worker branch in `crates/soc-windows/src/soc_osint.rs`.
 4. For a new UI surface: follow the current dialog pattern for a quick slice, or add a panel in
    `crates/core/src/soc.rs` only after checking the classic/dashboard layout tests.
 5. Run `cargo test -p threat-atlas-core osint::` and `cargo fmt --all -- --check`.

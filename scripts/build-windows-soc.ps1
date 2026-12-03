@@ -7,9 +7,9 @@ if ($LASTEXITCODE) { throw 'Screensaver metadata mismatch' }
 if ($LASTEXITCODE) { throw 'Cloudflare terms changed or unavailable; review required' }
 & $Python scripts/check-source.py
 if ($LASTEXITCODE) { throw 'Source scan failed' }
-& $Cargo test --locked -p threat-atlas --bin threat-atlas-soc
+& $Cargo test --locked -p threat-atlas-soc --bin threat-atlas-soc
 if ($LASTEXITCODE) { throw 'Windows SOC regression tests failed' }
-& $Cargo build --locked --release --target x86_64-pc-windows-msvc -p threat-atlas --bin threat-atlas-soc
+& $Cargo build --locked --release --target x86_64-pc-windows-msvc -p threat-atlas-soc --bin threat-atlas-soc
 if ($LASTEXITCODE) { throw 'Windows SOC build failed' }
 $package = Join-Path $PWD 'dist/windows-soc'
 New-Item -ItemType Directory -Force -Path $package | Out-Null
