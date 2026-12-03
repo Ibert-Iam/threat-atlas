@@ -2324,7 +2324,6 @@ name = "threat-atlas-linux"
 version = "0.8.0"
 dependencies = [
  "minifb",
- "serde_json",
  "threat-atlas-core",
 ]
 
@@ -2339,6 +2338,15 @@ dependencies = [
  "tao",
  "threat-atlas-core",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "threat-atlas-soc-linux"
+version = "0.8.0"
+dependencies = [
+ "minifb",
+ "serde_json",
+ "threat-atlas-core",
 ]
 
 [[package]]

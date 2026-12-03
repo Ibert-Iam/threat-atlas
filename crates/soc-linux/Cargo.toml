@@ -1,9 +1,13 @@
 [package]
-name = "threat-atlas-linux"
+name = "threat-atlas-soc-linux"
 version.workspace = true
 edition = "2021"
 license = "MIT"
-description = "Linux application preview for Threat Atlas SOC (not a lock-screen replacement)"
+description = "AtlasSOC Desktop for Linux, preview (not a lock-screen replacement)"
+
+[[bin]]
+name = "atlassoc"
+path = "src/bin/atlassoc.rs"
 
 [dependencies]
 serde_json = "1"
