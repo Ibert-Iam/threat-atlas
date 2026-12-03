@@ -276,8 +276,17 @@ pub unsafe extern "C" fn ta_saver_update_check(
     let state_path = std::path::PathBuf::from(state_path);
     let platform = platform.to_owned();
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut state = std::fs::read(&state_path)
+        // Read at most one byte past the limit, so an oversized state file is never loaded whole.
+        let mut state = std::fs::File::open(&state_path)
             .ok()
+            .and_then(|file| {
+                use std::io::Read;
+                let mut bytes = Vec::new();
+                file.take(crate::update_check::MAX_STATE_BYTES as u64 + 1)
+                    .read_to_end(&mut bytes)
+                    .ok()?;
+                Some(bytes)
+            })
             .filter(|b| b.len() <= crate::update_check::MAX_STATE_BYTES)
             .map(|b| CheckState::from_json(&b))
             .unwrap_or_default();

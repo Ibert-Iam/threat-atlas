@@ -136,12 +136,12 @@ jobs:
           set -euo pipefail
           python3 scripts/version.py --check
           TAG=$(python3 scripts/version.py --tag)
-          test "$TAG" = v0.8.0
+          test "$TAG" = v0.8.1
           test -f "release/$(python3 scripts/version.py --msi-name)"
           cp README.md LICENSE SECURITY.md PRIVACY.md THIRD-PARTY-NOTICES.txt version.json release/windows/
           (cd release/windows && zip -r "../ThreatAtlas-Windows-$TAG.zip" .)
           rm -rf release/windows
           git archive --format=zip --prefix=ThreatAtlas/ HEAD > "release/ThreatAtlas-source-$TAG.zip"
           (cd release && sha256sum *.msi *.zip *.tar.gz > "ThreatAtlas-$TAG-SHA256SUMS.txt")
-          printf '\nSource commit: `%s`\nProduct build: %s\n' "$GITHUB_SHA" "$(python3 scripts/version.py --build)" >> docs/RELEASE-0.8.0-saver.md
-          gh release create "$TAG" release/* --target "$GITHUB_SHA" --title 'Threat Atlas screensaver 0.8.0 — Stable · Windows + Linux + macOS' --notes-file docs/RELEASE-0.8.0-saver.md --latest
+          printf '\nSource commit: `%s`\nProduct build: %s\n' "$GITHUB_SHA" "$(python3 scripts/version.py --build)" >> docs/RELEASE-0.8.1-saver.md
+          gh release create "$TAG" release/* --target "$GITHUB_SHA" --title 'Threat Atlas screensaver 0.8.1 — Stable · Windows + Linux + macOS' --notes-file docs/RELEASE-0.8.1-saver.md --latest
