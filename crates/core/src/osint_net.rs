@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// One answer. Redirects are already followed.
+/// One answer. Redirects are already followed, except for requests that carry a credential.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reply {
     pub status: u16,
@@ -267,13 +267,32 @@ pub fn https_post(
     })
 }
 
+/// Header names that carry a provider key or token. A request with one of them never follows a redirect,
+/// so the key is only ever sent to the host the request was written for.
+const CREDENTIAL_HEADERS: [&str; 4] = ["authorization", "key", "x-otx-api-key", "auth-key"];
+
+/// True when `headers` (CRLF-separated `Name: value` lines) contains a credential header.
+pub fn carries_credential(headers: &str) -> bool {
+    headers.split("\r\n").any(|line| {
+        line.split_once(':').is_some_and(|(name, _)| {
+            let name = name.trim();
+            CREDENTIAL_HEADERS
+                .iter()
+                .any(|c| name.eq_ignore_ascii_case(c))
+        })
+    })
+}
+
 /// HTTPS GET with redirects (https only, at most three), bounded body and an overall time limit.
+/// A request that carries a credential header is never redirected: the redirect answer is returned as it is,
+/// and the worker treats it as a failed fetch.
 pub fn https_get(host: &str, path: &str, headers: &str, max_bytes: usize) -> Option<Reply> {
     let deadline = Instant::now() + OVERALL;
+    let follow = !carries_credential(headers);
     let (mut host, mut path) = (host.to_ascii_lowercase(), path.to_owned());
     for _ in 0..=MAX_REDIRECTS {
         let (head, body) = get_once(&host, &path, headers, max_bytes, deadline, None)?;
-        if (301..=308).contains(&head.status) && head.status != 304 {
+        if follow && (301..=308).contains(&head.status) && head.status != 304 {
             let (next_host, next_path) = redirect_target(head.location.as_deref()?, &host, &path)?;
             host = next_host;
             path = next_path;
@@ -326,6 +345,26 @@ mod tests {
         assert!(dechunk(b"5\r\nhel", 100).is_none(), "truncated");
         assert!(dechunk(b"ffffffffffffffff\r\n", 100).is_none(), "huge size");
         assert!(dechunk(b"", 100).is_none());
+    }
+
+    #[test]
+    fn credential_headers_are_recognised() {
+        for h in [
+            "Accept: application/json\r\nKey: abc\r\n",
+            "X-OTX-API-KEY: abc\r\n",
+            "accept: x\r\nauth-key: abc\r\n",
+            "Authorization: Bearer abc\r\n",
+            "Content-Type: application/json\r\nAUTH-KEY : abc",
+        ] {
+            assert!(carries_credential(h), "{h}");
+        }
+        for h in [
+            "",
+            "Accept: application/json\r\nUser-Agent: AtlasSOC-OSINT (+https://ibert.se)\r\n",
+            "If-None-Match: \"key\"\r\nKeys: 1\r\n",
+        ] {
+            assert!(!carries_credential(h), "{h}");
+        }
     }
 
     #[test]
