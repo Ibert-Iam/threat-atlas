@@ -11,7 +11,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// One answer. Redirects are already followed, except for requests that carry a credential.
+/// One answer. Redirects are already followed, except for requests that carry a credential
+/// or any other header outside the redirect-safe list.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reply {
     pub status: u16,
@@ -267,32 +268,48 @@ pub fn https_post(
     })
 }
 
-/// Header names that carry a provider key or token. A request with one of them never follows a redirect,
-/// so the key is only ever sent to the host the request was written for.
-const CREDENTIAL_HEADERS: [&str; 4] = ["authorization", "key", "x-otx-api-key", "auth-key"];
+/// Header names that are safe to re-send to another host. A request whose headers are all on this list may
+/// follow a redirect; any other header (a provider key, a token, or a name added later) means no redirect,
+/// so a credential is only ever sent to the host the request was written for. Fails closed.
+const REDIRECT_SAFE_HEADERS: [&str; 6] = [
+    "accept",
+    "accept-encoding",
+    "content-type",
+    "if-modified-since",
+    "if-none-match",
+    "user-agent",
+];
 
-/// True when `headers` (CRLF-separated `Name: value` lines) contains a credential header.
-pub fn carries_credential(headers: &str) -> bool {
-    headers.split("\r\n").any(|line| {
-        line.split_once(':').is_some_and(|(name, _)| {
-            let name = name.trim();
-            CREDENTIAL_HEADERS
-                .iter()
-                .any(|c| name.eq_ignore_ascii_case(c))
+/// True when every header line (`Name: value`, separated by `\r\n` or `\n`) is on the redirect-safe list.
+pub fn redirect_safe(headers: &str) -> bool {
+    headers
+        .split('\n')
+        .map(|line| line.trim_end_matches('\r'))
+        .filter(|line| !line.trim().is_empty())
+        .all(|line| {
+            line.split_once(':').is_some_and(|(name, _)| {
+                let name = name.trim();
+                REDIRECT_SAFE_HEADERS
+                    .iter()
+                    .any(|safe| name.eq_ignore_ascii_case(safe))
+            })
         })
-    })
+}
+
+/// Whether `https_get` follows an answer with this status for a request with these headers.
+fn should_follow(status: u16, headers: &str) -> bool {
+    (301..=308).contains(&status) && status != 304 && redirect_safe(headers)
 }
 
 /// HTTPS GET with redirects (https only, at most three), bounded body and an overall time limit.
-/// A request that carries a credential header is never redirected: the redirect answer is returned as it is,
-/// and the worker treats it as a failed fetch.
+/// A request with any header outside [`REDIRECT_SAFE_HEADERS`] (for example a provider key) is never
+/// redirected: the redirect answer is returned as it is, and the worker treats it as a failed fetch.
 pub fn https_get(host: &str, path: &str, headers: &str, max_bytes: usize) -> Option<Reply> {
     let deadline = Instant::now() + OVERALL;
-    let follow = !carries_credential(headers);
     let (mut host, mut path) = (host.to_ascii_lowercase(), path.to_owned());
     for _ in 0..=MAX_REDIRECTS {
         let (head, body) = get_once(&host, &path, headers, max_bytes, deadline, None)?;
-        if follow && (301..=308).contains(&head.status) && head.status != 304 {
+        if should_follow(head.status, headers) {
             let (next_host, next_path) = redirect_target(head.location.as_deref()?, &host, &path)?;
             host = next_host;
             path = next_path;
@@ -348,23 +365,37 @@ mod tests {
     }
 
     #[test]
-    fn credential_headers_are_recognised() {
-        for h in [
-            "Accept: application/json\r\nKey: abc\r\n",
+    fn keyed_requests_never_follow_a_redirect() {
+        let ua = "User-Agent: AtlasSOC-OSINT (+https://ibert.se)\r\n";
+        for key in [
+            "Key: abc\r\n",
             "X-OTX-API-KEY: abc\r\n",
-            "accept: x\r\nauth-key: abc\r\n",
+            "Auth-Key: abc\r\n",
+            "auth-key : abc\r\n",
             "Authorization: Bearer abc\r\n",
-            "Content-Type: application/json\r\nAUTH-KEY : abc",
+            "X-Api-Key: abc\r\n",
+            "Cookie: s=1\r\n",
         ] {
-            assert!(carries_credential(h), "{h}");
+            let headers = format!("Accept: application/json\r\n{key}{ua}");
+            assert!(!redirect_safe(&headers), "{headers}");
+            for status in [301, 302, 303, 307, 308] {
+                assert!(!should_follow(status, &headers), "{status} {headers}");
+            }
         }
-        for h in [
-            "",
-            "Accept: application/json\r\nUser-Agent: AtlasSOC-OSINT (+https://ibert.se)\r\n",
-            "If-None-Match: \"key\"\r\nKeys: 1\r\n",
-        ] {
-            assert!(!carries_credential(h), "{h}");
-        }
+        // A bare \n separator must not hide a key header from the check.
+        assert!(!redirect_safe("Accept: application/json\nKey: abc\n"));
+        assert!(!redirect_safe("garbage line without a colon"));
+    }
+
+    #[test]
+    fn keyless_requests_still_follow_redirects() {
+        let headers = "Accept: application/json\r\nUser-Agent: AtlasSOC-OSINT (+https://ibert.se)\r\nIf-None-Match: \"key\"\r\nIf-Modified-Since: Wed, 12 Nov 2026 10:00:00 GMT\r\n";
+        assert!(redirect_safe(headers));
+        assert!(redirect_safe(""));
+        assert!(should_follow(301, headers));
+        assert!(should_follow(308, headers));
+        assert!(!should_follow(304, headers));
+        assert!(!should_follow(200, headers));
     }
 
     #[test]

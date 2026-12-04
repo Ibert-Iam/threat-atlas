@@ -4,13 +4,13 @@
 use threat_atlas_core::osint_net::Reply;
 pub use threat_atlas_core::osint_worker::*;
 
-/// WinHTTP fetch for the shared worker. A request that carries a provider key never follows a redirect,
-/// so the key is never sent to another host; keyless public data may follow HTTPS redirects.
+/// WinHTTP fetch for the shared worker. Only a request whose headers are all redirect-safe may follow
+/// HTTPS redirects; a request with a provider key (or any other header) never does, so the key stays on its host.
 pub fn winhttp_fetch(host: &str, path: &str, headers: &str, max_bytes: usize) -> Option<Reply> {
-    let answer = if threat_atlas_core::osint_net::carries_credential(headers) {
-        crate::soc_radar::https_get(host, path, headers, max_bytes)
-    } else {
+    let answer = if threat_atlas_core::osint_net::redirect_safe(headers) {
         crate::soc_radar::https_get_public(host, path, headers, max_bytes)
+    } else {
+        crate::soc_radar::https_get(host, path, headers, max_bytes)
     };
     answer.map(|r| Reply {
         status: r.status,
