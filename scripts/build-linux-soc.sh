@@ -17,7 +17,7 @@ rm -rf "$appdir"
 mkdir -p "$appdir/usr/bin" "$appdir/usr/share/doc/atlassoc"
 cp target/release/atlassoc "$appdir/usr/bin/"
 cp linux/atlassoc.desktop "$appdir/"
-cp assets/atlassoc/sentinel/sentinel.svg "$appdir/atlassoc.svg"
+cp assets/brand/ta/dark/ta-globe-plate.svg "$appdir/atlassoc.svg"
 cp LICENSE PRIVACY.md THIRD-PARTY-NOTICES.txt assets/FONT-LICENSE.txt assets/ATTRIBUTION.md docs/ATLAS-SOC-LINUX.md "$appdir/usr/share/doc/atlassoc/"
 cat > "$appdir/AppRun" <<'RUN'
 #!/bin/sh

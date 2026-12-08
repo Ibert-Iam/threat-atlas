@@ -2,6 +2,11 @@
 
 # Threat Atlas SOC
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/ta/dark/full-logo.svg">
+  <img alt="Threat Atlas" src="assets/brand/ta/light/full-logo.svg">
+</picture>
+
 Native Rust SOC screensaver for macOS 12+ and Windows 10/11 x64. It draws a world
 map, animated routes, receipt counters and a recent-observations log from the
 GreyNoise public threat-map feed. The header shows both UTC and the computer's local time, including its current UTC offset, using the operating system's timezone and daylight-saving rules. No embedded website, cookies, login or API key.
