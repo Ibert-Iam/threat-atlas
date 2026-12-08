@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-08T07:36:18Z",
+  "generated_at": "2026-12-08T08:41:36Z",
   "project": {
     "name": "Threat Atlas",
     "repository_url": "https://github.com/Ibert-Iam/threat-atlas"
@@ -135,7 +135,7 @@
       "id": "noris",
       "name": "Seek Norris",
       "role": "CMO, Chief Marketing Officer (DeepSeek)",
-      "last_seen_at": "2026-12-08T07:03:49Z",
+      "last_seen_at": "2026-12-08T08:03:34Z",
       "state": "working",
       "credits": "ok",
       "credits_checked_at": "2026-12-07T16:00:11Z",
@@ -150,10 +150,10 @@
       "id": "billy",
       "name": "Billy Badass",
       "role": "Crew (DeepSeek)",
-      "last_seen_at": "2026-12-08T07:30:03Z",
+      "last_seen_at": "2026-12-08T08:30:03Z",
       "state": "working",
       "credits": "ok",
-      "credits_checked_at": "2026-12-08T06:05:02Z",
+      "credits_checked_at": "2026-12-08T08:05:02Z",
       "credits_reading": {
         "kind": "usd",
         "value": 3.61,
