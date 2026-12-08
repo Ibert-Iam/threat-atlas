@@ -59,7 +59,7 @@ Files to sign, in this order, per release:
 
 Open points that must be settled before the first signed release:
 
-- The MSI is built on Linux/macOS (`scripts/build-msi.sh`) from the Windows binary. A signed SCR
+- The MSI is built on Linux/macOS (`scripts/build-msi.sh` in [threat-atlas-saver](https://github.com/Ibert-Iam/threat-atlas-saver)) from the Windows binary. A signed SCR
   inside the MSI therefore needs: sign the SCR on Windows, build the MSI with that SCR, sign the MSI
   on Windows. The CI `msi` job does not do this today.
 - The AtlasSOC installer build in CI does not sign the installer itself.
@@ -79,7 +79,7 @@ On the signing PC, after the owner has logged in to SimplySign Desktop:
 1. Take the unsigned Windows build output (`ThreatAtlas.scr`, `AtlasSOC.exe`).
 2. `.\scripts\sign-release-windows.ps1 -Thumbprint <T> -File ThreatAtlas.scr,AtlasSOC.exe`
 3. Build the MSI and the AtlasSOC installer from those signed files (the MSI is built on macOS or Linux
-   by `scripts/build-msi.sh`; copy the signed SCR there, build, and copy the MSI back).
+   by `scripts/build-msi.sh` in threat-atlas-saver; copy the signed SCR there, build, and copy the MSI back).
 4. `.\scripts\sign-release-windows.ps1 -Thumbprint <T> -File ThreatAtlas.msi,AtlasSOC-Setup-<version>-build<n>.exe`
 5. `.\scripts\sign-release-windows.ps1 -VerifyOnly -File <all four>` and keep the report.
 6. New checksums, new release notes and a new tag; then the publish gates in `docs/QUALITY.md` and

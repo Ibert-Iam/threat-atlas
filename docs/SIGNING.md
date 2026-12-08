@@ -18,7 +18,8 @@ its private key are needed to sign the app and screensaver. A Developer ID Insta
 certificate is additionally needed if distributing a signed PKG installer.
 
 Set MACOS_SIGN_IDENTITY to the Developer ID Application identity when running
-scripts/build-macos.sh --universal. Without it the script uses local ad-hoc signing.
+`scripts/build-macos.sh --universal` in [threat-atlas-saver](https://github.com/Ibert-Iam/threat-atlas-saver) (the screensaver moved there in the repo split).
+Without it the script uses local ad-hoc signing.
 For public release submit a ZIP containing the signed bundles with:
 
     xcrun notarytool submit release.zip --keychain-profile YOUR_PROFILE --wait
