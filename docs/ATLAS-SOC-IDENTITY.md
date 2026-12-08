@@ -19,7 +19,7 @@ Product label: **AtlasSOC**. Publisher text: **Ibert Consulting**. In installer,
 
 ## Asset provenance and verification
 
-`assets/brand/ta/manifest.json` records SHA-256 hashes. The SVG files are the approved Threat Atlas symbols and the two full logos. The ice symbol is for a dark surface. The ink symbol is for a light surface. `ThreatAtlas.ico` holds the ice symbol at 16, 24, 32, 48, 64, 96, 128 and 256 px. `ThreatAtlas.icns` holds the same symbol in the Apple icon slots. The macOS screensaver thumbnails and `linux/threat-atlas.svg` in threat-atlas-saver are that ice globe on a dark picture. The README header in this repo follows the page colour. Native Windows and Linux shell acceptance is still pending. Asset acceptance is not release acceptance.
+`assets/brand/ta/manifest.json` records SHA-256 hashes. The SVG files are the approved Threat Atlas symbols and the two full logos. The ice symbol is for a dark surface. The ink symbol is for a light surface. `ThreatAtlas.ico` holds the ice symbol at 16, 24, 32, 48, 64, 96, 128 and 256 px. `ThreatAtlas.icns` holds the same symbol in the Apple icon slots. The macOS screensaver thumbnails in threat-atlas-saver are that ice globe on #08151E. The screensaver Linux icon there is the same ice-globe SVG, with a transparent background. The README header in this repo follows the page colour. Native Windows and Linux shell acceptance is still pending. Asset acceptance is not release acceptance.
 
 ## Reference guidance
 
