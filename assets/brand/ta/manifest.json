@@ -1,6 +1,6 @@
 {
   "identity": "Threat Atlas logo",
-  "status": "The mark is the Threat Atlas globe, not the consulting symbol. Ice globe with the mint arc on a dark surface. The same globe in ink on a light surface. AtlasSOC uses this mark, not Sentinel.",
+  "status": "The mark is the Threat Atlas globe, not the consulting symbol. Ice globe with the mint arc on a dark surface. The same globe in ink on a light surface. App icons are that ice globe on a #08151E rounded square. AtlasSOC uses this mark, not Sentinel.",
   "palette": {
     "background": "#08151E",
     "ice": "#BBDDFF",
@@ -8,27 +8,37 @@
     "ink": "#08151E"
   },
   "files": {
-    "dark/ThreatAtlas.icns": "01b35f4186f8acae70b27956abc8007713732ee8f868050a9e94852a8494935a",
-    "dark/ThreatAtlas.ico": "245cdd04ff59275790349a45f74c14348462325554d623b337c5688d1bf177e4",
+    "dark/ThreatAtlas.icns": "680f0c18c256408809df37d470fcf3c071eb31fed1689486c3c519eed55d6f2d",
+    "dark/ThreatAtlas.ico": "9373d3d8edf19b2905f4eaede309faad8e10962fff8265b28519656d85ac75e6",
     "dark/favicon.ico": "01a495126e95583fd48148ef2883addcb06171d3bffff9ee8ef7beefe64166be",
     "dark/full-logo.svg": "41b63d337735b07c3977df7cb632a748ae28eef2d2f0404e9bbad7bf706334aa",
+    "dark/ta-globe-plate.svg": "8ba1959adc33f856277ee3dd50dd848f6180d2dbc91f44be46b9dbce4bca1b0c",
     "dark/ta-globe.svg": "d90f5aa6ebee3f623148591221e30f0d13a75b84f0b15e3af07e501e7112e761",
-    "light/full-logo.svg": "8db638fd4ce6cd891d44704b212c2ab9346f31aa22c75301c6b885bea2ccdf43",
-    "light/ta-globe.svg": "d7b9b7da62b6b0edd3a214f64faf65b288670c235b3558f2274aeff322a7316c",
-    "png/dark/ta-globe-1024.png": "684a4dc2033f42e74260f431bd3825fc81c33815791c77319d52b21263f161b0",
-    "png/dark/ta-globe-128.png": "150eae827c1263dc5624cfe49da2a935a08a37c4e6f08bd24f5da913a043d596",
-    "png/dark/ta-globe-16.png": "8b29839146588db62116b1571e39d60eb44177bbebbf6a8be7fc27f4ca08dc4f",
-    "png/dark/ta-globe-24.png": "2eb83e04c4e5de8dd5555005569a3e0b75cbc4d9f9329bc1f853fc68d4eb0a5d",
-    "png/dark/ta-globe-256.png": "6b7f32ec82f0851a8e2aa7c71b2ab3436eb2f93ac223a11cd3b083365500c805",
-    "png/dark/ta-globe-32.png": "4f85da75669fe85407c36083815a4dd802dfc3bed82e5b6d4a302691fc8513e1",
-    "png/dark/ta-globe-48.png": "3b7fc3b5c3dcb7991abb816e8683576c3a28a61cd4970778afedae8c9498a2e1",
-    "png/dark/ta-globe-512.png": "052e67599bf526ad4264b171f0ed75608db4474dbb0f03ffc2bfcb29be5c42c1",
-    "png/dark/ta-globe-64.png": "46a88db1c2cb38f0f99bab5e712026cffbfca2989c914f8eecee80c454a2bd9a",
-    "png/dark/ta-globe-96.png": "d953a87ac12eebfa10e139557e3ac4377e39bc15acd0fde835b5f61edd42f2d2"
+    "light/full-logo.svg": "3ad2437a4406367f5070b3dbdc35d4cb499a94fb97604235bcf5a9ef151f13d9",
+    "light/ta-globe.svg": "0425b7f711d78a9e3d2b40650aef3f751c7396642175af7746c8fcbe1a075353",
+    "png/dark/ta-globe-1024.png": "26c60aea86960c2ad752eb14da6ef6a7353051bef9fcf74e37809026c15ce00f",
+    "png/dark/ta-globe-128.png": "01e63559601d959c5b28963e4ae3c03fea2b867345b32f4a8bf6d4e498042b75",
+    "png/dark/ta-globe-16.png": "12e63cbae54a7ddef33d482ab051a5b818773b17cc03ed8803116867d7717bac",
+    "png/dark/ta-globe-20.png": "939ed138b6eea0c7c6ef166a77a2fc01617d609b412c246720db02c31c03831f",
+    "png/dark/ta-globe-24.png": "b681b8b2c33de6c79997deba855b2072788b69e5e5aab403825f0e32c017ec00",
+    "png/dark/ta-globe-256.png": "82706eda96471e139f48d2aa58ed7cc481efbaee50d1d71ffe9237af47a3c4ca",
+    "png/dark/ta-globe-30.png": "458d9845259035645a7e1f6977e69b01cf8e531974143dc5569961596c2ca8e0",
+    "png/dark/ta-globe-32.png": "25290f00b8748304d4fff35b6a52ab8dca47f79b815b33d95043b1ee00458a17",
+    "png/dark/ta-globe-36.png": "56b3230f46da2fe8a930882736a8838773d61d1d97774d774bc6bbe4bd855a6f",
+    "png/dark/ta-globe-40.png": "24ade757da23f6733d8f24b5bdc17cdfbf093b3b7390d686a8723120d6b7a828",
+    "png/dark/ta-globe-48.png": "522f3c1654a5b20ab0eb7c8f906c344bae48774c266bfd26b9d085cdcce6e27c",
+    "png/dark/ta-globe-512.png": "fe0c56b66dd161be94cde3f1ac3d163da25b450dc13109997ea5fa24788b75f8",
+    "png/dark/ta-globe-64.png": "6f21ac5bc660a38485ee90552bbe7e66194411c5d94d1cf20257e2ff6064fe54",
+    "png/dark/ta-globe-96.png": "90e424ae4ae5db8cc2c29aef512dbc05e54b731a024f3e066d34980314e527a2",
+    "png/preview/plate-16-on-black.png": "c4ce6c3909e06af9a2329ce333ffff57364130f4824f559de75cb0483a743c14",
+    "png/preview/plate-16-on-white.png": "9b5e6f2cf6924d1e99ed6e7ba178d1e2b880183f1ed46a5d31c3e2d4cb61680c",
+    "png/preview/plate-32-on-black.png": "a539d6886ec8d45a38166f7b8b8b8bae1ff0b5116238b3b2d9e9b47741c1ca11",
+    "png/preview/plate-32-on-white.png": "93706714baf41d3ce98c756fe359682d6f76ec9c691511798cad933eed96200b"
   },
   "limits": [
-    "SVG files are the approved Threat Atlas symbols and the two full logos. The ice symbol is for a dark surface. The ink symbol is for a light surface. PNGs, ICO and ICNS are renders of the ice symbol at the named sizes. Nothing was redrawn.",
+    "SVG files are the approved Threat Atlas symbols and the two full logos. The ice symbol is for a dark surface. The ink symbol is for a light surface and includes the same dot at 212,162.3. The app-icon PNGs, ICO and ICNS are renders of the ice symbol on a #08151E rounded square. The globe was not redrawn.",
     "The macOS screensaver thumbnails are the ice globe on #08151E at 288x180 and 576x360.",
+    "The preview PNGs place the 16 and 32 px app icons on white and on black. They are not shipped as the icon.",
     "Not a release package or publication approval."
   ]
 }

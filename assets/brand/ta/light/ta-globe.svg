@@ -5,5 +5,6 @@
 <g clip-path="url(#globe)"><ellipse cx="309.5" cy="309.5" rx="68" ry="220" fill="none" stroke="#08151E" stroke-width="5" opacity="1"/><ellipse cx="309.5" cy="309.5" rx="136" ry="220" fill="none" stroke="#08151E" stroke-width="5" opacity="1"/><ellipse cx="309.5" cy="235.5" rx="220" ry="31" fill="none" stroke="#08151E" stroke-width="5" opacity="1"/><ellipse cx="309.5" cy="383.5" rx="220" ry="31" fill="none" stroke="#08151E" stroke-width="5" opacity="1"/></g>
 <path d="M 149.8 407.0 C 204.8 317.0 431.2 327.7 486.2 237.7" fill="none" stroke="#08151E" stroke-width="26" stroke-linecap="round"/>
 <circle cx="149.8" cy="407.0" r="17" fill="#08151E"/><circle cx="486.2" cy="237.7" r="17" fill="#08151E"/>
+<circle cx="212.0" cy="162.3" r="8" fill="#08151E"/>
 
 </svg>
