@@ -137,6 +137,7 @@ type OverlayKey = (
     Freshness,
     bool,
     Vec<String>,
+    u64,
 );
 const MAP: (f32, f32, f32, f32) = (45., 230., 940., 470.);
 
@@ -752,6 +753,7 @@ impl SocView {
             radar_state,
             self.options.radar_layer,
             self.options.radar_hidden.clone(),
+            now / 60_000,
         );
         if now.saturating_sub(self.overlay_ms) >= OVERLAY_REFRESH_MS
             || self.overlay_key.as_ref() != Some(&key)
@@ -801,6 +803,8 @@ impl SocView {
                     .outline(&mut overlay, &[(focus, 2.2, 230)], FOCUS);
             }
             let mut composed = r.base.clone();
+            // Under country tint and radar icons, so the night side never covers data.
+            r.paint_classic_night_on(&mut composed, now);
             composed.draw_pixmap(
                 0,
                 0,
@@ -3534,5 +3538,34 @@ mod tests {
         assert_eq!(counter_text(true, 1234), "-");
         assert_eq!(counter_text(false, 0), "0");
         assert_eq!(counter_text(false, 1234), "1234");
+    }
+
+    /// 2026-03-20 12:07 UTC. The sun is near Greenwich, so the Atlantic pixel is day and the
+    /// Pacific pixel is night, on both SOC themes.
+    #[test]
+    fn soc_equinox_noon_shades_the_pacific() {
+        const EQUINOX_NOON_MS: u64 = 1_774_008_420_000;
+        let state = State::default();
+        let sum = |frame: &[u8], x: usize, y: usize| {
+            let i = (y * crate::WIDTH as usize + x) * 4;
+            frame[i] as u16 + frame[i + 1] as u16 + frame[i + 2] as u16
+        };
+        for theme in [Theme::Classic, Theme::Dashboard] {
+            let mut view = SocView::new();
+            view.options.motion = Motion::Still;
+            view.options.theme = theme;
+            let frame = view.draw(
+                &state.snapshot(EQUINOX_NOON_MS),
+                (Vec::new(), [0, 0, 0]),
+                None,
+                0,
+            );
+            let night = sum(frame, 959, 465);
+            let day = sum(frame, 437, 465);
+            assert!(
+                night + 20 < day,
+                "{theme:?} night pixel {night} should be darker than day pixel {day}"
+            );
+        }
     }
 }
