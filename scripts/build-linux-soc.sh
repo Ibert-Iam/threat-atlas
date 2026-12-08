@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # AtlasSOC Desktop for Linux (preview): relocatable AppDir and .tar.gz in dist.
-# Separate from scripts/build-linux.sh so the screensaver's publish job never picks this package up.
+# AtlasSOC Linux only. The Linux screensaver preview is built in Ibert-Iam/threat-atlas-saver.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [[ $(uname -s) != Linux ]]; then

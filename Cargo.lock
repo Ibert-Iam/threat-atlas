@@ -2292,17 +2292,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "threat-atlas"
-version = "0.8.1"
-dependencies = [
- "jiff",
- "softbuffer",
- "tao",
- "threat-atlas-core",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "threat-atlas-core"
 version = "0.8.1"
 dependencies = [
@@ -2317,14 +2306,6 @@ dependencies = [
  "tiny-skia",
  "tungstenite",
  "webpki-roots 1.0.12",
-]
-
-[[package]]
-name = "threat-atlas-linux"
-version = "0.8.1"
-dependencies = [
- "minifb",
- "threat-atlas-core",
 ]
 
 [[package]]
@@ -2346,13 +2327,6 @@ version = "0.8.1"
 dependencies = [
  "minifb",
  "serde_json",
- "threat-atlas-core",
-]
-
-[[package]]
-name = "threat-atlas-web"
-version = "0.8.1"
-dependencies = [
  "threat-atlas-core",
 ]
 

@@ -49,6 +49,18 @@ exact code being released:
 This gate applies to **all public releases**, not only the first OSINT release. Preparing or merging a version
 does not authorize publication.
 
+## Where the artifacts come from (repo split, 8 Dec 2026)
+
+- **AtlasSOC** (Windows, macOS, Linux) and the shared core build here.
+- **Screensaver** (Windows `.scr` and MSI, macOS `.saver` ZIP, Linux preview) builds in
+  [threat-atlas-saver](https://github.com/Ibert-Iam/threat-atlas-saver), pinned to a core commit on `main` here.
+  The publisher downloads the artifacts of that repo's green CI run for the exact release commit
+  (`gh run download <run-id> -R Ibert-Iam/threat-atlas-saver`), checks the SHA-256 and attaches them to the release
+  **here**. The saver repository creates no tag, release or feed entry.
+- **AtlasSOC Web** builds in [atlassoc-web](https://github.com/Ibert-Iam/atlassoc-web) and is uploaded to ibert.se;
+  it is not a desktop release.
+- Release notes name the core commit and, for the saver, the saver-repo commit and CI run each product was built from.
+
 ## Publish checklist
 
 1. Update manifest, sync metadata, changelog and release notes on a PR; confirm `VERSION-FEATURES.md` is current and both public-release gates are met.

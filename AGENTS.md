@@ -2,6 +2,9 @@
 
 Applies to every agent (CL, MAC/MacGyver, Seek, Billy and future agents). Robert retains all owner decisions. Private project rules in the local checkout still apply; this file adds the public-safe handover rule.
 
+## Repositories
+Three public repositories, one version scheme: `Ibert-Iam/threat-atlas` (core, AtlasSOC with its installers and updater, signed feed, **every release**), `Ibert-Iam/threat-atlas-saver` (screensaver hosts, the saver MSI and the saver updater script, and their builds) and `Ibert-Iam/atlassoc-web` (AtlasSOC Web). Only the publisher creates tags and releases, signs and pushes `feed.json` / `feed.json.sig`, and holds the signing keys; that happens only here, and the split changes none of those paths or URLs.
+
 ## Handover
 A handover is complete only when every step below is done. A comment, a chat message, a mention or a Telegram notice is not a handover.
 
