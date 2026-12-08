@@ -20,39 +20,25 @@ Releases and the feed stay in this repository; the other two build artifacts onl
 
 ## Release status
 
-The latest stable release is **0.4.8**, build **16**, for Windows 10/11 x64 (MSI and
-portable ZIP), the Linux x86_64 windowed preview and macOS 12+ (Developer ID signed and
-notarized). It promotes the 0.4.7-rc.1 implementation, including the two-display Windows
-panorama. Windows packages are unsigned. Stable is the maintainer's release decision, not a
-claim that every hardware/manual check passed; see the release notes for test limits.
-[Release downloads](https://github.com/ibert-ai/threat-atlas/releases/tag/v0.4.8).
+| Product | Latest stable | Released | Downloads |
+|---|---|---|---|
+| **Threat Atlas screensaver** | **0.8.1**, build **20**: Windows 10/11 x64 (MSI + ZIP, unsigned), macOS 12+ (Developer ID signed and notarised), Linux x86_64 windowed preview | 3 Dec 2026 | [v0.8.1](https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.8.1) |
+| **AtlasSOC Desktop** | **0.8.0**, build **17**: Windows x64 (unsigned), macOS 14+ (signed and notarised) | 26 Nov 2026 | [atlassoc-v0.8.0](https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.8.0) |
+| AtlasSOC Desktop Linux | 0.7.0 preview, build 13 (no Radar, saved settings or update check) | 12 Nov 2026 | [atlassoc-v0.7.0-linux](https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.7.0-linux) |
 
-### Screensaver 0.8.0 — shared saver core (not yet published)
-
-The macOS screensaver moves to the shared AtlasSOC saver core and the same SOC view as Windows. Optional OSINT cards
-are available when enabled in AtlasSOC; the macOS saver never reads the Keychain, so keyed sources stay off there,
+**Screensaver 0.8.x** runs on the shared AtlasSOC saver core with the same SOC view on Windows and macOS. Optional OSINT
+cards are available when enabled in AtlasSOC; the macOS saver never reads the Keychain, so keyed sources stay off there,
 while Windows can use keys already saved in Credential Manager. Cloudflare Radar and click-only lookups are not part of
-the saver. 0.4.x users need one manual 0.8.0 install. See [release note](docs/RELEASE-0.8.0-saver.md),
-[attribution](docs/SAVER-ATTRIBUTION.md) and [privacy](PRIVACY.md).
+the saver. 0.8.1 cuts macOS CPU use in full screen (about 44 % of one M1 core instead of 64–74 %) and adds two small input limits from the security review. Users of 0.4.x need one
+manual install (see below). [0.8.1 notes](docs/RELEASE-0.8.1-saver.md), [0.8.0 notes](docs/RELEASE-0.8.0-saver.md),
+[attribution](docs/SAVER-ATTRIBUTION.md), [privacy](PRIVACY.md).
 
-**AtlasSOC Desktop 0.7.0**, build **13**, is the stable standalone SOC view for Windows x64
-and macOS 14+; see [docs/ATLAS-SOC-BETA.md](docs/ATLAS-SOC-BETA.md) and its
-[release downloads](https://github.com/ibert-ai/threat-atlas/releases/tag/atlassoc-v0.7.0).
+Stable is the maintainer's release decision, not a claim that every hardware/manual check passed; see each release's
+notes for test limits. Windows packages are unsigned: SmartScreen or policy may warn; do not disable OS protections.
 
-A separate **AtlasSOC Desktop Linux x86_64 preview**, build **13**, was published on 12 November 2026 from newer source. It has no Radar, saved settings or update check; physical Linux and live-feed acceptance remain unverified. See [preview details](docs/ATLAS-SOC-LINUX.md) and [downloads](https://github.com/ibert-ai/threat-atlas/releases/tag/atlassoc-v0.7.0-linux).
-
-The earlier **0.4.5 stable release**, build **13**, promoted the approved 0.4.4-rc.1 implementation for Windows x64 (all-users MSI and portable ZIP) and Linux x86_64 (windowed X11/XWayland preview).
-[Release downloads](https://github.com/ibert-ai/threat-atlas/releases/tag/v0.4.5).
-That older 0.4.5 release has no macOS package; this historical restriction does not apply to the signed 0.4.8 macOS download. Stable is the maintainer's release decision, not trusted signing or a claim that every hardware/manual check passed. Lock-on-resume and browser-downloaded MSI installation remain UNTESTED; see release notes. Existing releases are preserved.
-
-The official **0.4.0**, build **8**, release ships without trusted code signing.
-Windows SCR/MSI files are unsigned; macOS bundles are ad-hoc signed and unnotarized.
-Systems may warn or block installation. Do not disable OS security protections.
-It includes dual clocks, optional signed-update support, macOS preview fixes and
-screenshot thumbnails. These historical packages predate the signed feed; current update behaviour is described below.
-[Downloads](https://github.com/ibert-ai/threat-atlas/releases/tag/v0.4.0).
-Manual platform acceptance remains incomplete; see docs/QUALITY.md.
-See [release/version handling](docs/RELEASING.md) and [change history](CHANGELOG.md).
+Earlier releases stay available on the [releases page](https://github.com/Ibert-Iam/threat-atlas/releases): screensaver
+0.8.0, 0.4.8, 0.4.5 and 0.4.0 (the first, unsigned release), and AtlasSOC Desktop 0.7.0. Release and version handling:
+[docs/RELEASING.md](docs/RELEASING.md); change history: [CHANGELOG.md](CHANGELOG.md); limits: [docs/QUALITY.md](docs/QUALITY.md).
 
 ## AtlasSOC Desktop 0.8.0 (stable)
 
@@ -84,7 +70,7 @@ address you click.
 
 [Release notes](docs/RELEASE-0.8.0-rc.1.md), [downloads](https://github.com/ibert-ai/threat-atlas/releases/tag/atlassoc-v0.8.0-rc.1),
 [source guide](docs/OSINT-SOURCES.md), [privacy policy](PRIVACY.md) and [what is still limited](docs/KNOWN-BUGS.md).
-It is not the latest stable: AtlasSOC Desktop 0.7.0 remains stable. Team Cymru ASN, MaxMind GeoLite2, RIPE RIS and
+It is superseded by AtlasSOC Desktop 0.8.0 (stable). Team Cymru ASN, MaxMind GeoLite2, RIPE RIS and
 Windows code signing are not in this release.
 
 ## Known bugs
@@ -117,7 +103,7 @@ uses a distinct class/identifier and includes screenshot thumbnails. Reopen
 System Settings after installing. These historical packages predate the signed feed; see
 Automatic updates below for 0.8.0 behaviour.
 
-Current Windows packages are unsigned; the 0.4.8 macOS package is Developer ID
+Current Windows packages are unsigned; the macOS packages since 0.4.8 are Developer ID
 signed, notarized and stapled. Historical ad-hoc packages remain unchanged.
 The signing process is described in [signing instructions](docs/SIGNING.md). Do not disable
 OS security protections to run an untrusted download.
