@@ -10,6 +10,14 @@ GreyNoise public threat-map feed. The header shows both UTC and the computer's l
 
 Threat Atlas SOC and AtlasSOC Desktop are free and open source software under the [MIT licence](LICENSE), maintained by Robert Ibert ([Ibert Consulting](https://ibert.se)) in this repository, [github.com/ibert-ai/threat-atlas](https://github.com/ibert-ai/threat-atlas). Releases are published here and the software is free to use.
 
+| Repository | Holds |
+|---|---|
+| [`threat-atlas`](https://github.com/Ibert-Iam/threat-atlas) (this one) | shared core, AtlasSOC desktop, installers, updater, signed feed, **all releases** |
+| [`threat-atlas-saver`](https://github.com/Ibert-Iam/threat-atlas-saver) | Windows/macOS screensaver hosts, Linux preview, their build scripts and MSI |
+| [`atlassoc-web`](https://github.com/Ibert-Iam/atlassoc-web) | AtlasSOC Web (`ibert.se/AtlasSOC`) and its static build |
+
+Releases and the feed stay in this repository; the other two build artifacts only.
+
 ## Release status
 
 The latest stable release is **0.4.8**, build **16**, for Windows 10/11 x64 (MSI and
@@ -93,7 +101,7 @@ Menu folder. Open **Set up Threat Atlas**, choose the saver, set the wait time,
 and Apply. **Preview Threat Atlas** opens a normal window. No manual copying is required. For manual System32 copying, open the copying tool with **Run as administrator**; see the Windows guide.
 Before uninstalling via Settings → Apps,
 select another screen saver. The installer preserves idle, lock and password
-settings. See [Windows setup](installer/INSTALL.txt) and [Windows installation troubleshooting](docs/WINDOWS-INSTALLATION.md), including missing Settings entries, downloaded-file Unblock and system-directory architecture.
+settings. See [Windows setup](https://github.com/Ibert-Iam/threat-atlas-saver/blob/main/installer/INSTALL.txt) and [Windows installation troubleshooting](docs/WINDOWS-INSTALLATION.md), including missing Settings entries, downloaded-file Unblock and system-directory architecture.
 
 **macOS:** extract the macOS ZIP, double-click `ThreatAtlasSOC.saver`, and install
 for your user account. Quit and reopen System Settings, then open Wallpaper →
@@ -171,25 +179,17 @@ cargo test --workspace --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo install cargo-audit --version 0.22.2 --locked
 cargo audit --deny warnings
-bash scripts/build-macos.sh --universal
+bash scripts/build-linux-soc.sh   # AtlasSOC Linux preview
 ```
 
-Windows:
+The screensaver (`.scr`, `.saver`, MSI, Linux preview) builds in
+[threat-atlas-saver](https://github.com/Ibert-Iam/threat-atlas-saver) and AtlasSOC Web in
+[atlassoc-web](https://github.com/Ibert-Iam/atlassoc-web); both pin `threat-atlas-core` to a commit on `main` here.
+AtlasSOC for Windows builds with `scripts/build-windows-soc.ps1` (workflow `windows-soc.yml`).
 
-```powershell
-rustup target add x86_64-pc-windows-msvc
-powershell -File scripts/build-windows.ps1
-```
-
-MSI after building `dist/ThreatAtlas.scr`: install `msitools`/`wixl` on Linux or
-macOS, then `bash scripts/build-msi.sh`. The MSI contains an embedded cabinet.
-`./scripts/test-msi.ps1` tests installation/uninstallation on a disposable Windows
-account. Do not run that test on an account with an existing Threat Atlas install.
-
-GitHub Actions builds both platforms, produces an MSI, runs quality checks and
-runs an MSI lifecycle test on a Windows runner. Workflows use read-only repository
-permissions for build jobs and pinned action commits. The manual main-branch
-publication job has release-write permission only after all six checks pass.
+GitHub Actions runs the quality checks and builds AtlasSOC on Linux and Windows. Workflows use read-only
+repository permissions and pinned action commits. Releases are made by the publisher from exact-commit CI
+artifacts (docs/RELEASING.md).
 Release signing is deliberately separate
 from untrusted pull-request builds. Enable GitHub private vulnerability reporting
 and branch protection after creating the repository.

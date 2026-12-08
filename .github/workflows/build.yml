@@ -1,16 +1,13 @@
-name: Build and check screensavers
+name: Build and check AtlasSOC and the shared core
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
-    inputs:
-      publish:
-        description: Publish the stable release after all checks pass
-        type: boolean
-        default: false
 permissions:
   contents: read
+# The screensaver and AtlasSOC Web build in Ibert-Iam/threat-atlas-saver and Ibert-Iam/atlassoc-web (repo split).
+# Every release and the signed feed stay here; the publisher attaches the saver repo's CI artifacts (docs/RELEASING.md).
 jobs:
   quality:
     runs-on: ubuntu-24.04
@@ -35,12 +32,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
       - run: sudo apt-get update && sudo apt-get install -y pkg-config libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev xvfb
       - run: rustup toolchain install stable --profile minimal
-      - run: bash scripts/build-linux.sh
-      - run: xvfb-run -a target/release/threat-atlas-linux --smoke-test
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node 24)
-        with:
-          name: ThreatAtlas-Linux-preview
-          path: dist/ThreatAtlas-Linux-*.tar.gz
       - run: bash scripts/build-linux-soc.sh
       - run: xvfb-run -a target/release/atlassoc --smoke-test
       - run: xvfb-run -a dist/AtlasSOC-Linux-x86_64.AppDir/AppRun --smoke-test
@@ -48,19 +39,6 @@ jobs:
         with:
           name: AtlasSOC-Linux-preview
           path: dist/AtlasSOC-Linux-*.tar.gz
-  macos:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
-      - run: bash scripts/build-macos.sh --universal
-      - run: python3 scripts/test-updater.py "dist/Threat Atlas SOC.app/Contents/MacOS/ThreatAtlasUpdater"
-      - run: |
-          clang -fobjc-arc macos/CheckSaver.m -framework Cocoa -framework ScreenSaver -o /tmp/ThreatAtlasCheck
-          /tmp/ThreatAtlasCheck "$PWD/dist/ThreatAtlasSOC.saver"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node 24)
-        with:
-          name: ThreatAtlas-macOS
-          path: dist/ThreatAtlas-macOS.zip
   windows:
     runs-on: windows-latest
     steps:
@@ -68,80 +46,8 @@ jobs:
       - run: rustup component add clippy
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
-      - run: |
-          $errors = $null
-          [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'updater/Update-ThreatAtlas.ps1'), [ref]$null, [ref]$errors)
-          if ($errors.Count) { throw ($errors | Out-String) }
-      - run: ./scripts/build-windows.ps1
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node 24)
-        with:
-          name: ThreatAtlas-Windows-binary
-          path: dist/ThreatAtlas.scr
-  msi:
-    needs: windows
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (Node 24)
-        with:
-          name: ThreatAtlas-Windows-binary
-          path: dist
-      - run: sudo apt-get update && sudo apt-get install -y msitools wixl
-      - run: bash scripts/build-msi.sh
-      - run: python3 scripts/verify-msi.py
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node 24)
-        with:
-          name: ThreatAtlas-Windows-MSI
-          path: dist/*.msi
   updater-tests:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
-      - run: ./scripts/test-updater.ps1
       - run: ./scripts/test-get-latest.ps1
-  msi-install-test:
-    needs: msi
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (Node 24)
-        with:
-          name: ThreatAtlas-Windows-MSI
-          path: dist
-      - run: ./scripts/test-msi.ps1
-  publish:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
-    needs: [quality, macos, windows, linux, msi, updater-tests, msi-install-test]
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (Node 24)
-        with:
-          name: ThreatAtlas-Windows-MSI
-          path: release
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (Node 24)
-        with:
-          name: ThreatAtlas-Windows-binary
-          path: release/windows
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (Node 24)
-        with:
-          name: ThreatAtlas-Linux-preview
-          path: release
-      - name: Publish exact-commit artifacts
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          python3 scripts/version.py --check
-          TAG=$(python3 scripts/version.py --tag)
-          test "$TAG" = v0.8.1
-          test -f "release/$(python3 scripts/version.py --msi-name)"
-          cp README.md LICENSE SECURITY.md PRIVACY.md THIRD-PARTY-NOTICES.txt version.json release/windows/
-          (cd release/windows && zip -r "../ThreatAtlas-Windows-$TAG.zip" .)
-          rm -rf release/windows
-          git archive --format=zip --prefix=ThreatAtlas/ HEAD > "release/ThreatAtlas-source-$TAG.zip"
-          (cd release && sha256sum *.msi *.zip *.tar.gz > "ThreatAtlas-$TAG-SHA256SUMS.txt")
-          printf '\nSource commit: `%s`\nProduct build: %s\n' "$GITHUB_SHA" "$(python3 scripts/version.py --build)" >> docs/RELEASE-0.8.1-saver.md
-          gh release create "$TAG" release/* --target "$GITHUB_SHA" --title 'Threat Atlas screensaver 0.8.1 — Stable · Windows + Linux + macOS' --notes-file docs/RELEASE-0.8.1-saver.md --latest

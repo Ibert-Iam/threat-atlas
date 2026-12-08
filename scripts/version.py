@@ -2,7 +2,6 @@
 import argparse
 import json
 from pathlib import Path
-import plistlib
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,23 +26,16 @@ def generated():
     cargo = cargo.replace('[profile.release]', '[workspace.package]\nversion = "' + VERSION + '"\n\n[profile.release]')
     yield ROOT / 'Cargo.toml', cargo.encode()
     lock = (ROOT / 'Cargo.lock').read_text()
-    for name in ('threat-atlas', 'threat-atlas-soc', 'threat-atlas-core', 'threat-atlas-linux', 'threat-atlas-soc-linux', 'threat-atlas-web'):
+    for name in ('threat-atlas-soc', 'threat-atlas-core', 'threat-atlas-soc-linux'):
         lock, count = re.subn(r'(\[\[package\]\]\nname = "' + name + r'"\nversion = ")[^"]+', r'\g<1>' + VERSION, lock)
         if count != 1: raise ValueError('Missing workspace lockfile entry: ' + name)
-        path = ROOT / 'crates' / {'threat-atlas': 'saver-windows', 'threat-atlas-soc': 'soc-windows', 'threat-atlas-core': 'core', 'threat-atlas-linux': 'saver-linux', 'threat-atlas-soc-linux': 'soc-linux', 'threat-atlas-web': 'web'}[name] / 'Cargo.toml'
+        path = ROOT / 'crates' / {'threat-atlas-soc': 'soc-windows', 'threat-atlas-core': 'core', 'threat-atlas-soc-linux': 'soc-linux'}[name] / 'Cargo.toml'
         member = re.sub(r'^version = "[^"]+"$', 'version.workspace = true', path.read_text(), flags=re.M)
         if 'version.workspace = true' not in member: raise ValueError('Missing inherited package version')
         yield path, member.encode()
     yield ROOT / 'Cargo.lock', lock.encode()
-    path = ROOT / 'macos/Info.plist'
-    info = plistlib.loads(path.read_bytes())
-    info['CFBundleShortVersionString'] = VERSION
-    info['CFBundleVersion'] = str(BUILD)
-    yield path, plistlib.dumps(info, sort_keys=False)
-    path = ROOT / 'installer/ThreatAtlas.wxs'
-    wix = re.sub(r'(<Product\b[^>]*\bVersion=")[^"]+', r'\g<1>' + VERSION, path.read_text())
-    wix = re.sub(r'(Name="DocsVersion" Value=")[^"]+', r'\g<1>' + VERSION, wix)
-    yield path, wix.encode()
+    # The screensaver (macOS Info.plist, Windows MSI) and AtlasSOC Web keep their own copies in
+    # Ibert-Iam/threat-atlas-saver and Ibert-Iam/atlassoc-web (repo split, docs/REPO-SPLIT.md).
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

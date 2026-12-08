@@ -4,7 +4,7 @@ import re
 root = Path(__file__).resolve().parents[1]
 patterns = [r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----', r'gh[pousr]_[A-Za-z0-9]{30,}', r'https://1drv\.ms/', r'/Users/robertibert/']
 errors = []
-for folder in ['crates', 'macos', 'scripts', 'installer', '.github', 'docs']:
+for folder in ['crates', 'scripts', 'installer', '.github', 'docs']:
     for p in (root/folder).rglob('*'):
         if p.is_file() and p.suffix in {'.rs', '.m', '.py', '.md', '.sh', '.ps1', '.wxs', '.yml', '.txt'}:
             if p.name == 'check-source.py':
