@@ -12,7 +12,7 @@ Threat Atlas SOC and AtlasSOC Desktop are free and open source software under th
 
 | Repository | Holds |
 |---|---|
-| [`threat-atlas`](https://github.com/Ibert-Iam/threat-atlas) (this one) | shared core, AtlasSOC desktop, installers, updater, signed feed, **all releases** |
+| [`threat-atlas`](https://github.com/Ibert-Iam/threat-atlas) (this one) | shared core, AtlasSOC desktop and its installers and updater, signed feed, **all releases** |
 | [`threat-atlas-saver`](https://github.com/Ibert-Iam/threat-atlas-saver) | Windows/macOS screensaver hosts, Linux preview, their build scripts and MSI |
 | [`atlassoc-web`](https://github.com/Ibert-Iam/atlassoc-web) | AtlasSOC Web (`ibert.se/AtlasSOC`) and its static build |
 
