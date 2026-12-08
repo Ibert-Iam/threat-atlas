@@ -65,7 +65,14 @@ static void AtlasWorkerRelease(void *worker) {
 @implementation ThreatAtlasSOCView
 - (instancetype)initWithFrame:(NSRect)frame isPreview:(BOOL)preview {
     self=[super initWithFrame:frame isPreview:preview];
-    if (self) {self.animationTimeInterval=preview ? 1.0/10.0 : 1.0/20.0;[self openSession];}
+    if (self) {
+        self.animationTimeInterval=preview ? 1.0/10.0 : 1.0/20.0;
+        // Layer-backed: Core Animation scales the 900-px-high frame to the screen on the GPU. Scaling it on the CPU
+        // at Retina size cost about half a core in build 19.
+        self.wantsLayer=YES;
+        self.layerContentsRedrawPolicy=NSViewLayerContentsRedrawOnSetNeedsDisplay;
+        [self openSession];
+    }
     return self;
 }
 - (void)dealloc {[_fallbackTimer invalidate];if (_update) ta_saver_update_free(_update);if (_worker) AtlasWorkerRelease(_worker);if (_session) ta_saver_drop(_session);}
@@ -85,7 +92,9 @@ static void AtlasWorkerRelease(void *worker) {
             ThreatAtlasSOCView *view=weakSelf;
             if (!view || !view.window) {[timer invalidate];return;}
             // A preview in a System Settings window that is hidden or covered stays attached; skip its frames.
-            if (!(view.window.occlusionState & NSWindowOcclusionStateVisible)) return;
+            // Only the preview: legacyScreenSaver does not report the full-screen saver window as visible, and
+            // skipping there left about one frame every few seconds, so 3 s arcs never showed.
+            if (view.isPreview && !(view.window.occlusionState & NSWindowOcclusionStateVisible)) return;
             [view setNeedsDisplay:YES];
         }];
         [NSRunLoop.mainRunLoop addTimer:self.fallbackTimer forMode:NSRunLoopCommonModes];
@@ -100,13 +109,16 @@ static void AtlasWorkerRelease(void *worker) {
 }
 - (void)startAnimation {[super startAnimation];[self ensureRendering];}
 - (void)stopAnimation {[self.fallbackTimer invalidate];self.fallbackTimer=nil;if (self.worker) {AtlasWorkerRelease(self.worker);self.worker=NULL;}if (self.session) {ta_saver_drop(self.session);self.session=NULL;}[super stopAnimation];}
-- (void)animateOneFrame {if (self.window && !(self.window.occlusionState & NSWindowOcclusionStateVisible)) return;[self setNeedsDisplay:YES];}
-- (void)drawRect:(NSRect)dirty {
-    [[NSColor colorWithCalibratedRed:6.0/255 green:12.0/255 blue:20.0/255 alpha:1] setFill];NSRectFill(self.bounds);
-    if (!self.session) {
-        [@"Threat Atlas is starting…" drawAtPoint:NSMakePoint(20,20) withAttributes:@{NSForegroundColorAttributeName:NSColor.whiteColor}];
-        return;
-    }
+- (void)animateOneFrame {if (self.isPreview && self.window && !(self.window.occlusionState & NSWindowOcclusionStateVisible)) return;[self setNeedsDisplay:YES];}
+- (BOOL)wantsUpdateLayer {return YES;}
+- (void)updateLayer {
+    CALayer *layer=self.layer;
+    layer.backgroundColor=[NSColor colorWithCalibratedRed:6.0/255 green:12.0/255 blue:20.0/255 alpha:1].CGColor;
+    layer.contentsGravity=kCAGravityResizeAspect;
+    layer.magnificationFilter=kCAFilterLinear;
+    layer.minificationFilter=kCAFilterLinear;
+    layer.opaque=YES;
+    if (!self.session) return;
     NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;
     if (self.worker && now-self.lastReload>=10) {ta_saver_worker_reload(self.worker);self.lastReload=now;}
     if (self.worker && now-self.lastIntel>=1) {ta_saver_set_intel(self.session,ta_saver_worker_osint(self.worker));self.lastIntel=now;}
@@ -115,18 +127,20 @@ static void AtlasWorkerRelease(void *worker) {
     size_t w=ta_saver_fit_window(self.session,(uint32_t)MIN(pixels.size.width,UINT32_MAX),(uint32_t)MIN(pixels.size.height,UINT32_MAX)),h=900;
     if (!w) return;
     const unsigned char *bytes=ta_saver_frame(self.session);if (!bytes) return;
-    CGColorSpaceRef space=CGColorSpaceCreateDeviceRGB();
-    CGDataProviderRef provider=CGDataProviderCreateWithData(NULL,bytes,w*h*4,NULL);
-    CGImageRef image=CGImageCreate(w,h,8,32,w*4,space,kCGImageAlphaPremultipliedLast|kCGBitmapByteOrder32Big,provider,NULL,false,kCGRenderingIntentDefault);
-    CGFloat scale=MIN(self.bounds.size.width/w,self.bounds.size.height/h);
-    CGFloat dw=w*scale,dh=h*scale;
-    CGContextRef context=NSGraphicsContext.currentContext.CGContext;
-    CGContextSaveGState(context);
-    CGContextTranslateCTM(context,(self.bounds.size.width-dw)/2,(self.bounds.size.height-dh)/2);
-    CGContextSetInterpolationQuality(context,kCGInterpolationHigh);
-    CGContextDrawImage(context,CGRectMake(0,0,dw,dh),image);
-    CGContextRestoreGState(context);
-    CGImageRelease(image);CGDataProviderRelease(provider);CGColorSpaceRelease(space);
+    // The layer keeps the image after this call returns and the core reuses its buffer for the next frame, so the
+    // image owns a copy of the pixels.
+    CFDataRef data=CFDataCreate(NULL,bytes,(CFIndex)(w*h*4));if (!data) return;
+    CGDataProviderRef provider=CGDataProviderCreateWithCFData(data);CFRelease(data);
+    // Tag the frame with the display's own colour space and mark it opaque (the frame has no transparency). With a
+    // generic RGB space, macOS colour-matched every pixel of every frame on the CPU (vImage), the largest single cost
+    // in build 20's profile.
+    CGColorSpaceRef space=CGColorSpaceRetain(self.window.screen.colorSpace.CGColorSpace ?: self.window.colorSpace.CGColorSpace);
+    if (!space) space=CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGImageRef image=CGImageCreate(w,h,8,32,w*4,space,kCGImageAlphaNoneSkipLast|kCGBitmapByteOrder32Big,provider,NULL,false,kCGRenderingIntentDefault);
+    CGColorSpaceRelease(space);CGDataProviderRelease(provider);
+    if (!image) return;
+    layer.contents=(__bridge id)image;
+    CGImageRelease(image);
 }
 - (BOOL)hasConfigureSheet {return YES;}
 - (NSWindow *)configureSheet {

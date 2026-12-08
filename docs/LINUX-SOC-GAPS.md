@@ -1,6 +1,6 @@
 # Linux AtlasSOC: gap list (LX0)
 
-Reference `ATLAS-SAVER-PARITY-001`, package LX0. Measured on `codex/osint-sources` on 16 November 2026. Windows reference: `crates/windows/src/soc_*.rs`; Linux today: `crates/linux/src/bin/atlassoc.rs` (259 lines, `minifb` with X11 only).
+Reference `ATLAS-SAVER-PARITY-001`, package LX0. Measured on `codex/osint-sources` on 16 November 2026. Windows reference: `crates/soc-windows/src/soc_*.rs`; Linux today: `crates/soc-linux/src/bin/atlassoc.rs` (259 lines, `minifb` with X11 only).
 
 ## What the Linux host already has
 Feed and renderer from the core, `R/C/S` motion, `L` layout, `1/2/3` severities, freeze, country click-to-focus, hover label in the title, 2.4:1 wide layout, `--help`, an offline smoke test in CI.
