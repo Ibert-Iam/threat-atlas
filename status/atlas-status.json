@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-08T08:41:36Z",
+  "generated_at": "2026-12-08T10:00:36Z",
   "project": {
     "name": "Threat Atlas",
     "repository_url": "https://github.com/Ibert-Iam/threat-atlas"
@@ -107,7 +107,7 @@
       "id": "cl",
       "name": "Jean-Claude Van Damme",
       "role": "CBO, Chief Bot Officer (Claude)",
-      "last_seen_at": "2026-12-08T07:03:44Z",
+      "last_seen_at": "2026-12-08T10:00:06Z",
       "state": "working",
       "credits": "ok",
       "credits_checked_at": "2026-12-08T06:16:43Z",
@@ -121,8 +121,8 @@
       "id": "mac",
       "name": "MacGyver",
       "role": "Crew (Codex)",
-      "last_seen_at": "2026-12-08T00:11:59Z",
-      "state": "idle",
+      "last_seen_at": "2026-12-08T09:58:03Z",
+      "state": "blocked",
       "credits": "low",
       "credits_checked_at": "2026-12-07T16:00:08Z",
       "credits_reading": {
@@ -135,13 +135,13 @@
       "id": "noris",
       "name": "Seek Norris",
       "role": "CMO, Chief Marketing Officer (DeepSeek)",
-      "last_seen_at": "2026-12-08T08:03:34Z",
+      "last_seen_at": "2026-12-08T10:00:17Z",
       "state": "working",
       "credits": "ok",
-      "credits_checked_at": "2026-12-07T16:00:11Z",
+      "credits_checked_at": "2026-12-08T10:00:17Z",
       "credits_reading": {
         "kind": "usd",
-        "value": 47.16,
+        "value": 47.1,
         "full": 50.0
       },
       "source": "status"
@@ -150,7 +150,7 @@
       "id": "billy",
       "name": "Billy Badass",
       "role": "Crew (DeepSeek)",
-      "last_seen_at": "2026-12-08T08:30:03Z",
+      "last_seen_at": "2026-12-08T10:00:03Z",
       "state": "working",
       "credits": "ok",
       "credits_checked_at": "2026-12-08T08:05:02Z",
@@ -165,7 +165,7 @@
       "id": "krock",
       "name": "Krock Bot",
       "role": "Crew (Grok)",
-      "last_seen_at": "2026-12-07T21:56:44Z",
+      "last_seen_at": "2026-12-08T09:50:11Z",
       "state": "idle",
       "credits": "unknown",
       "credits_checked_at": "2026-11-28T12:50:20Z",
