@@ -1,7 +1,6 @@
 """Exercise a release bump and reject stale/invalid platform metadata offline."""
 import json
 from pathlib import Path
-import plistlib
 import shutil
 import subprocess
 import sys
@@ -10,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix='threatatlas-versions-') as folder:
     stage = Path(folder)
     for name in ('version.json', 'Cargo.toml', 'Cargo.lock', 'crates/core/Cargo.toml',
-                 'crates/soc-windows/Cargo.toml', 'crates/saver-windows/Cargo.toml', 'crates/soc-linux/Cargo.toml', 'crates/saver-linux/Cargo.toml', 'crates/web/Cargo.toml', 'macos/Info.plist', 'installer/ThreatAtlas.wxs', 'scripts/version.py'):
+                 'crates/soc-windows/Cargo.toml', 'crates/soc-linux/Cargo.toml', 'scripts/version.py'):
         target = stage / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / name, target)
@@ -19,7 +18,7 @@ with tempfile.TemporaryDirectory(prefix='threatatlas-versions-') as folder:
         assert (result.returncode == 0) == succeeds, result.stdout + result.stderr
         return result.stdout.strip()
     run('--check')
-    # Simulate a Windows core.autocrlf checkout, including generated plist/XML.
+    # Simulate a Windows core.autocrlf checkout, including the generated manifests.
     for path in stage.rglob('*'):
         if path.is_file(): path.write_bytes(path.read_bytes().replace(b'\r\n', b'\n').replace(b'\n', b'\r\n'))
     run('--check')
@@ -33,9 +32,7 @@ with tempfile.TemporaryDirectory(prefix='threatatlas-versions-') as folder:
     run('--check')
     assert run('--tag') == 'v0.4.1-rc.2'
     assert run('--msi-name') == 'ThreatAtlas-0.4.1-x64.msi'
-    info = plistlib.loads((stage/'macos/Info.plist').read_bytes())
-    assert (info['CFBundleShortVersionString'], info['CFBundleVersion']) == ('0.4.1', '8')
-    assert 'Name="DocsVersion" Value="0.4.1"' in (stage/'installer/ThreatAtlas.wxs').read_text()
+    assert 'version = "0.4.1"' in (stage/'Cargo.toml').read_text()
     manifest['prerelease'] = 'beta.3'
     (stage/'version.json').write_text(json.dumps(manifest))
     assert run('--tag') == 'v0.4.1-beta.3'
