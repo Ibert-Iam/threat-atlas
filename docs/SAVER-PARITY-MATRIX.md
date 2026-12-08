@@ -16,7 +16,7 @@ Reference `ATLAS-SAVER-PARITY-001`, package SP0, decisions D1-D4 of 16 November 
 | Record list, rate chart, dashboard layout, themes | no | Rotate (rate chart, record list as a card) | rate chart as a card | SP1 |
 | Consent identity, Cloudflare notice | n/a | SOC only | n/a without Radar | SP7 |
 | Updates view and channels | saver updaters exist | Port later | notice only, Beta channel | UPDATE-CHANNELS WP3-WP5 |
-| TA logo | planned (ATLAS-BRAND-001) | Port | yes | with SP1 |
+| TA logo | next version, TA globe (ATLAS-BRAND-001) | Port | yes | with SP1 |
 | Mirroring, multi-monitor, hotplug | saver per-display | already in the saver | keep, test in SP8 | SP8 |
 
 Budget rule (SP1): the first beta must not exceed the 0.4.8 saver's CPU, memory and frame time by more than 25 percent on the same machine; the number is measured by Billy (Windows) and MAC (macOS) from the 0.4.8 baseline and recorded before SP1 code lands. If it does, cards are cut, not the budget raised.

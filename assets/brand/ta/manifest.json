@@ -1,0 +1,34 @@
+{
+  "identity": "Threat Atlas logo",
+  "status": "The mark is the Threat Atlas globe, not the consulting symbol. Ice globe with the mint arc on a dark surface. The same globe in ink on a light surface. AtlasSOC uses this mark, not Sentinel.",
+  "palette": {
+    "background": "#08151E",
+    "ice": "#BBDDFF",
+    "mint": "#7FE0B8",
+    "ink": "#08151E"
+  },
+  "files": {
+    "dark/ThreatAtlas.icns": "01b35f4186f8acae70b27956abc8007713732ee8f868050a9e94852a8494935a",
+    "dark/ThreatAtlas.ico": "245cdd04ff59275790349a45f74c14348462325554d623b337c5688d1bf177e4",
+    "dark/favicon.ico": "01a495126e95583fd48148ef2883addcb06171d3bffff9ee8ef7beefe64166be",
+    "dark/full-logo.svg": "41b63d337735b07c3977df7cb632a748ae28eef2d2f0404e9bbad7bf706334aa",
+    "dark/ta-globe.svg": "d90f5aa6ebee3f623148591221e30f0d13a75b84f0b15e3af07e501e7112e761",
+    "light/full-logo.svg": "8db638fd4ce6cd891d44704b212c2ab9346f31aa22c75301c6b885bea2ccdf43",
+    "light/ta-globe.svg": "d7b9b7da62b6b0edd3a214f64faf65b288670c235b3558f2274aeff322a7316c",
+    "png/dark/ta-globe-1024.png": "684a4dc2033f42e74260f431bd3825fc81c33815791c77319d52b21263f161b0",
+    "png/dark/ta-globe-128.png": "150eae827c1263dc5624cfe49da2a935a08a37c4e6f08bd24f5da913a043d596",
+    "png/dark/ta-globe-16.png": "8b29839146588db62116b1571e39d60eb44177bbebbf6a8be7fc27f4ca08dc4f",
+    "png/dark/ta-globe-24.png": "2eb83e04c4e5de8dd5555005569a3e0b75cbc4d9f9329bc1f853fc68d4eb0a5d",
+    "png/dark/ta-globe-256.png": "6b7f32ec82f0851a8e2aa7c71b2ab3436eb2f93ac223a11cd3b083365500c805",
+    "png/dark/ta-globe-32.png": "4f85da75669fe85407c36083815a4dd802dfc3bed82e5b6d4a302691fc8513e1",
+    "png/dark/ta-globe-48.png": "3b7fc3b5c3dcb7991abb816e8683576c3a28a61cd4970778afedae8c9498a2e1",
+    "png/dark/ta-globe-512.png": "052e67599bf526ad4264b171f0ed75608db4474dbb0f03ffc2bfcb29be5c42c1",
+    "png/dark/ta-globe-64.png": "46a88db1c2cb38f0f99bab5e712026cffbfca2989c914f8eecee80c454a2bd9a",
+    "png/dark/ta-globe-96.png": "d953a87ac12eebfa10e139557e3ac4377e39bc15acd0fde835b5f61edd42f2d2"
+  },
+  "limits": [
+    "SVG files are the approved Threat Atlas symbols and the two full logos. The ice symbol is for a dark surface. The ink symbol is for a light surface. PNGs, ICO and ICNS are renders of the ice symbol at the named sizes. Nothing was redrawn.",
+    "The macOS screensaver thumbnails are the ice globe on #08151E at 288x180 and 576x360.",
+    "Not a release package or publication approval."
+  ]
+}
