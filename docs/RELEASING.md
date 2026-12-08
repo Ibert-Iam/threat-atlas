@@ -2,9 +2,9 @@
 
 `version.json` is the authoritative release manifest. The official unsigned
 release is 0.4.0, build 8. Stable status does not imply trusted signatures.
-The current manifest is the stable 0.4.8 release, build 16, for Windows x64, the
+The current manifest is the stable screensaver 0.8.1 release, build 20 (3 December 2026), for Windows x64, the
 Linux preview and macOS. It is published only after exact-source automated checks
-and package validation, and replaces 0.4.5 as latest stable. Historical assets remain unchanged.
+and package validation, and replaces 0.8.0 as latest stable. Historical assets remain unchanged.
 
 Feature-by-version history, the current planned release and the two public-release gates are in
 [VERSION-FEATURES.md](VERSION-FEATURES.md). Those gates apply to every public release, not only the first
@@ -88,7 +88,7 @@ Windows ZIP names include the derived tag. See UPDATES.md for signature/key rule
 Do not overwrite old release assets with new payloads under an old tag/version.
 Keep previous downloads available and publish a new preview when the checks pass.
 
-The current manual publication job is restricted to v0.4.8 and creates the
+The current manual publication job is restricted to v0.8.1 and creates the
 Windows + Linux stable release as latest. AtlasSOC releases share this repository:
 always create them with `--latest=false`, because the screensaver updaters read
 `releases/latest`. Preparing or merging
