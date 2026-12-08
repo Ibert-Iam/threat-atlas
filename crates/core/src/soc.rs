@@ -513,6 +513,14 @@ pub fn layout_width(width: u32, height: u32, max: u32) -> u32 {
     (wanted.min(u64::from(max)) as u32).clamp(crate::WIDTH, max)
 }
 impl SocView {
+    /// A typed city from settings. The first bundled match is the marker; anything else clears it.
+    /// The text is not logged.
+    pub fn set_viewer_city(&mut self, typed: &str) {
+        match crate::cities::place(typed) {
+            Some((lat, lon)) => self.renderer.set_local_location(lat, lon),
+            None => self.renderer.clear_local_location(),
+        }
+    }
     pub fn new() -> Self {
         Self {
             renderer: Renderer::new_soc(),
@@ -837,6 +845,8 @@ impl SocView {
         {
             target.copy_from_slice(&self.composed_rows);
         }
+        // Above the base map and the country tint, under arcs and labels.
+        r.draw_viewer_marker();
         for icon in self.icons.iter().filter(|i| !i.label.is_empty()) {
             let (x, y) = icon.at;
             let colour = if icon.target { TARGET } else { INFO };
@@ -3567,5 +3577,27 @@ mod tests {
                 "{theme:?} night pixel {night} should be darker than day pixel {day}"
             );
         }
+    }
+
+    /// Sydney city centre. The SOC map uses the same projection as the classic frame.
+    #[test]
+    fn viewer_city_draws_the_gold_dot_and_an_unknown_name_clears_it() {
+        const X: usize = 909;
+        const Y: usize = 553;
+        let state = State::default();
+        let pixel = |view: &mut SocView| {
+            let frame = view.draw(&state.snapshot(5_000), (Vec::new(), [0, 0, 0]), None, 0);
+            let i = (Y * crate::WIDTH as usize + X) * 4;
+            [frame[i], frame[i + 1], frame[i + 2]]
+        };
+        let mut view = SocView::new();
+        view.options.motion = Motion::Still;
+        let plain = pixel(&mut view);
+        view.set_viewer_city("Sydney");
+        assert_eq!(pixel(&mut view), [224, 179, 106]);
+        view.set_viewer_city("no such city");
+        assert_eq!(pixel(&mut view), plain);
+        view.set_viewer_city("");
+        assert_eq!(pixel(&mut view), plain);
     }
 }

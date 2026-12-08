@@ -69,6 +69,9 @@ final class OsintController: ObservableObject {
     private static let watchKey = "atlassoc.watchDomains"
     /// Domains the user watches in the certificate logs (at most 10, own domains only).
     @Published private(set) var watchDomains: [String] = UserDefaults.standard.stringArray(forKey: "atlassoc.watchDomains") ?? []
+    /// City name for the map marker. Stored in settings.json, never logged.
+    @Published private(set) var viewerCity: String = ""
+    static let viewerCityChanged = Notification.Name("atlasSOC.viewerCityChanged")
 
     @Published private(set) var sources: [OsintSource] = []
     @Published private(set) var enabled: Set<String> = []
@@ -87,6 +90,48 @@ final class OsintController: ObservableObject {
         } else {
             enabled = Set(sources.filter(\.default_on).map(\.id))
         }
+        viewerCity = Self.loadViewerCity()
+    }
+
+    private static func settingsFile() -> URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ThreatAtlasPrivateRadar/settings.json")
+    }
+
+    private static func loadViewerCity() -> String {
+        guard let data = try? Data(contentsOf: settingsFile()), data.count <= 16384,
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let city = object["viewer_city"] as? String else { return "" }
+        return String(city.trimmingCharacters(in: .whitespacesAndNewlines).prefix(64))
+    }
+
+    /// Saves the city name into settings.json and tells the map. Blank clears the marker.
+    func setViewerCity(_ text: String) {
+        let city = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(64))
+        viewerCity = city
+        saveViewerCity(city)
+        NotificationCenter.default.post(name: Self.viewerCityChanged, object: nil)
+    }
+
+    private func saveViewerCity(_ city: String) {
+        let manager = FileManager.default
+        let file = Self.settingsFile()
+        let root = file.deletingLastPathComponent()
+        var object: [String: Any] = [:]
+        if manager.fileExists(atPath: file.path) {
+            guard let existing = try? Data(contentsOf: file), existing.count <= 16384,
+                  let parsed = try? JSONSerialization.jsonObject(with: existing) as? [String: Any] else { return }
+            object = parsed
+        }
+        if city.isEmpty { object.removeValue(forKey: "viewer_city") } else { object["viewer_city"] = city }
+        guard JSONSerialization.isValidJSONObject(object),
+              let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
+              data.count <= 16384 else { return }
+        try? manager.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let temporary = root.appendingPathComponent(".settings-\(getpid()).tmp")
+        try? manager.removeItem(at: temporary)
+        guard manager.createFile(atPath: temporary.path, contents: data, attributes: [.posixPermissions: 0o600]) else { return }
+        if rename(temporary.path, file.path) != 0 { try? manager.removeItem(at: temporary) }
     }
 
     private static func loadSources() -> [OsintSource] {
