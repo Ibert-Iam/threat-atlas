@@ -140,7 +140,10 @@ impl State {
         // Receipt count is not a unique-attack count: the provider gives no IDs or event timestamps.
         self.batches += 1;
         self.last_batch_ms = now;
-        let digest = format!("{:x}", Sha256::digest(text.as_bytes()));
+        let digest: String = Sha256::digest(text.as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
         if digest != self.last_digest {
             self.changed_batches += 1;
         }

@@ -150,11 +150,42 @@ impl Renderer {
         self.text(x + 76, 875, 12, &label, MUTED);
         self.base = self.pix.clone();
     }
+    /// Night tint in this layout's map rectangle, under the country overlay and the routes.
+    fn paint_panorama_night(&mut self, now_ms: u64) {
+        let Some(view) = self.panorama else {
+            return;
+        };
+        let (w, h) = view.map_size();
+        let (ox, oy) = view.map_origin();
+        let scale = f64::from(view.scale);
+        let seam = f64::from(view.seam);
+        let map_top = f64::from(view.map_top);
+        let north = f64::from(NORTH);
+        let seam_lon = f64::from(SEAM_LON);
+        self.fill_night_mask(now_ms, w, h, |x, y| {
+            let frame_x = ox as f64 + x as f64 + 0.5;
+            let frame_y = oy as f64 + y as f64 + 0.5;
+            let lon = seam_lon + (frame_x - seam) / scale;
+            let lat = north - (frame_y - map_top) / scale;
+            (lat, lon)
+        });
+        if let Some((_, mask)) = &self.night {
+            self.pix.draw_pixmap(
+                ox,
+                oy,
+                mask.as_ref(),
+                &PixmapPaint::default(),
+                Transform::identity(),
+                None,
+            );
+        }
+    }
     pub(super) fn draw_panorama(&mut self, s: &Snapshot) -> &[u8] {
         let Some(view) = self.panorama else {
             return self.pix.data();
         };
         self.pix.data_mut().copy_from_slice(self.base.data());
+        self.paint_panorama_night(s.now_ms);
         let classes = self.countries.classes(s);
         if classes != self.country_classes {
             self.countries.highlights_with(
@@ -174,6 +205,8 @@ impl Renderer {
             Transform::identity(),
             None,
         );
+        // Above the base map and the country tint, under routes and labels.
+        self.draw_viewer_marker();
         self.update_routes(s, |lon, lat| view.xy(lon, lat));
         self.draw_routes(s.now_ms, TOP + 7., 100. * view.scale / BASE_SCALE);
 
@@ -329,5 +362,52 @@ mod tests {
         assert!(r.routes[0].a.1 <= view.xy(0., SOUTH as f64).1);
         r.draw(&state.snapshot(8000));
         assert!(r.routes.is_empty());
+    }
+
+    /// 2026-03-20 12:07 UTC. Open ocean on the equator: longitude -30 is day, 170 is night.
+    #[test]
+    fn panorama_equinox_noon_shades_the_pacific() {
+        use crate::feed::State;
+        const EQUINOX_NOON_MS: u64 = 1_774_008_420_000;
+        let mut renderer = Renderer::new_panorama(3840, 1080);
+        let (width, _) = renderer.size();
+        let state = State::default();
+        let frame = renderer.draw(&state.snapshot(EQUINOX_NOON_MS)).to_vec();
+        let view = View::new(3840, 1080);
+        let sum = |x: f32, y: f32| {
+            let (x, y) = (x.round() as usize, y.round() as usize);
+            let i = (y * width as usize + x) * 4;
+            frame[i] as u16 + frame[i + 1] as u16 + frame[i + 2] as u16
+        };
+        let (day_x, day_y) = view.xy(-30., 0.);
+        let (night_x, night_y) = view.xy(170., 0.);
+        let day = sum(day_x, day_y);
+        let night = sum(night_x, night_y);
+        assert!(
+            night + 20 < day,
+            "night pixel {night} at ({night_x}, {night_y}) should be darker than day pixel {day} at ({day_x}, {day_y})"
+        );
+    }
+
+    /// Sydney city centre on the wide map. No name, and an unknown name, leave that pixel alone.
+    #[test]
+    fn viewer_city_draws_the_gold_dot_on_the_wide_map() {
+        use crate::feed::State;
+        let mut renderer = Renderer::new_panorama(3840, 1080);
+        let (width, _) = renderer.size();
+        let state = State::default();
+        let view = View::new(3840, 1080);
+        let (x, y) = view.xy(151.2093, -33.8688);
+        let (x, y) = (x.round() as usize, y.round() as usize);
+        let pixel = |renderer: &mut Renderer| {
+            let frame = renderer.draw(&state.snapshot(5_000));
+            let i = (y * width as usize + x) * 4;
+            [frame[i], frame[i + 1], frame[i + 2]]
+        };
+        let plain = pixel(&mut renderer);
+        renderer.set_viewer_city("Sydney");
+        assert_eq!(pixel(&mut renderer), [224, 179, 106]);
+        renderer.set_viewer_city("no such city");
+        assert_eq!(pixel(&mut renderer), plain);
     }
 }

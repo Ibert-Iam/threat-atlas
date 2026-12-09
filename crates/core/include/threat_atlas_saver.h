@@ -32,6 +32,8 @@ uint32_t ta_saver_fit_window(TaSaverSession *session, uint32_t width, uint32_t h
 /* Sets the frame width directly (1440..4320). Not a window width: prefer ta_saver_fit_window. */
 uint32_t ta_saver_fit(TaSaverSession *session, uint32_t frame_width);
 void ta_saver_set_intel(TaSaverSession *session, TaOsintHandle *osint);
+/* City name for the map marker. NULL, empty or unknown clears it. The text is not logged. */
+void ta_saver_set_viewer_city(TaSaverSession *session, const char *city);
 const uint8_t *ta_saver_frame(TaSaverSession *session); /* RGBA, width*900*4 bytes; NULL on failure */
 void ta_saver_drop(TaSaverSession *session);
 

@@ -77,6 +77,15 @@ pub fn lookup(typed: &str) -> Vec<City> {
         .collect()
 }
 
+/// The first match from [`lookup`] (largest population), as latitude and longitude.
+/// An empty or unknown name is `None`. The typed text is not logged.
+pub fn place(typed: &str) -> Option<(f64, f64)> {
+    lookup(typed)
+        .into_iter()
+        .next()
+        .map(|city| (city.latitude, city.longitude))
+}
+
 fn split_country(trimmed: &str) -> (&str, Option<String>) {
     let Some(split) = trimmed.rfind(',') else {
         return (trimmed, None);

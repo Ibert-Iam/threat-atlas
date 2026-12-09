@@ -46,6 +46,10 @@ impl Session {
         }
     }
     /// Session with the wide two-display layout for a window of this physical size.
+    /// A typed city from settings. The first bundled match is the marker; anything else clears it.
+    pub fn set_viewer_city(&mut self, typed: &str) {
+        self.renderer.set_viewer_city(typed);
+    }
     pub fn panorama(width: u32, height: u32) -> Self {
         Self {
             feed: Feed::shared(),
@@ -215,6 +219,11 @@ impl Default for SocSession {
     }
 }
 impl SocSession {
+    /// A typed city from settings. The first bundled match is the marker; anything else clears it.
+    /// The text is not logged.
+    pub fn set_viewer_city(&mut self, typed: &str) {
+        self.view.set_viewer_city(typed);
+    }
     pub fn new() -> Self {
         Self {
             feed: Feed::shared(),
@@ -344,6 +353,26 @@ pub unsafe extern "C" fn ta_soc_set_radar_layer(
     let options = &mut session.view.options;
     options.radar_layer = enabled != 0;
     options.radar_hidden = codes;
+}
+/// Place or clear the viewer marker from a city name. Null, empty and unknown names clear it.
+/// The text is not logged.
+/// # Safety
+/// `session` must be null or a live pointer from `ta_soc_new`. `city` must be null or a valid
+/// NUL-terminated string. Same thread as every other `ta_soc_*` call on this session.
+#[no_mangle]
+pub unsafe extern "C" fn ta_soc_set_viewer_city(
+    session: *mut SocSession,
+    city: *const std::ffi::c_char,
+) {
+    let Some(session) = session.as_mut() else {
+        return;
+    };
+    let text = if city.is_null() {
+        ""
+    } else {
+        std::ffi::CStr::from_ptr(city).to_str().unwrap_or("")
+    };
+    session.set_viewer_city(text);
 }
 /// Layout theme: 0 classic (default), 1 dashboard; anything else is classic.
 /// # Safety

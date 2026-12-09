@@ -13,7 +13,7 @@ tracking. Received telemetry is kept in bounded memory
 for display and is discarded when the process ends. It does not visit, probe or
 connect to observed IP addresses. OS crash reports are subject to your OS settings.
 
-A viewer position, when a host already has one and passes it in for the map marker, stays in memory on this machine. It is not logged or uploaded.
+A viewer position, when you type a city name in settings, is stored in the local settings file and resolved from a bundled table on this machine. It is not logged or uploaded. No position means no marker.
 
 The optional developer audit tool writes received country/coordinate records,
 receipt times, counters, payload fingerprints and rendered frames to a local
