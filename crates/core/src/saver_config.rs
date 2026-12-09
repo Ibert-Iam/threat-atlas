@@ -55,6 +55,9 @@ pub struct SaverSettings {
     pub watch_domains: Vec<String>,
     /// What ends the saver. A bad value never turns sources off; it only falls back to [`Dismiss::AnyInput`].
     pub dismiss: Dismiss,
+    /// City name for the map marker. Empty, missing or not a string means no marker. A bad value never
+    /// turns sources off. The text is not logged.
+    pub viewer_city: String,
 }
 
 /// Read-only credential lookup, implemented by the host (Windows Credential Manager, macOS Keychain, ...).
@@ -69,6 +72,23 @@ impl KeyStore for NoKeys {
     fn key(&self, _source: Source) -> Option<String> {
         None
     }
+}
+
+/// A city name the saver may pass to the map. Anything else, including a non-string, is empty.
+fn viewer_city(value: Option<&serde_json::Value>) -> String {
+    let Some(text) = value.and_then(serde_json::Value::as_str) else {
+        return String::new();
+    };
+    let trimmed = text.trim();
+    if trimmed.len() > crate::cities::MAX_QUERY_BYTES
+        || trimmed
+            .chars()
+            .nth(crate::cities::MAX_QUERY_CHARS)
+            .is_some()
+    {
+        return String::new();
+    }
+    trimmed.to_owned()
 }
 
 fn known_id(id: &str) -> bool {
@@ -118,6 +138,7 @@ impl SaverSettings {
             enabled_sources: enabled,
             watch_domains: watch,
             dismiss: Dismiss::from_value(value.get("saver_dismiss")),
+            viewer_city: viewer_city(value.get("viewer_city")),
         }
     }
 
@@ -253,6 +274,24 @@ mod tests {
     }
 
     #[test]
+    fn viewer_city_is_optional_and_a_bad_value_does_not_turn_sources_off() {
+        assert_eq!(SaverSettings::off().viewer_city, "");
+        let plain = SaverSettings::parse(br#"{"enabled_sources":["cisa-kev"]}"#);
+        assert_eq!(plain.viewer_city, "");
+        assert_eq!(plain.enabled_sources, vec!["cisa-kev"]);
+        let city = SaverSettings::parse(
+            br#"{"enabled_sources":["cisa-kev"],"viewer_city":" Stockholm "}"#,
+        );
+        assert_eq!(city.viewer_city, "Stockholm");
+        assert_eq!(city.enabled_sources, vec!["cisa-kev"]);
+        let bad = SaverSettings::parse(br#"{"enabled_sources":["cisa-kev"],"viewer_city":1}"#);
+        assert_eq!(bad.viewer_city, "");
+        assert_eq!(bad.enabled_sources, vec!["cisa-kev"]);
+        assert!(crate::cities::place("Stockholm").is_some());
+        assert!(crate::cities::place("no such city").is_none());
+    }
+
+    #[test]
     fn keys_only_ignores_movement_and_clicks_but_not_keys() {
         // Any input: movement, a click or a key each end the saver.
         assert!(Dismiss::AnyInput.ends_saver(true, false, false));
@@ -302,6 +341,7 @@ mod tests {
             enabled_sources: vec!["cisa-kev".into(), "abuseipdb".into()],
             watch_domains: Vec::new(),
             dismiss: Dismiss::AnyInput,
+            viewer_city: String::new(),
         };
         let mut applier = Applier::default();
         assert!(applier.apply(&worker, s.clone(), &spy));
@@ -319,6 +359,7 @@ mod tests {
             enabled_sources: vec!["abuseipdb".into()],
             watch_domains: Vec::new(),
             dismiss: Dismiss::AnyInput,
+            viewer_city: String::new(),
         };
         assert!(applier.apply(&worker, s2, &Other));
     }
@@ -333,6 +374,7 @@ mod tests {
             enabled_sources: vec!["cisa-kev".into(), "abuseipdb".into()],
             watch_domains: vec!["example.org".into(), "example.net".into()],
             dismiss: Dismiss::AnyInput,
+            viewer_city: String::new(),
         };
         assert!(applier.apply(&worker, on.clone(), &NoKeys));
         assert_eq!(worker.enabled(), on.enabled_sources);
@@ -341,6 +383,7 @@ mod tests {
             enabled_sources: vec!["cisa-kev".into()],
             watch_domains: vec!["example.org".into()],
             dismiss: Dismiss::AnyInput,
+            viewer_city: String::new(),
         };
         assert!(applier.apply(&worker, off, &NoKeys));
         assert_eq!(worker.enabled(), vec!["cisa-kev".to_string()]);

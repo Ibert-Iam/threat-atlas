@@ -65,6 +65,11 @@ final class CoreAtlas {
         ta_soc_set_options(session, mask, motion.rawValue)
     }
     func setTheme(_ theme: LayoutTheme) { ta_soc_set_theme(session, UInt32(theme.rawValue)) }
+    /// A city name from settings. Empty or unknown clears the marker. The text is not logged.
+    func setViewerCity(_ city: String) {
+        guard let session else { return }
+        city.withCString { ta_soc_set_viewer_city(session, $0) }
+    }
     func setRadarLayer(on: Bool, hidden: Set<String>) {
         let codes = Array(hidden.sorted().joined(separator: ",").utf8)
         codes.withUnsafeBufferPointer { ta_soc_set_radar_layer(session, on ? 1 : 0, $0.baseAddress, $0.count) }
@@ -244,6 +249,10 @@ struct CoreAtlasView: View {
                         focused = atlas.focused >= 0
                     }
                 }
+            }
+            .onAppear { atlas.setViewerCity(OsintController.shared.viewerCity) }
+            .onReceive(NotificationCenter.default.publisher(for: OsintController.viewerCityChanged)) { _ in
+                atlas.setViewerCity(OsintController.shared.viewerCity)
             }
             if showControls && !atlas.accepted {
                 Text("Shared core rejected the latest Radar snapshot; earlier core data, if any, is kept.")

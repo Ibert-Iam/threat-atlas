@@ -767,6 +767,7 @@ fn menu(
                 settings.theme == Theme::Dashboard,
             ),
             (27, "How to get a Cloudflare token...", false),
+            (28, "Viewer city...", false),
             (14, "Reset display settings", false),
             (15, "Controls and limitations (F1)", false),
             (57, "Support the project (voluntary tip on Ko-fi)...", false),
@@ -1191,6 +1192,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         include_str!("../../../atlassoc-beta-version.json"),
     ));
     let mut view = SocView::new();
+    view.set_viewer_city(&settings.viewer_city);
     let mut intel_ms = 0u64;
     let offline = State::default();
     let mut paused = false;
@@ -1254,6 +1256,22 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     11 => settings.fps = 5, 12 => settings.fps = 10, 13 => settings.fps = 20,
                     25 => settings.theme = Theme::Classic, 26 => settings.theme = Theme::Dashboard,
                     27 => open_token_guide(&display.window),
+                    28 => {
+                        if let Some(text) = crate::soc_radar::osint_keys::prompt_text(
+                            display.window.hwnd() as HWND,
+                            "Viewer city",
+                            "Type a city name in the User name box, for example Stockholm or Stockholm, SE. Leave it blank for no marker. It stays on this PC and is not sent anywhere. Leave the password empty.",
+                            &settings.viewer_city,
+                        ) {
+                            settings.viewer_city = text.chars().take(64).collect();
+                            let known = threat_atlas_core::cities::place(&settings.viewer_city).is_some();
+                            view.set_viewer_city(&settings.viewer_city);
+                            dirty = true;
+                            if !settings.viewer_city.is_empty() && !known {
+                                info_box(&display.window, "Threat Atlas SOC", "No matching city, so the map has no marker.");
+                            }
+                        }
+                    }
                     n if (SOURCE_BASE_ID..SOURCE_BASE_ID + LIVE_SOURCES.len() as u32).contains(&n) => {
                         let source = LIVE_SOURCES[(action - SOURCE_BASE_ID) as usize];
                         let id = threat_atlas_core::osint::source_spec(source).id.to_owned();
@@ -1297,7 +1315,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     44 => if require_source(&display.window, &settings, threat_atlas_core::osint::Source::PhishTank) { { let view = osint.as_ref().map(Osint::view); show_phishing(&display.window, view.as_ref()); } }
                     45 => if require_source(&display.window, &settings, threat_atlas_core::osint::Source::Sslbl) { { let view = osint.as_ref().map(Osint::view); show_sslbl(&display.window, view.as_ref()); } }
                     41 => if require_source(&display.window, &settings, threat_atlas_core::osint::Source::ShodanInternetDb) { { let view = osint.as_ref().map(Osint::view); show_internetdb(&display.window, view.as_ref()); } }
-                    14 => { settings = Settings::default(); rebuild = true; }
+                    14 => { settings = Settings::default(); view.set_viewer_city(""); rebuild = true; }
                     15 => help(&display.window),
                     17 => { if let Some(radar) = &radar { radar.toggle_collecting(); } }
                     18 => { if let Some(radar) = &radar { radar.set_token(display.window.hwnd() as HWND); } }

@@ -304,6 +304,18 @@ impl Renderer {
         }
         self.local_location = Some((lat, lon));
     }
+    /// Drop a position the host passed earlier. The next frame draws no marker.
+    pub fn clear_local_location(&mut self) {
+        self.local_location = None;
+    }
+    /// A typed city from settings. The first bundled match is the marker; anything else clears it.
+    /// The text is not logged.
+    pub fn set_viewer_city(&mut self, typed: &str) {
+        match crate::cities::place(typed) {
+            Some((lat, lon)) => self.set_local_location(lat, lon),
+            None => self.clear_local_location(),
+        }
+    }
     /// Frame size in pixels; `WIDTH` x `HEIGHT` except in the panorama layout.
     pub fn size(&self) -> (u32, u32) {
         (self.pix.width(), self.pix.height())
@@ -870,11 +882,15 @@ impl Renderer {
         }
     }
     /// Gold dot at a host-supplied position. No position, and no time-zone guess: nothing.
+    /// The panorama layout uses its own map placement; every other frame uses the shared `xy`.
     fn draw_viewer_marker(&mut self) {
         let Some((lat, lon)) = self.local_location else {
             return;
         };
-        let (x, y) = xy(lon, lat);
+        let (x, y) = match self.panorama {
+            Some(view) => view.xy(lon, lat),
+            None => xy(lon, lat),
+        };
         self.dot(x, y, 3.5, self.pal.gold, 255);
     }
     fn dot(&mut self, x: f32, y: f32, r: f32, c: [u8; 3], a: u8) {

@@ -205,6 +205,8 @@ impl Renderer {
             Transform::identity(),
             None,
         );
+        // Above the base map and the country tint, under routes and labels.
+        self.draw_viewer_marker();
         self.update_routes(s, |lon, lat| view.xy(lon, lat));
         self.draw_routes(s.now_ms, TOP + 7., 100. * view.scale / BASE_SCALE);
 
@@ -385,5 +387,27 @@ mod tests {
             night + 20 < day,
             "night pixel {night} at ({night_x}, {night_y}) should be darker than day pixel {day} at ({day_x}, {day_y})"
         );
+    }
+
+    /// Sydney city centre on the wide map. No name, and an unknown name, leave that pixel alone.
+    #[test]
+    fn viewer_city_draws_the_gold_dot_on_the_wide_map() {
+        use crate::feed::State;
+        let mut renderer = Renderer::new_panorama(3840, 1080);
+        let (width, _) = renderer.size();
+        let state = State::default();
+        let view = View::new(3840, 1080);
+        let (x, y) = view.xy(151.2093, -33.8688);
+        let (x, y) = (x.round() as usize, y.round() as usize);
+        let pixel = |renderer: &mut Renderer| {
+            let frame = renderer.draw(&state.snapshot(5_000));
+            let i = (y * width as usize + x) * 4;
+            [frame[i], frame[i + 1], frame[i + 2]]
+        };
+        let plain = pixel(&mut renderer);
+        renderer.set_viewer_city("Sydney");
+        assert_eq!(pixel(&mut renderer), [224, 179, 106]);
+        renderer.set_viewer_city("no such city");
+        assert_eq!(pixel(&mut renderer), plain);
     }
 }
