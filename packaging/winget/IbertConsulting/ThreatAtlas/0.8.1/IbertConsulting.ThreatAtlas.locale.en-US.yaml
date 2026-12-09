@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: IbertConsulting.ThreatAtlas
+PackageVersion: 0.8.1
+PackageLocale: en-US
+Publisher: Ibert Consulting
+PublisherUrl: https://ibert.se
+PublisherSupportUrl: https://github.com/Ibert-Iam/threat-atlas/issues
+PackageName: Threat Atlas SOC screensaver
+PackageUrl: https://ibert.se
+License: MIT
+LicenseUrl: https://github.com/Ibert-Iam/threat-atlas/blob/main/LICENSE
+ShortDescription: A SOC-style live world map screensaver of GreyNoise attack observations.
+Description: Native Rust screensaver that draws a world map, animated routes, receipt counters and a recent-observations log from the GreyNoise public threat-map feed. No embedded website, cookies, login or API key. Free and open source (MIT); the installer is not code-signed.
+Tags:
+  - screensaver
+  - soc
+  - threat-map
+  - cybersecurity
+  - osint
+ReleaseNotesUrl: https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.8.1
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0
