@@ -1,0 +1,7 @@
+# Packaging drafts (not submitted)
+
+Drafts for one-command installs. Nothing here is published; submitting to winget-pkgs or a Homebrew tap needs the owner's yes (Task 1030, step 1.1/1.2).
+
+- `winget/`: manifests for `IbertConsulting.ThreatAtlas` 0.8.1 (schema 1.6.0). Hash taken from the v0.8.1 release asset and re-checked after download. Before submitting: run `winget validate` and the winget-pkgs sandbox test on Windows (not possible on the Mac lane). The MSI `ProductCode` changes per build (`Product Id="*"`); winget-pkgs may ask for it.
+- `homebrew/threat-atlas.rb`: cask for the notarised saver zip (`screen_saver`). Needs `brew audit --cask --new` and `brew install --cask` on a Mac before use; first home is a Robert-owned tap, `homebrew-cask` only if its rules allow a self-submitted app.
+- On every release: bump `version`, URL hashes (`ThreatAtlas-v<ver>-SHA256SUMS.txt`) and re-test.
