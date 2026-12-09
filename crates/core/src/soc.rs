@@ -137,6 +137,7 @@ type OverlayKey = (
     Freshness,
     bool,
     Vec<String>,
+    u64,
 );
 const MAP: (f32, f32, f32, f32) = (45., 230., 940., 470.);
 
@@ -512,6 +513,14 @@ pub fn layout_width(width: u32, height: u32, max: u32) -> u32 {
     (wanted.min(u64::from(max)) as u32).clamp(crate::WIDTH, max)
 }
 impl SocView {
+    /// A typed city from settings. The first bundled match is the marker; anything else clears it.
+    /// The text is not logged.
+    pub fn set_viewer_city(&mut self, typed: &str) {
+        match crate::cities::place(typed) {
+            Some((lat, lon)) => self.renderer.set_local_location(lat, lon),
+            None => self.renderer.clear_local_location(),
+        }
+    }
     pub fn new() -> Self {
         Self {
             renderer: Renderer::new_soc(),
@@ -752,6 +761,7 @@ impl SocView {
             radar_state,
             self.options.radar_layer,
             self.options.radar_hidden.clone(),
+            now / 60_000,
         );
         if now.saturating_sub(self.overlay_ms) >= OVERLAY_REFRESH_MS
             || self.overlay_key.as_ref() != Some(&key)
@@ -801,6 +811,8 @@ impl SocView {
                     .outline(&mut overlay, &[(focus, 2.2, 230)], FOCUS);
             }
             let mut composed = r.base.clone();
+            // Under country tint and radar icons, so the night side never covers data.
+            r.paint_classic_night_on(&mut composed, now);
             composed.draw_pixmap(
                 0,
                 0,
@@ -833,6 +845,8 @@ impl SocView {
         {
             target.copy_from_slice(&self.composed_rows);
         }
+        // Above the base map and the country tint, under arcs and labels.
+        r.draw_viewer_marker();
         for icon in self.icons.iter().filter(|i| !i.label.is_empty()) {
             let (x, y) = icon.at;
             let colour = if icon.target { TARGET } else { INFO };
@@ -3534,5 +3548,56 @@ mod tests {
         assert_eq!(counter_text(true, 1234), "-");
         assert_eq!(counter_text(false, 0), "0");
         assert_eq!(counter_text(false, 1234), "1234");
+    }
+
+    /// 2026-03-20 12:07 UTC. The sun is near Greenwich, so the Atlantic pixel is day and the
+    /// Pacific pixel is night, on both SOC themes.
+    #[test]
+    fn soc_equinox_noon_shades_the_pacific() {
+        const EQUINOX_NOON_MS: u64 = 1_774_008_420_000;
+        let state = State::default();
+        let sum = |frame: &[u8], x: usize, y: usize| {
+            let i = (y * crate::WIDTH as usize + x) * 4;
+            frame[i] as u16 + frame[i + 1] as u16 + frame[i + 2] as u16
+        };
+        for theme in [Theme::Classic, Theme::Dashboard] {
+            let mut view = SocView::new();
+            view.options.motion = Motion::Still;
+            view.options.theme = theme;
+            let frame = view.draw(
+                &state.snapshot(EQUINOX_NOON_MS),
+                (Vec::new(), [0, 0, 0]),
+                None,
+                0,
+            );
+            let night = sum(frame, 959, 465);
+            let day = sum(frame, 437, 465);
+            assert!(
+                night + 20 < day,
+                "{theme:?} night pixel {night} should be darker than day pixel {day}"
+            );
+        }
+    }
+
+    /// Sydney city centre. The SOC map uses the same projection as the classic frame.
+    #[test]
+    fn viewer_city_draws_the_gold_dot_and_an_unknown_name_clears_it() {
+        const X: usize = 909;
+        const Y: usize = 553;
+        let state = State::default();
+        let pixel = |view: &mut SocView| {
+            let frame = view.draw(&state.snapshot(5_000), (Vec::new(), [0, 0, 0]), None, 0);
+            let i = (Y * crate::WIDTH as usize + X) * 4;
+            [frame[i], frame[i + 1], frame[i + 2]]
+        };
+        let mut view = SocView::new();
+        view.options.motion = Motion::Still;
+        let plain = pixel(&mut view);
+        view.set_viewer_city("Sydney");
+        assert_eq!(pixel(&mut view), [224, 179, 106]);
+        view.set_viewer_city("no such city");
+        assert_eq!(pixel(&mut view), plain);
+        view.set_viewer_city("");
+        assert_eq!(pixel(&mut view), plain);
     }
 }

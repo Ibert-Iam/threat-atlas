@@ -304,6 +304,18 @@ impl Renderer {
         }
         self.local_location = Some((lat, lon));
     }
+    /// Drop a position the host passed earlier. The next frame draws no marker.
+    pub fn clear_local_location(&mut self) {
+        self.local_location = None;
+    }
+    /// A typed city from settings. The first bundled match is the marker; anything else clears it.
+    /// The text is not logged.
+    pub fn set_viewer_city(&mut self, typed: &str) {
+        match crate::cities::place(typed) {
+            Some((lat, lon)) => self.set_local_location(lat, lon),
+            None => self.clear_local_location(),
+        }
+    }
     /// Frame size in pixels; `WIDTH` x `HEIGHT` except in the panorama layout.
     pub fn size(&self) -> (u32, u32) {
         (self.pix.width(), self.pix.height())
@@ -322,58 +334,104 @@ impl Renderer {
     fn draw_release_label(&mut self, release: &str) {
         self.text(1120, 875, 12, &release_label(release), MUTED);
     }
-    /// Draw the cached night/twilight tint over the map, below country highlights, routes and labels.
-    fn draw_night(&mut self, now_ms: u64) {
-        const X: f32 = 45.0;
-        const Y: f32 = 230.0;
-        const W: u32 = 940;
-        const H: u32 = 470;
+    /// Night shade at one map point. `sun_lat` and `sun_lon` are radians.
+    /// 0.45 on the night side, a linear falloff through civil twilight, 0 in daylight.
+    fn night_alpha(lat_deg: f64, lon_deg: f64, sun_lat: f64, sun_lon: f64) -> f64 {
+        let cz = lat_deg.to_radians().sin() * sun_lat.sin()
+            + lat_deg.to_radians().cos() * sun_lat.cos() * (lon_deg.to_radians() - sun_lon).cos();
+        let twilight = (-6.0f64).to_radians().sin();
+        if cz < twilight {
+            0.45
+        } else if cz < 0.0 {
+            0.45 * (cz / twilight).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    }
+    /// Rebuild the cached mask when the minute or the map size changes.
+    /// `at` maps a mask pixel to (latitude, longitude) in degrees.
+    pub(super) fn fill_night_mask(
+        &mut self,
+        now_ms: u64,
+        w: u32,
+        h: u32,
+        at: impl Fn(u32, u32) -> (f64, f64),
+    ) {
+        if w == 0 || h == 0 {
+            return;
+        }
         let minute = now_ms / 60_000;
-        if !self.night.as_ref().is_some_and(|(m, _)| *m == minute) {
-            let mut mask = Pixmap::new(W, H).unwrap();
-            let (sub_lat, sub_lon) = crate::solar::subsolar_point(now_ms);
-            let sun_lat = sub_lat.to_radians();
-            let sun_lon = sub_lon.to_radians();
-            let data = mask.data_mut();
-            for y in 0..H {
-                let lat = 90.0 - 180.0 * (y as f64 + 0.5) / H as f64;
-                for x in 0..W {
-                    let lon = -180.0 + 360.0 * (x as f64 + 0.5) / W as f64;
-                    let cz = lat.to_radians().sin() * sun_lat.sin()
-                        + lat.to_radians().cos()
-                            * sun_lat.cos()
-                            * (lon.to_radians() - sun_lon).cos();
-                    let twilight = (-6.0f64).to_radians().sin();
-                    let alpha = if cz < twilight {
-                        0.45
-                    } else if cz < 0.0 {
-                        0.45 * (cz / twilight).clamp(0.0, 1.0)
-                    } else {
-                        0.0
-                    };
-                    if alpha > 0.0 {
-                        let a = (alpha * 255.0) as u8;
-                        let i = (y as usize * W as usize + x as usize) * 4;
-                        // Premultiplied RGBA, matching tiny-skia's Pixmap format.
-                        data[i] = (2.0 * alpha) as u8;
-                        data[i + 1] = (6.0 * alpha) as u8;
-                        data[i + 2] = (13.0 * alpha) as u8;
-                        data[i + 3] = a;
-                    }
+        if self
+            .night
+            .as_ref()
+            .is_some_and(|(m, mask)| *m == minute && mask.width() == w && mask.height() == h)
+        {
+            return;
+        }
+        let mut mask = Pixmap::new(w, h).unwrap();
+        let (sub_lat, sub_lon) = crate::solar::subsolar_point(now_ms);
+        let sun_lat = sub_lat.to_radians();
+        let sun_lon = sub_lon.to_radians();
+        let data = mask.data_mut();
+        for y in 0..h {
+            for x in 0..w {
+                let (lat, lon) = at(x, y);
+                let alpha = Self::night_alpha(lat, lon, sun_lat, sun_lon);
+                if alpha > 0.0 {
+                    let a = (alpha * 255.0) as u8;
+                    let i = (y as usize * w as usize + x as usize) * 4;
+                    // Premultiplied RGBA, matching tiny-skia's Pixmap format.
+                    data[i] = (2.0 * alpha) as u8;
+                    data[i + 1] = (6.0 * alpha) as u8;
+                    data[i + 2] = (13.0 * alpha) as u8;
+                    data[i + 3] = a;
                 }
             }
-            self.night = Some((minute, mask));
         }
+        self.night = Some((minute, mask));
+    }
+    fn blit_night_at(&self, target: &mut Pixmap, x: i32, y: i32) {
         if let Some((_, mask)) = &self.night {
-            self.pix.draw_pixmap(
-                X as i32,
-                Y as i32,
+            target.draw_pixmap(
+                x,
+                y,
                 mask.as_ref(),
                 &PixmapPaint::default(),
                 Transform::identity(),
                 None,
             );
         }
+    }
+    /// Classic and SOC equirectangular map: 940 by 470 pixels at (45, 230).
+    pub(super) fn fill_classic_night(&mut self, now_ms: u64) {
+        const W: u32 = 940;
+        const H: u32 = 470;
+        self.fill_night_mask(now_ms, W, H, |x, y| {
+            let lat = 90.0 - 180.0 * (y as f64 + 0.5) / H as f64;
+            let lon = -180.0 + 360.0 * (x as f64 + 0.5) / W as f64;
+            (lat, lon)
+        });
+    }
+    /// Draw the cached night/twilight tint over the classic map, below country highlights, routes and labels.
+    fn draw_night(&mut self, now_ms: u64) {
+        self.fill_classic_night(now_ms);
+        if let Some((_, mask)) = &self.night {
+            self.pix.draw_pixmap(
+                45,
+                230,
+                mask.as_ref(),
+                &PixmapPaint::default(),
+                Transform::identity(),
+                None,
+            );
+        }
+    }
+    /// Same tint, onto a pixmap that is not `self.pix` (the SOC composed frame).
+    pub(super) fn paint_classic_night_on(&mut self, target: &mut Pixmap, now_ms: u64) {
+        const X: i32 = 45;
+        const Y: i32 = 230;
+        self.fill_classic_night(now_ms);
+        self.blit_night_at(target, X, Y);
     }
 
     /// Background, panels, graticule and land shared by the screensaver and the standalone SOC view.
@@ -824,11 +882,15 @@ impl Renderer {
         }
     }
     /// Gold dot at a host-supplied position. No position, and no time-zone guess: nothing.
+    /// The panorama layout uses its own map placement; every other frame uses the shared `xy`.
     fn draw_viewer_marker(&mut self) {
         let Some((lat, lon)) = self.local_location else {
             return;
         };
-        let (x, y) = xy(lon, lat);
+        let (x, y) = match self.panorama {
+            Some(view) => view.xy(lon, lat),
+            None => xy(lon, lat),
+        };
         self.dot(x, y, 3.5, self.pal.gold, 255);
     }
     fn dot(&mut self, x: f32, y: f32, r: f32, c: [u8; 3], a: u8) {

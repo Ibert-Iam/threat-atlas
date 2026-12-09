@@ -95,6 +95,10 @@ pub struct Settings {
     /// readable by earlier builds.
     #[serde(skip_serializing_if = "crate::soc_updates::UpdateChannel::is_build")]
     pub update_channel: crate::soc_updates::UpdateChannel,
+    /// City name for the map marker. Omitted while empty, so earlier builds still read the file.
+    /// The text is not logged.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub viewer_city: String,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -114,6 +118,7 @@ impl Default for Settings {
             watch_domains: Vec::new(),
             saver_dismiss: SaverDismiss::Any,
             update_channel: crate::soc_updates::UpdateChannel::Build,
+            viewer_city: String::new(),
         }
     }
 }
@@ -401,6 +406,25 @@ mod tests {
         let saver = SaverSettings::load(&path);
         assert_eq!(saver.dismiss, Dismiss::KeysOnly);
         assert_eq!(saver.enabled_sources, keys.enabled_sources);
+        fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn viewer_city_is_omitted_until_it_is_set() {
+        use threat_atlas_core::saver_config::SaverSettings;
+        let path = scratch("viewer-city.json");
+        Settings::default().save(&path).unwrap();
+        assert!(!fs::read_to_string(&path).unwrap().contains("viewer_city"));
+        assert_eq!(SaverSettings::load(&path).viewer_city, "");
+        let marked = Settings {
+            viewer_city: "Stockholm".into(),
+            ..Settings::default()
+        };
+        marked.save(&path).unwrap();
+        assert!(fs::read_to_string(&path)
+            .unwrap()
+            .contains(r#""viewer_city": "Stockholm""#));
+        assert_eq!(Settings::load(&path).0.viewer_city, "Stockholm");
+        assert_eq!(SaverSettings::load(&path).viewer_city, "Stockholm");
         fs::remove_file(path).unwrap();
     }
     #[test]

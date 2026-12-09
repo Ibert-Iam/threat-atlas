@@ -96,6 +96,11 @@ impl SaverSession {
             held_focus: None,
         }
     }
+    /// A typed city from AtlasSOC settings. The first bundled match is the marker; anything else clears it.
+    /// The text is not logged.
+    pub fn set_viewer_city(&mut self, typed: &str) {
+        self.view.set_viewer_city(typed);
+    }
     /// Replace the OSINT cards (an empty list keeps the plain layout).
     pub fn set_cards(&mut self, cards: Vec<IntelCard>) {
         self.view.intel = cards;
@@ -153,6 +158,26 @@ impl SaverSession {
 pub extern "C" fn ta_saver_new() -> *mut SaverSession {
     std::panic::catch_unwind(|| Box::into_raw(Box::new(SaverSession::new())))
         .unwrap_or(std::ptr::null_mut())
+}
+/// Place or clear the viewer marker from a city name. Null, empty and unknown names clear it.
+/// The text is not logged.
+/// # Safety
+/// `session` must be null or a live pointer from `ta_saver_new`. `city` must be null or a valid
+/// NUL-terminated string. Same thread as every other `ta_saver_*` call on this session.
+#[no_mangle]
+pub unsafe extern "C" fn ta_saver_set_viewer_city(
+    session: *mut SaverSession,
+    city: *const std::ffi::c_char,
+) {
+    let Some(session) = session.as_mut() else {
+        return;
+    };
+    let text = if city.is_null() {
+        ""
+    } else {
+        std::ffi::CStr::from_ptr(city).to_str().unwrap_or("")
+    };
+    session.set_viewer_city(text);
 }
 /// Pulls the current OSINT cards from the worker into the view. Call about once a second.
 /// # Safety

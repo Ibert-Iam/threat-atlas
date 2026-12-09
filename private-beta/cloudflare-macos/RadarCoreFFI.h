@@ -21,6 +21,8 @@ int32_t ta_soc_set_radar(void *session, const uint8_t *body, size_t len, uint64_
 void ta_soc_set_options(void *session, uint32_t severities, uint32_t motion);
 // Layout theme: 0 classic (default), 1 dashboard.
 void ta_soc_set_theme(void *session, uint32_t theme);
+// City name for the map marker. NULL, empty or unknown clears it. The text is not logged.
+void ta_soc_set_viewer_city(void *session, const char *city);
 uint32_t ta_soc_set_width(void *session, uint32_t width);
 uint32_t ta_soc_width(const void *session);
 // Cloudflare icon layer: enabled 0/1 and comma-separated origin codes to hide (e.g. "BR,HK").

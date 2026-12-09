@@ -22,6 +22,7 @@ struct OsintSettingsView: View {
     @State private var keyText = ""
     @State private var confirmAbuse: String?
     @State private var watchText = OsintController.shared.watchDomains.joined(separator: ", ")
+    @State private var cityText = OsintController.shared.viewerCity
     private var version: String {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
@@ -33,6 +34,15 @@ struct OsintSettingsView: View {
             Section {
                 Text("Turn a source off and it makes no requests at all. Sources added in this version start off, except the four from the first release (CISA KEV/EPSS, Tor exits, SANS ISC). All are for non-commercial use unless the licence says otherwise.")
                     .font(.callout).foregroundStyle(.secondary)
+            }
+            Section("Map") {
+                Text("A city name places a small marker on the map. It is stored on this Mac and is not sent anywhere. Leave it blank for no marker.")
+                    .font(.callout).foregroundStyle(.secondary)
+                HStack {
+                    TextField("Stockholm", text: $cityText)
+                        .textFieldStyle(.roundedBorder)
+                    Button("Save city") { osint.setViewerCity(cityText); cityText = osint.viewerCity }
+                }
             }
             Section("Data sources") {
                 ForEach(osint.sources) { source in
