@@ -78,6 +78,10 @@ address you click.
 It is superseded by AtlasSOC Desktop 0.8.0 (stable). Team Cymru ASN, MaxMind GeoLite2, RIPE RIS and
 Windows code signing are not in this release.
 
+## FAQ
+
+Short answers on data, privacy, licence, signing, Linux and updates: [docs/FAQ.md](docs/FAQ.md).
+
 ## Known bugs
 
 See [known bugs and limitations](docs/KNOWN-BUGS.md) for affected versions,
