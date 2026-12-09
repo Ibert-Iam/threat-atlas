@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-09T11:00:32Z",
+  "generated_at": "2026-12-09T11:08:19Z",
   "project": {
     "name": "Threat Atlas",
     "repository_url": "https://github.com/Ibert-Iam/threat-atlas"
@@ -107,13 +107,13 @@
       "id": "cl",
       "name": "Jean-Claude Van Damme",
       "role": "CBO, Chief Bot Officer (Claude)",
-      "last_seen_at": "2026-12-09T11:00:10Z",
+      "last_seen_at": "2026-12-09T11:07:49Z",
       "state": "working",
       "credits": "ok",
-      "credits_checked_at": "2026-12-09T06:55:39Z",
+      "credits_checked_at": "2026-12-09T11:07:49Z",
       "credits_reading": {
         "kind": "weekly_percent",
-        "value": 90
+        "value": 87
       },
       "source": "status"
     },
