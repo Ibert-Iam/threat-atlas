@@ -5,13 +5,16 @@
 use crate::{
     clock,
     feed::State,
+    render::globe::{GlobeView, FRAME_W as GLOBE_WIDTH},
     render::soc::{layout_width, SocView},
-    HEIGHT,
+    timezones, HEIGHT,
 };
 
 struct Web {
     state: State,
     view: SocView,
+    /// Globe preview (Task 1033), built on first use so the flat page pays nothing for it.
+    globe: Option<GlobeView>,
     input: Vec<u8>,
 }
 
@@ -32,6 +35,7 @@ fn web() -> &'static mut Web {
                 view.options.radar_layer = false;
                 view
             },
+            globe: None,
             input: Vec::new(),
         })
     }
@@ -76,6 +80,25 @@ pub extern "C" fn web_frame(now_ms: f64, offset_minutes_east: i32) -> *const u8 
     let snapshot = w.state.snapshot(now);
     let counts = w.state.counts(now);
     w.view.draw(&snapshot, counts, None, 0).as_ptr()
+}
+
+/// Draws one globe-preview frame (`web_globe_width()` x `web_height()` x 4 bytes) from the same feed state.
+/// The globe starts over the viewer's time-zone meridian and then turns on its own.
+#[no_mangle]
+pub extern "C" fn web_globe_frame(now_ms: f64, offset_minutes_east: i32) -> *const u8 {
+    clock::set_web_time(now_ms as u64, offset_minutes_east * 60);
+    let w = web();
+    let snapshot = w.state.snapshot(now_ms as u64);
+    let viewer_lon = timezones::viewer_longitude(None, offset_minutes_east * 60);
+    w.globe
+        .get_or_insert_with(GlobeView::new)
+        .draw(&snapshot, viewer_lon)
+        .as_ptr()
+}
+
+#[no_mangle]
+pub extern "C" fn web_globe_width() -> u32 {
+    GLOBE_WIDTH
 }
 
 /// Widest frame the page asks for: the same limit as the desktop hosts (map plus a top-countries column).

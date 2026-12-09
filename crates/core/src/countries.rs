@@ -273,6 +273,22 @@ impl CountryMap {
             })
         })
     }
+    /// Flat id image for per-pixel lookup (globe view): every country is filled with `index + 1`
+    /// (red = high byte, green = low byte), no anti-aliasing, so each pixel names one country or none.
+    pub(crate) fn fill_ids(&self, pixmap: &mut Pixmap) {
+        let (sx, sy) = (pixmap.width() as f32 / 940., pixmap.height() as f32 / 470.);
+        let transform = Transform::from_row(sx, 0., 0., sy, -45. * sx, -230. * sy);
+        pixmap.fill(tiny_skia::Color::TRANSPARENT);
+        for (index, paths) in self.paths.iter().enumerate() {
+            let id = index as u32 + 1;
+            let mut paint = Paint::default();
+            paint.set_color_rgba8((id >> 8) as u8, id as u8, 0, 255);
+            paint.anti_alias = false;
+            for path in paths {
+                pixmap.fill_path(path, &paint, FillRule::EvenOdd, transform, None);
+            }
+        }
+    }
     /// Fill whole countries with per-country colour and opacity; borders stay on top.
     pub fn fill(&self, pixmap: &mut Pixmap, fills: &[(usize, [u8; 3], u8)]) {
         pixmap.fill(tiny_skia::Color::TRANSPARENT);

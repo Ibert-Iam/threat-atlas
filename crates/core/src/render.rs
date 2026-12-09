@@ -1,6 +1,9 @@
 use crate::{feed::Snapshot, HEIGHT, WIDTH};
 use std::collections::{HashMap, VecDeque};
 use tiny_skia::*;
+/// Rotating globe with a far-side view (Task 1033); a child module so it shares the renderer's helpers.
+#[path = "globe.rs"]
+pub mod globe;
 /// Wide two-display layout; a child module so it shares the renderer's drawing helpers.
 #[path = "panorama.rs"]
 pub mod panorama;
@@ -339,6 +342,10 @@ impl Renderer {
     fn night_alpha(lat_deg: f64, lon_deg: f64, sun_lat: f64, sun_lon: f64) -> f64 {
         let cz = lat_deg.to_radians().sin() * sun_lat.sin()
             + lat_deg.to_radians().cos() * sun_lat.cos() * (lon_deg.to_radians() - sun_lon).cos();
+        Self::night_from_cos_zenith(cz)
+    }
+    /// The same shade from the cosine of the sun's zenith angle (also used by the globe view).
+    pub(crate) fn night_from_cos_zenith(cz: f64) -> f64 {
         let twilight = (-6.0f64).to_radians().sin();
         if cz < twilight {
             0.45
