@@ -233,6 +233,45 @@ Candidate `1b52a34` (threat-atlas `main`, 26 Nov 2026). The scope is everything 
 
 **Security sub-tasks** (workflow 3a): every RC2 work package ✅ or ⚠️, with no 🚨 open (#101).
 
+## Screensaver 0.8.0 and 0.8.1: saver hosts (Gate 1)
+
+Scope: the macOS, Windows and Linux saver hosts and the saver-specific core paths (frame loop, update check, settings
+and state reads, key callback). Unchanged shared core code reuses the AtlasSOC RC2 gates 2 and 3 at `1b52a34`.
+
+**Reviews:**
+- Krock, read-only review at `fccfeea` (0.8.0 build 19): no High or Medium, two Low. The full-screen frame fix holds.
+- MAC, independent review at the same commit: confirms both Lows and finds no High or Medium.
+
+**Findings and disposition:**
+
+| # | Severity | Finding | Fixed in |
+|---|---|---|---|
+| 1 | Low | `ta_saver_update_check` read the whole update-state file before applying its 4096-byte cap | 0.8.1 (`saver_update.rs`: `take(MAX_STATE_BYTES + 1)`) |
+| 2 | Low | Windows saver read the display-mode file with an unbounded `read_to_string` (two call sites) | 0.8.1 (`panorama_enabled`, at most 64 bytes) |
+| 3 | Optimisation | Full-screen raster scaled and colour-matched on the CPU every frame | 0.8.1 (layer-backed view, frame tagged with the screen colour space) |
+
+**Numbers (macOS, M1, macOS 27.2.1, Retina full screen, released signed builds):**
+
+| Measure | 0.8.0 build 19 | 0.8.1 build 20 | Note |
+|---|---|---|---|
+| CPU, % of one core, full screen | ~64 % (21 min run) | 44 % (3 Dec); 53 % in a 29 min run with System Settings open | the Settings preview draws in the same host process |
+| Memory (RSS) | 72–92 MB, no upward trend | 90–146 MB, fluctuating, no steady climb | 0.8.1 copies each frame into its own image buffer |
+| Display sleep | drawing stops | drawing stops | `pmset displaysleepnow` |
+| Crash or restart | none | none | |
+
+The soak results were accepted by the owner (Robert) on 7 December 2026. The full-screen runs were 21 and 29 minutes,
+not the planned 30.
+
+**Independent security scans (4 December 2026, released `825e012` and atlassoc-web `b0afca1`):**
+- Two scans, by Seek and Krock. `cargo audit`, `clippy -D warnings` and the tests passed in both repositories.
+- **Medium (Krock), fixed in `2b8b6fc` for the next release:** OSINT requests that carried a provider key followed HTTPS
+  redirects to other hosts. Such requests now never follow a redirect: a fail-closed header allowlist on macOS and Linux,
+  and the no-redirect WinHTTP path on Windows.
+- **Low (Seek):** the AtlasSOC web page relies on the server's `frame-ancestors 'none'` header, which a meta CSP cannot
+  set. A deploy-time header check is planned.
+- **Info (Seek):** the Keychain call in the developer-only `osint_worker_smoke` example, and the opt-in
+  `--allow-unsigned-feed` downloader script. Both are documented and not shipped.
+
 ## Still requiring acceptance testing
 
 - MSI installation, upgrade, rollback, user-launched setup and uninstallation on

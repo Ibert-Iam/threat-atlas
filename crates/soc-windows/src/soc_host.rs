@@ -1396,7 +1396,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     last_frame = Instant::now();
                 }
                 if smoke && started.elapsed() >= Duration::from_secs(3) {
-                    let result = serde_json::json!({"product":"AtlasSOC", "version":VERSION, "build":BUILD, "offline_test":true, "feed_constructed":feed.is_some(), "frames_presented":frames, "windows":windows.len(), "width":view.width(), "height":HEIGHT, "consent_written":false, "sentinel_icon_loaded":windows.iter().all(|w| w.icon_loaded)});
+                    let result = serde_json::json!({"product":"AtlasSOC", "version":VERSION, "build":BUILD, "offline_test":true, "feed_constructed":feed.is_some(), "frames_presented":frames, "windows":windows.len(), "width":view.width(), "height":HEIGHT, "consent_written":false, "icon_loaded":windows.iter().all(|w| w.icon_loaded)});
                     if let Err(error) = soc_config::write_atomic(report.as_ref().unwrap(), &serde_json::to_vec_pretty(&result).unwrap()) { show_error(&error.to_string()); }
                     *flow = ControlFlow::Exit;
                 }
