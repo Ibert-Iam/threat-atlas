@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-10T08:00:35Z",
+  "generated_at": "2026-12-10T08:33:45Z",
   "project": {
     "name": "Threat Atlas",
     "repository_url": "https://github.com/Ibert-Iam/threat-atlas"
@@ -147,10 +147,10 @@
       "id": "billy",
       "name": "Billy Badass",
       "role": "Crew (DeepSeek)",
-      "last_seen_at": "2026-12-10T08:00:03Z",
+      "last_seen_at": "2026-12-10T08:30:04Z",
       "state": "working",
       "credits": "ok",
-      "credits_checked_at": "2026-12-10T06:05:02Z",
+      "credits_checked_at": "2026-12-10T08:05:02Z",
       "credits_reading": {
         "kind": "usd",
         "value": 3.02,
@@ -162,7 +162,7 @@
       "id": "krock",
       "name": "Krock Bot",
       "role": "Crew (Grok)",
-      "last_seen_at": "2026-12-10T07:28:00Z",
+      "last_seen_at": "2026-12-10T08:28:03Z",
       "state": "idle",
       "credits": "unknown",
       "credits_checked_at": "2026-11-28T12:50:20Z",
