@@ -34,6 +34,14 @@ size_t ta_soc_inspect(void *session, float x, float y, uint8_t *out, size_t capa
 const uint8_t *ta_soc_frame(void *session);
 void ta_soc_drop(void *session);
 
+// Globe view (Task 1033): the same shared feed as the SOC session, drawn as a rotating globe with its far side.
+// Frame width follows the view's shape (1440 to 2160, 900 high); returns the width in use (0 for NULL).
+void *ta_globe_new(void);
+uint32_t ta_globe_set_size(void *session, uint32_t width, uint32_t height);
+uint32_t ta_globe_width(const void *session);
+const uint8_t *ta_globe_frame(void *session);
+void ta_globe_drop(void *session);
+
 // Shared OSINT worker (crates/core/src/osint_ffi.rs). Strings are NUL-terminated UTF-8.
 void *ta_osint_start(const char *directory, const char *enabled_json);
 void ta_osint_set_enabled(void *handle, const char *enabled_json);
