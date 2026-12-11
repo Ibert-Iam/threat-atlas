@@ -745,7 +745,7 @@ fn menu(
             (2, "Mirror all displays (M)", settings.mirror_all_displays),
             (3, "Always on top (T)", settings.always_on_top),
             (4, "Freeze display (Space; feed continues)", paused),
-            (68, "Globe view (G)", globe),
+            (68, "Globe view (G; map filters and motion do not apply)", globe),
             (5, "Realtime (R)", settings.motion == Motion::Realtime),
             (6, "Calm (C)", settings.motion == Motion::Calm),
             (7, "Still (S)", settings.motion == Motion::Still),
@@ -1256,7 +1256,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     2 => { settings.mirror_all_displays = !settings.mirror_all_displays; rebuild = true; }
                     3 => { settings.always_on_top = !settings.always_on_top; for w in &windows { w.window.set_always_on_top(settings.always_on_top); } }
                     4 => paused = !paused,
-                    68 => globe = if globe.is_some() { None } else { Some(GlobeView::new()) },
+                    68 => { view.options.focus = None; globe = if globe.is_some() { None } else { Some(GlobeView::new()) }; }
                     5 => settings.motion = Motion::Realtime, 6 => settings.motion = Motion::Calm, 7 => settings.motion = Motion::Still,
                     8..=10 => settings.severities[(action - 8) as usize] = !settings.severities[(action - 8) as usize],
                     11 => settings.fps = 5, 12 => settings.fps = 10, 13 => settings.fps = 20,
@@ -1398,7 +1398,8 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                                 let size = first.window.inner_size();
                                 g.set_width(soc_config::frame_width(size.width, size.height));
                             }
-                            let viewer = threat_atlas_core::timezones::viewer_longitude(None, threat_atlas_core::clock::local_offset_seconds());
+                            let city_lon = threat_atlas_core::cities::place(&settings.viewer_city).map(|(_, lon)| lon);
+                            let viewer = threat_atlas_core::timezones::viewer_longitude(city_lon, threat_atlas_core::clock::local_offset_seconds());
                             g.draw(&snapshot, viewer).to_vec()
                         } else {
                             view.draw(&snapshot, counts, radar_data.as_deref(), radar_received).to_vec()
