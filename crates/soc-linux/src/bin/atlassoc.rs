@@ -80,7 +80,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     use minifb::{Key, KeyRepeat, MouseButton, MouseMode, ScaleMode, Window, WindowOptions};
     use threat_atlas_core::{
         feed::{self, Feed, State},
-        render::{globe::GlobeView, soc::{Motion, SocView, Theme}},
+        render::{
+            globe::GlobeView,
+            soc::{Motion, SocView, Theme},
+        },
         HEIGHT, WIDTH,
     };
     let args: Vec<_> = std::env::args().skip(1).collect();
@@ -136,7 +139,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 Key::Key1 => view.options.severities[0] ^= true,
                 Key::Key2 => view.options.severities[1] ^= true,
                 Key::Key3 => view.options.severities[2] ^= true,
-                Key::G => globe = if globe.is_some() { None } else { Some(GlobeView::new()) },
+                Key::G => {
+                    globe = if globe.is_some() {
+                        None
+                    } else {
+                        Some(GlobeView::new())
+                    }
+                }
                 Key::Space => frozen = !frozen,
                 Key::F1 | Key::H => println!("{HELP}"),
                 _ => {}
