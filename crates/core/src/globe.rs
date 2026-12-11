@@ -8,7 +8,7 @@
 use super::soc::INFO;
 use super::*;
 
-/// Frame size of the globe page (the same logical height as every SOC frame).
+/// Narrowest globe frame (the same logical height as every SOC frame); wider windows get a wider frame.
 pub const FRAME_W: u32 = 1440;
 const RASTER_W: usize = 1440;
 const RASTER_H: usize = 720;
@@ -20,8 +20,38 @@ const SPIN_DEG_PER_S: f64 = 0.6;
 const REDRAW_STEP_DEG: f64 = 0.1;
 const OCEAN: [u8; 3] = [9, 24, 38];
 const NIGHT: [u8; 3] = [1, 4, 9];
-const FRONT: (f32, f32, f32) = (400., 500., 340.);
-const FAR: (f32, f32, f32) = (885., 330., 175.);
+
+/// Where everything sits in a frame of a given width: the two globes with clear space between them, and the
+/// observations column at the right edge. The globes grow with the window up to the height limit; extra width
+/// becomes margin and space between the globes, so the whole screen is used.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Layout {
+    front: (f32, f32, f32),
+    far: (f32, f32, f32),
+    /// Left edge of the observations column.
+    col_x: i32,
+}
+
+impl Layout {
+    fn for_width(w: u32) -> Self {
+        let w = w.max(FRAME_W) as f32;
+        let col_w = 330.;
+        let col_x = w - col_w - 30.;
+        // Front radius 1, far radius 0.55, and a gap of 0.35 between them (all in front radii).
+        let units = 2. + 0.35 + 1.1;
+        let avail = col_x - 40. - 20.;
+        let rf = (avail / units).min(350.);
+        let (rr, gap) = (rf * 0.55, rf * 0.35);
+        let used = rf * units;
+        let x0 = 40. + (avail - used).max(0.) / 2.;
+        let cy = 110. + rf;
+        Self {
+            front: (x0 + rf, cy, rf),
+            far: (x0 + 2. * rf + gap + rr, 110. + rr, rr),
+            col_x: col_x as i32,
+        }
+    }
+}
 
 /// Land, country ids and edges on an equirectangular grid, built once.
 struct Raster {
@@ -273,6 +303,7 @@ fn wrap_deg(deg: f64) -> f64 {
 pub struct GlobeView {
     r: Renderer,
     raster: Raster,
+    layout: Layout,
     front: Disc,
     far: Disc,
     start: Option<(u64, f64)>,
@@ -289,7 +320,10 @@ impl Default for GlobeView {
 
 impl GlobeView {
     pub fn new() -> Self {
-        let mut r = Renderer::blank_sized(FRAME_W, HEIGHT, SaverTheme::Classic);
+        Self::sized(FRAME_W, None)
+    }
+    fn sized(w: u32, raster: Option<Raster>) -> Self {
+        let mut r = Renderer::blank_sized(w, HEIGHT, SaverTheme::Classic);
         r.web_mode = true;
         r.pix.fill(Color::from_rgba8(
             r.pal.bg[0],
@@ -297,13 +331,15 @@ impl GlobeView {
             r.pal.bg[2],
             255,
         ));
-        let raster = Raster::build(&r.countries);
-        let front = Disc::new(FRONT, TILT_DEG, FRAME_W);
-        let far = Disc::new(FAR, -TILT_DEG, FRAME_W);
+        let raster = raster.unwrap_or_else(|| Raster::build(&r.countries));
+        let layout = Layout::for_width(w);
+        let front = Disc::new(layout.front, TILT_DEG, w);
+        let far = Disc::new(layout.far, -TILT_DEG, w);
         let layer = r.pix.clone();
         Self {
             r,
             raster,
+            layout,
             front,
             far,
             start: None,
@@ -312,7 +348,26 @@ impl GlobeView {
         }
     }
     pub fn width(&self) -> u32 {
-        FRAME_W
+        self.r.pix.width()
+    }
+    /// Lays the frame out for a new width (no-op when it is the same); the rotation carries on where it was.
+    pub fn set_width(&mut self, w: u32) {
+        let w = w.max(FRAME_W);
+        if w == self.width() {
+            return;
+        }
+        let start = self.start;
+        let raster = std::mem::replace(
+            &mut self.raster,
+            Raster {
+                land: Vec::new(),
+                ids: Vec::new(),
+                edge: Vec::new(),
+            },
+        );
+        let mut next = Self::sized(w, Some(raster));
+        next.start = start;
+        *self = next;
     }
     /// One frame as RGBA bytes. `viewer_lon` is where the globe starts on its first frame.
     pub fn draw(&mut self, s: &Snapshot, viewer_lon: f64) -> &[u8] {
@@ -397,7 +452,14 @@ impl GlobeView {
         }
     }
     fn draw_text(&mut self, s: &Snapshot, centre: f64) {
-        let Self { r, front, far, .. } = self;
+        let Self {
+            r,
+            front,
+            far,
+            layout,
+            ..
+        } = self;
+        let (far_c, front_c, col_x) = (layout.far, layout.front, layout.col_x);
         let pal = r.pal;
         let now = s.now_ms;
         let (utc, local) = crate::clock::labels(now);
@@ -418,15 +480,15 @@ impl GlobeView {
             MUTED,
         );
         r.text(
-            (FAR.0 - FAR.2) as i32,
-            (FAR.1 - FAR.2) as i32 - 22,
+            (far_c.0 - far_c.2) as i32,
+            (far_c.1 - far_c.2) as i32 - 22,
             12,
             "FAR SIDE",
             pal.muted,
         );
         r.text(
-            (FRONT.0 - FRONT.2) as i32,
-            (FRONT.1 - FRONT.2) as i32 - 24,
+            (front_c.0 - front_c.2) as i32,
+            (front_c.1 - front_c.2) as i32 - 24,
             12,
             &format!(
                 "FRONT  CENTRE {:>5.1} {}",
@@ -466,7 +528,7 @@ impl GlobeView {
         }
         r.text(740, y, 10, "LOCAL HOUR PER TIME ZONE", pal.muted);
         // Recent observations.
-        r.text(1110, 150, 13, "RECENT OBSERVATIONS", INFO);
+        r.text(col_x, 150, 13, "RECENT OBSERVATIONS", INFO);
         for (i, x) in s.recent.iter().rev().take(14).enumerate() {
             let route = format!(
                 "{} > {}",
@@ -479,7 +541,7 @@ impl GlobeView {
                     .collect::<String>()
             );
             r.text(
-                1110,
+                col_x,
                 182 + i as i32 * 24,
                 13,
                 &route,
@@ -487,9 +549,14 @@ impl GlobeView {
             );
         }
         let rate: u64 = s.rate.iter().rev().take(10).sum::<u64>() / 10;
-        r.text(700, 600, 13, &format!("RECEIPTS {}", s.records), pal.text);
-        r.text(700, 624, 13, &format!("RATE {rate}/S"), pal.text);
-        r.text(700, 648, 13, &format!("BATCHES {}", s.batches), pal.text);
+        // Counters under the far-side globe.
+        let (sx, sy) = (
+            far_c.0 as i32 - far_c.2 as i32,
+            far_c.1 as i32 + far_c.2 as i32 + 40,
+        );
+        r.text(sx, sy, 13, &format!("RECEIPTS {}", s.records), pal.text);
+        r.text(sx, sy + 24, 13, &format!("RATE {rate}/S"), pal.text);
+        r.text(sx, sy + 48, 13, &format!("BATCHES {}", s.batches), pal.text);
     }
 }
 
@@ -590,7 +657,7 @@ mod tests {
     use super::*;
 
     fn disc() -> Disc {
-        Disc::new((400., 500., 340.), 20., FRAME_W)
+        Disc::new(Layout::for_width(FRAME_W).front, 20., FRAME_W)
     }
 
     #[test]
@@ -607,8 +674,9 @@ mod tests {
 
     #[test]
     fn the_two_globes_show_opposite_hemispheres() {
-        let front = Disc::new(FRONT, TILT_DEG, FRAME_W);
-        let far = Disc::new(FAR, -TILT_DEG, FRAME_W);
+        let layout = Layout::for_width(FRAME_W);
+        let front = Disc::new(layout.front, TILT_DEG, FRAME_W);
+        let far = Disc::new(layout.far, -TILT_DEG, FRAME_W);
         for (lon, lat) in [(0., 0.), (50., 60.), (-120., -35.), (179., 10.)] {
             let a = front.project(lon, lat, 25.).2;
             let b = far.project(lon, lat, wrap_deg(25. + 180.)).2;
@@ -664,9 +732,47 @@ mod tests {
             let o = (cy as usize * FRAME_W as usize + cx as usize) * 4;
             frame[o] as u32 + frame[o + 1] as u32 + frame[o + 2] as u32
         };
-        assert!(lit(&first, FRONT.0, FRONT.1) > 20, "front globe is drawn");
-        assert!(lit(&first, FAR.0, FAR.1) > 20, "far-side globe is drawn");
+        let l = Layout::for_width(FRAME_W);
+        assert!(
+            lit(&first, l.front.0, l.front.1) > 20,
+            "front globe is drawn"
+        );
+        assert!(
+            lit(&first, l.far.0, l.far.1) > 20,
+            "far-side globe is drawn"
+        );
         let again = view.draw(&snapshot, 10.).to_vec();
         assert_eq!(first, again, "same time and state give the same frame");
+    }
+
+    #[test]
+    fn the_layout_leaves_space_between_the_globes_and_fits_every_width() {
+        for w in [1440u32, 1728, 1920, 2160] {
+            let l = Layout::for_width(w);
+            let (f, r) = (l.front, l.far);
+            let gap = (r.0 - r.2) - (f.0 + f.2);
+            assert!(gap >= f.2 * 0.3, "w {w}: gap {gap} between the globes");
+            assert!(f.0 - f.2 >= 40., "w {w}: front inside the left margin");
+            assert!(
+                r.0 + r.2 < l.col_x as f32,
+                "w {w}: far side clear of the column"
+            );
+            assert!(
+                f.1 + f.2 <= 830. && r.1 - r.2 >= 100.,
+                "w {w}: inside the height"
+            );
+        }
+    }
+
+    #[test]
+    fn a_wider_frame_keeps_the_rotation_and_has_that_width() {
+        let mut view = GlobeView::new();
+        let snapshot = crate::feed::State::default().snapshot(1_800_000_000_000);
+        view.draw(&snapshot, 10.);
+        view.set_width(1920);
+        assert_eq!(view.width(), 1920);
+        let frame = view.draw(&snapshot, 99.).to_vec();
+        assert_eq!(frame.len(), 1920 * HEIGHT as usize * 4);
+        assert_eq!(view.start.map(|(_, lon)| lon), Some(10.));
     }
 }

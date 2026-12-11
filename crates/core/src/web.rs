@@ -5,7 +5,7 @@
 use crate::{
     clock,
     feed::State,
-    render::globe::{GlobeView, FRAME_W as GLOBE_WIDTH},
+    render::globe::GlobeView,
     render::soc::{layout_width, SocView},
     timezones, HEIGHT,
 };
@@ -96,9 +96,19 @@ pub extern "C" fn web_globe_frame(now_ms: f64, offset_minutes_east: i32) -> *con
         .as_ptr()
 }
 
+/// Width of the globe frame in use (`web_height()` high).
 #[no_mangle]
 pub extern "C" fn web_globe_width() -> u32 {
-    GLOBE_WIDTH
+    web().globe.get_or_insert_with(GlobeView::new).width()
+}
+
+/// Lays the globe frame out for a viewport `width` x `height` (only the shape counts), like `web_layout`:
+/// wider screens get a wider frame so the page has no empty bars. Returns the frame width in use.
+#[no_mangle]
+pub extern "C" fn web_globe_layout(width: u32, height: u32) -> u32 {
+    let globe = web().globe.get_or_insert_with(GlobeView::new);
+    globe.set_width(layout_width(width, height, MAX_WIDTH));
+    globe.width()
 }
 
 /// Widest frame the page asks for: the same limit as the desktop hosts (map plus a top-countries column).
