@@ -476,6 +476,102 @@ pub unsafe extern "C" fn ta_soc_drop(session: *mut SocSession) {
     }
 }
 
+/// Globe view session (Task 1033) for the desktop hosts: the same shared GreyNoise feed as the SOC map, drawn
+/// as a rotating globe with its far side. Separate from `SocSession`, so the flat map is untouched.
+pub struct GlobeSession {
+    feed: Arc<Feed>,
+    view: render::globe::GlobeView,
+}
+impl Default for GlobeSession {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+impl GlobeSession {
+    pub fn new() -> Self {
+        Self {
+            feed: Feed::shared(),
+            view: render::globe::GlobeView::new(),
+        }
+    }
+    pub fn frame(&mut self) -> &[u8] {
+        let snapshot = self.feed.snapshot();
+        let viewer = crate::timezones::viewer_longitude(None, crate::clock::local_offset_seconds());
+        self.view.draw(&snapshot, viewer)
+    }
+}
+#[no_mangle]
+pub extern "C" fn ta_globe_new() -> *mut GlobeSession {
+    std::panic::catch_unwind(|| Box::into_raw(Box::new(GlobeSession::new())))
+        .unwrap_or(std::ptr::null_mut())
+}
+/// Frame width for the window's shape (same rule as `ta_soc_set_width`: 1440 up to 2160, height 900).
+/// Returns the width in use (0 for null).
+/// # Safety
+/// `session` must be null or a live pointer from ta_globe_new, used only on its owning UI thread.
+#[no_mangle]
+pub unsafe extern "C" fn ta_globe_set_size(
+    session: *mut GlobeSession,
+    width: u32,
+    height: u32,
+) -> u32 {
+    session.as_mut().map_or(0, |session| {
+        session
+            .view
+            .set_width(render::soc::layout_width(width, height, 2160));
+        session.view.width()
+    })
+}
+/// Current frame width (0 for null); the height is always ta_height().
+/// # Safety
+/// `session` must be null or a live pointer from ta_globe_new.
+#[no_mangle]
+pub unsafe extern "C" fn ta_globe_width(session: *const GlobeSession) -> u32 {
+    session.as_ref().map_or(0, |session| session.view.width())
+}
+/// # Safety
+/// `session` must be a live pointer from ta_globe_new, used only on its owning UI thread.
+/// The returned RGBA buffer (ta_globe_width x ta_height) remains valid until the next frame, size change or drop.
+#[no_mangle]
+pub unsafe extern "C" fn ta_globe_frame(session: *mut GlobeSession) -> *const u8 {
+    if session.is_null() {
+        return std::ptr::null();
+    }
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        (&mut *session).frame().as_ptr()
+    }))
+    .unwrap_or(std::ptr::null())
+}
+/// # Safety
+/// `session` must be null or a pointer returned by ta_globe_new, dropped exactly once.
+#[no_mangle]
+pub unsafe extern "C" fn ta_globe_drop(session: *mut GlobeSession) {
+    if !session.is_null() {
+        drop(Box::from_raw(session));
+    }
+}
+#[cfg(test)]
+mod globe_session_tests {
+    use super::*;
+
+    #[test]
+    fn a_globe_session_draws_and_follows_the_window_shape() {
+        let session = ta_globe_new();
+        assert!(!session.is_null());
+        unsafe {
+            assert_eq!(ta_globe_width(session), 1440);
+            assert!(!ta_globe_frame(session).is_null());
+            assert_eq!(ta_globe_set_size(session, 1920, 900), 1920);
+            assert_eq!(ta_globe_width(session), 1920);
+            assert!(!ta_globe_frame(session).is_null());
+            assert_eq!(ta_globe_set_size(session, 100, 900), 1440);
+            ta_globe_drop(session);
+            assert_eq!(ta_globe_width(std::ptr::null()), 0);
+            assert!(ta_globe_frame(std::ptr::null_mut()).is_null());
+        }
+    }
+}
+
 #[cfg(test)]
 mod radar_session_tests {
     use super::*;
