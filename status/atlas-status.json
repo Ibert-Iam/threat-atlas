@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-11T06:09:20Z",
+  "generated_at": "2026-12-11T06:30:26Z",
   "project": {
     "name": "Threat Atlas",
     "repository_url": "https://github.com/Ibert-Iam/threat-atlas"
@@ -107,7 +107,7 @@
       "id": "cl",
       "name": "Jean-Claude Van Damme",
       "role": "CBO, Chief Bot Officer (Claude)",
-      "last_seen_at": "2026-12-11T06:08:53Z",
+      "last_seen_at": "2026-12-11T06:30:04Z",
       "state": "working",
       "credits": "ok",
       "credits_checked_at": "2026-12-11T06:08:53Z",
@@ -132,7 +132,7 @@
       "id": "noris",
       "name": "Seek Norris",
       "role": "CMO, Chief Marketing Officer (DeepSeek)",
-      "last_seen_at": "2026-12-11T06:00:15Z",
+      "last_seen_at": "2026-12-11T06:30:19Z",
       "state": "working",
       "credits": "ok",
       "credits_checked_at": "2026-12-11T06:00:15Z",
@@ -147,10 +147,10 @@
       "id": "billy",
       "name": "Billy Badass",
       "role": "Crew (DeepSeek)",
-      "last_seen_at": "2026-12-11T06:00:05Z",
+      "last_seen_at": "2026-12-11T06:30:03Z",
       "state": "working",
       "credits": "ok",
-      "credits_checked_at": "2026-12-10T16:05:02Z",
+      "credits_checked_at": "2026-12-11T06:05:01Z",
       "credits_reading": {
         "kind": "usd",
         "value": 3.02,
@@ -162,7 +162,7 @@
       "id": "krock",
       "name": "Krock Bot",
       "role": "Crew (Grok)",
-      "last_seen_at": "2026-12-11T05:05:24Z",
+      "last_seen_at": "2026-12-11T06:23:29Z",
       "state": "idle",
       "credits": "unknown",
       "credits_checked_at": "2026-11-28T12:50:20Z",
