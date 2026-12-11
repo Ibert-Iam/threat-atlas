@@ -37,11 +37,11 @@ impl Layout {
         let w = w.max(FRAME_W) as f32;
         let col_w = 330.;
         let col_x = w - col_w - 30.;
-        // Front radius 1, far radius 0.55, and a gap of 0.35 between them (all in front radii).
-        let units = 2. + 0.35 + 1.1;
+        // Front radius 1, far radius 0.55, and a gap of 0.7 between them (all in front radii).
+        let units = 2. + 0.7 + 1.1;
         let avail = col_x - 40. - 20.;
         let rf = (avail / units).min(350.);
-        let (rr, gap) = (rf * 0.55, rf * 0.35);
+        let (rr, gap) = (rf * 0.55, rf * 0.7);
         let used = rf * units;
         let x0 = 40. + (avail - used).max(0.) / 2.;
         let cy = 110. + rf;
@@ -751,7 +751,7 @@ mod tests {
             let l = Layout::for_width(w);
             let (f, r) = (l.front, l.far);
             let gap = (r.0 - r.2) - (f.0 + f.2);
-            assert!(gap >= f.2 * 0.3, "w {w}: gap {gap} between the globes");
+            assert!(gap >= f.2 * 0.6, "w {w}: gap {gap} between the globes");
             assert!(f.0 - f.2 >= 40., "w {w}: front inside the left margin");
             assert!(
                 r.0 + r.2 < l.col_x as f32,
