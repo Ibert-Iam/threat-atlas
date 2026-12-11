@@ -10,6 +10,8 @@ use super::*;
 
 /// Narrowest globe frame (the same logical height as every SOC frame); wider windows get a wider frame.
 pub const FRAME_W: u32 = 1440;
+/// Top edge of both globes. The header text ends at y 118 and the globe labels sit 24 px above this edge.
+const GLOBE_TOP: f32 = 150.;
 const RASTER_W: usize = 1440;
 const RASTER_H: usize = 720;
 /// Tilt of the front globe; the far side uses the opposite tilt so the two show exactly opposite hemispheres.
@@ -40,14 +42,14 @@ impl Layout {
         // Front radius 1, far radius 0.55, and a gap of 0.7 between them (all in front radii).
         let units = 2. + 0.7 + 1.1;
         let avail = col_x - 40. - 20.;
-        let rf = (avail / units).min(350.);
+        let rf = (avail / units).min(340.);
         let (rr, gap) = (rf * 0.55, rf * 0.7);
         let used = rf * units;
         let x0 = 40. + (avail - used).max(0.) / 2.;
-        let cy = 110. + rf;
+        let cy = GLOBE_TOP + rf;
         Self {
             front: (x0 + rf, cy, rf),
-            far: (x0 + 2. * rf + gap + rr, 110. + rr, rr),
+            far: (x0 + 2. * rf + gap + rr, GLOBE_TOP + rr, rr),
             col_x: col_x as i32,
         }
     }
@@ -760,6 +762,10 @@ mod tests {
             assert!(
                 f.1 + f.2 <= 830. && r.1 - r.2 >= 100.,
                 "w {w}: inside the height"
+            );
+            assert!(
+                f.1 - f.2 - 24. >= 120. && r.1 - r.2 - 22. >= 120.,
+                "w {w}: globe labels clear of the header text"
             );
         }
     }
