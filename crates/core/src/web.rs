@@ -5,13 +5,16 @@
 use crate::{
     clock,
     feed::State,
+    render::globe::GlobeView,
     render::soc::{layout_width, SocView},
-    HEIGHT,
+    timezones, HEIGHT,
 };
 
 struct Web {
     state: State,
     view: SocView,
+    /// Globe preview (Task 1033), built on first use so the flat page pays nothing for it.
+    globe: Option<GlobeView>,
     input: Vec<u8>,
 }
 
@@ -32,6 +35,7 @@ fn web() -> &'static mut Web {
                 view.options.radar_layer = false;
                 view
             },
+            globe: None,
             input: Vec::new(),
         })
     }
@@ -76,6 +80,35 @@ pub extern "C" fn web_frame(now_ms: f64, offset_minutes_east: i32) -> *const u8 
     let snapshot = w.state.snapshot(now);
     let counts = w.state.counts(now);
     w.view.draw(&snapshot, counts, None, 0).as_ptr()
+}
+
+/// Draws one globe-preview frame (`web_globe_width()` x `web_height()` x 4 bytes) from the same feed state.
+/// The globe starts over the viewer's time-zone meridian and then turns on its own.
+#[no_mangle]
+pub extern "C" fn web_globe_frame(now_ms: f64, offset_minutes_east: i32) -> *const u8 {
+    clock::set_web_time(now_ms as u64, offset_minutes_east * 60);
+    let w = web();
+    let snapshot = w.state.snapshot(now_ms as u64);
+    let viewer_lon = timezones::viewer_longitude(None, offset_minutes_east * 60);
+    w.globe
+        .get_or_insert_with(GlobeView::new)
+        .draw(&snapshot, viewer_lon)
+        .as_ptr()
+}
+
+/// Width of the globe frame in use (`web_height()` high).
+#[no_mangle]
+pub extern "C" fn web_globe_width() -> u32 {
+    web().globe.get_or_insert_with(GlobeView::new).width()
+}
+
+/// Lays the globe frame out for a viewport `width` x `height` (only the shape counts), like `web_layout`:
+/// wider screens get a wider frame so the page has no empty bars. Returns the frame width in use.
+#[no_mangle]
+pub extern "C" fn web_globe_layout(width: u32, height: u32) -> u32 {
+    let globe = web().globe.get_or_insert_with(GlobeView::new);
+    globe.set_width(layout_width(width, height, MAX_WIDTH));
+    globe.width()
 }
 
 /// Widest frame the page asks for: the same limit as the desktop hosts (map plus a top-countries column).
