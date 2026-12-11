@@ -16,7 +16,8 @@ malicious or that your organisation is affected.
 | Source | What it adds | Key | Refresh | Licence / attribution |
 |---|---|---|---|---|
 | CISA KEV + FIRST EPSS | Known exploited vulnerabilities with an exploit-probability score | no | daily | CISA public catalogue; EPSS free, attribution |
-| Tor exit nodes | Count of public Tor exit addresses (map layer after the geo work) | no | 30 min | Tor Project public list |
+| Tor exit nodes | Count of public Tor exit addresses | no | 30 min | Tor Project public list |
+| Tor exit relays (map) | Optional approximate primary-relay country markers, off by default | no | 60 min | Tor Project Onionoo |
 | SANS ISC / DShield | Top attacked target ports and their record/target/source counts | no | hourly | CC BY-NC-SA 4.0 |
 | Team Cymru ASN | IP-to-ASN lookup for network context | no | cached | Team Cymru free DNS service |
 | abuse.ch SSLBL | Recently listed malicious TLS certificates | no | 15 min | CC0 |
@@ -43,13 +44,36 @@ the top entries with the KEV due date and EPSS score.
 - **Does not mean** that your software is affected. Check the product/version against the CVE.
 - Both sources are fetched at most once a day; the EPSS API is not used for bulk sync.
 
-### Tor exit nodes
+### Tor exit nodes and optional relay map
 
-The Tor Project publishes the public exit list. The app shows a count and, after the geo work, a country-level
-layer.
+The bulk exit-IP list remains a separate source: `https://check.torproject.org/torbulkexitlist`.
+It is not replaced or narrowed by the map metadata.
 
-- **Does not mean** that an exit node is malicious. It is public Tor infrastructure.
-- The list is fetched at most every 30 minutes.
+Turn on **Tor exit relays (map)** in Settings → Sources to show neutral hollow purple squares
+at the bundled country anchors. The setting is off by default and uses the existing OSINT
+worker, persisted gate and cache; no new thread or timer is created. Turning it off hides
+cached markers and prevents future metadata requests (an already running request may finish).
+
+Metadata endpoint: `https://onionoo.torproject.org/details?type=relay&running=true&flag=Exit&fields=fingerprint,running,flags,country`.
+The [official Onionoo protocol](https://metrics.torproject.org/onionoo.html) defines country as
+the location of the **primary onion-routing IP**, not the location of every exit address.
+Only running relays with the Exit flag count, once per fingerprint. No IP addresses or relay
+fingerprints are persisted by this overlay. Missing country is counted as unknown; country
+codes without a bundled anchor are included in the legend's unmapped count, with no invented
+position. Hovering a country in the Windows host adds its relay count and source date.
+
+The legend names Tor exit relays, country approximation and Tor Project Onionoo. Source
+publication and last successful HTTP check are shown separately in UTC. Metadata older than
+six hours (or ahead of the local clock) is stale and dimmed. A refresh error keeps the previous
+snapshot with an error indication, including after restart. A 304 updates the check time only;
+it cannot make old source evidence current. The worker accepts protocol major 8, limits the
+response to 4 MiB / 20,000 relay objects, rejects partial responses and preserves prior data
+on invalid JSON, protocol, transport or size failures. Conditional validators and hourly rate
+limits survive restart. The renderer does not add Tor markers to threat counts or arcs.
+
+Tor membership is infrastructure context, **not evidence of an attack**. Native macOS/Windows
+visual acceptance is separate from the shared-core tests; the Linux preview has no OSINT
+worker or source settings and does not expose this layer.
 
 ### SANS ISC / DShield
 

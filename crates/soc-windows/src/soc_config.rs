@@ -265,7 +265,7 @@ pub fn frame_width(width: u32, height: u32) -> u32 {
 
 pub fn inspection_label(body: &str) -> Option<String> {
     let value: serde_json::Value = serde_json::from_str(body).ok()?;
-    Some(format!(
+    let mut label = format!(
         "{} ({}) - {} malicious / {} suspicious / {} benign in {} minutes",
         value.get("name")?.as_str()?,
         value.get("code")?.as_str()?,
@@ -273,7 +273,26 @@ pub fn inspection_label(body: &str) -> Option<String> {
         value.get("suspicious")?.as_u64()?,
         value.get("benign")?.as_u64()?,
         value.get("window_minutes")?.as_u64()?
-    ))
+    );
+    if let Some(tor) = value.get("tor_relays").filter(|v| !v.is_null()) {
+        if let Some(count) = tor.get("count").and_then(|v| v.as_u64()) {
+            let published = tor
+                .get("published_utc")
+                .and_then(|v| v.as_str())
+                .unwrap_or("unknown");
+            let state = match (
+                tor.get("stale").and_then(|v| v.as_bool()).unwrap_or(true),
+                tor.get("error").and_then(|v| v.as_bool()).unwrap_or(false),
+            ) {
+                (true, true) => "stale, refresh error",
+                (true, false) => "stale",
+                (false, true) => "refresh error",
+                (false, false) => "recent",
+            };
+            label.push_str(&format!(" / {count} Tor exit relays (approx primary country; not attacks) / Onionoo {published} ({state})"));
+        }
+    }
+    Some(label)
 }
 
 #[cfg(test)]
@@ -309,6 +328,23 @@ mod tests {
         assert!(!accepted(&path, &key));
         fs::remove_file(path).unwrap();
     }
+    #[test]
+    fn relay_layer_toggle_survives_reload_without_changing_other_sources() {
+        let path = scratch("tor-relay-toggle.json");
+        let mut settings = Settings::default();
+        assert!(!settings.enabled_sources.iter().any(|id| id == "tor-relays"));
+        let original = settings.enabled_sources.clone();
+        settings.enabled_sources.push("tor-relays".into());
+        settings.save(&path).unwrap();
+        let (mut restored, error) = Settings::load(&path);
+        assert!(error.is_none());
+        assert_eq!(restored, settings);
+        restored.enabled_sources.retain(|id| id != "tor-relays");
+        restored.save(&path).unwrap();
+        assert_eq!(Settings::load(&path).0.enabled_sources, original);
+        fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn settings_roundtrip_reset_and_invalid_recovery() {
         let path = scratch("settings.json");

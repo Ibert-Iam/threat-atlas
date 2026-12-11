@@ -274,7 +274,10 @@ pub unsafe extern "C" fn ta_soc_set_intel(
     osint: *mut osint_ffi::OsintHandle,
 ) {
     if let (Some(s), Some(o)) = (session.as_mut(), osint.as_ref()) {
-        s.view.intel = osint_text::cards(&o.osint().view(), &o.osint().enabled(), feed::now_ms());
+        let data = o.osint().view();
+        let enabled = o.osint().enabled();
+        s.view.set_tor_layer(data.tor_layer(&enabled));
+        s.view.intel = osint_text::cards(&data, &enabled, feed::now_ms());
     }
 }
 #[no_mangle]

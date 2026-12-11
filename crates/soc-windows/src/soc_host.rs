@@ -594,7 +594,7 @@ fn show_sslbl(window: &Window, view: Option<&OsintView>) {
 }
 
 /// Sources that have a working integration in this build, in the order of the Settings menu.
-const LIVE_SOURCES: [threat_atlas_core::osint::Source; 14] = {
+const LIVE_SOURCES: [threat_atlas_core::osint::Source; 15] = {
     use threat_atlas_core::osint::Source::*;
     [
         CisaKev,
@@ -611,6 +611,7 @@ const LIVE_SOURCES: [threat_atlas_core::osint::Source; 14] = {
         ThreatFox,
         AbuseIpdb,
         CertStream,
+        TorRelays,
     ]
 };
 /// Menu ids of the API key entries: set at KEY_BASE_ID + 2 * n, remove at KEY_BASE_ID + 2 * n + 1.
@@ -1385,7 +1386,12 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                         let now = feed::now_ms();
                         if now.saturating_sub(intel_ms) >= 1000 {
                             intel_ms = now;
-                            view.intel = osint.as_ref().map_or_else(Vec::new, |o| threat_atlas_core::osint_text::cards(&o.view(), &o.enabled(), now));
+                            if let Some(o) = &osint {
+                                let data = o.view();
+                                let enabled = o.enabled();
+                                view.set_tor_layer(data.tor_layer(&enabled));
+                                view.intel = threat_atlas_core::osint_text::cards(&data, &enabled, now);
+                            }
                         }
                         rgba = view.draw(&snapshot, counts, radar_data.as_deref(), radar_received).to_vec();
                     }
