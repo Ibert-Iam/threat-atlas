@@ -344,7 +344,7 @@ struct CoreAtlasView: View {
         Button(globeOn ? "Flat map" : "Globe") { globeOn.toggle(); atlas.setGlobe(globeOn); hover = nil; focused = false }
             .keyboardShortcut("g", modifiers: [])
             .fixedSize()
-            .help("Switch between the flat map and the rotating globe (G). The flat map is the default; hover and click work on the flat map.")
+            .help("Switch between the flat map and the rotating globe (G). The flat map is the default; hover, click, severity and motion settings apply to the flat map only.")
     }
 
     /// Layout, Cloudflare layer, countries, focus and fullscreen.
