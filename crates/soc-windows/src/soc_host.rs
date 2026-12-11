@@ -745,7 +745,11 @@ fn menu(
             (2, "Mirror all displays (M)", settings.mirror_all_displays),
             (3, "Always on top (T)", settings.always_on_top),
             (4, "Freeze display (Space; feed continues)", paused),
-            (68, "Globe view (G; map filters and motion do not apply)", globe),
+            (
+                68,
+                "Globe view (G; map filters and motion do not apply)",
+                globe,
+            ),
             (5, "Realtime (R)", settings.motion == Motion::Realtime),
             (6, "Calm (C)", settings.motion == Motion::Calm),
             (7, "Still (S)", settings.motion == Motion::Still),
