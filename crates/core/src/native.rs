@@ -476,7 +476,7 @@ pub unsafe extern "C" fn ta_soc_drop(session: *mut SocSession) {
     }
 }
 
-/// Globe view session (Task 1033) for the desktop hosts: the same shared GreyNoise feed as the SOC map, drawn
+/// Globe view session (Task 1033) for the screensaver hosts (AtlasSOC Desktop keeps its flat map): the same shared GreyNoise feed as the SOC map, drawn
 /// as a rotating globe with its far side. Separate from `SocSession`, so the flat map is untouched.
 pub struct GlobeSession {
     feed: Arc<Feed>,
