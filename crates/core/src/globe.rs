@@ -481,8 +481,10 @@ impl GlobeView {
             "RECEIVED OBSERVATIONS, NOT CONFIRMED ATTACKS",
             MUTED,
         );
+        // Centred over the far-side globe.
+        let far_w = r.text_width(12, "FAR SIDE");
         r.text(
-            (far_c.0 - far_c.2) as i32,
+            far_c.0 as i32 - far_w / 2,
             (far_c.1 - far_c.2) as i32 - 22,
             12,
             "FAR SIDE",
