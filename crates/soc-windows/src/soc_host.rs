@@ -139,7 +139,8 @@ fn displays(
 }
 
 fn help(window: &Window) {
-    let text = "Right-click anywhere for settings.\n\nF11: fullscreen/windowed\nSpace: freeze/resume display (the shared feed continues)\nR / C / S: Realtime / Calm / Still animation\nL: Classic / Dashboard layout\n1 / 2 / 3: malicious / suspicious / benign visibility\nM: mirror all detected displays (one shared feed)\nT: always on top\nF1: this help\nEscape: leave fullscreen/mirroring, otherwise close\n\nLeft-click a country to focus; hover shows country details in the title.\nSettings save under LocalAppData/ThreatAtlasSOC. Reset settings never resets licence acceptance.\n\nOSINT: right-click > Known exploited (KEV + EPSS), Tor exit nodes, SANS ISC top ports, Refresh OSINT, OSINT sources / licences, or Look up IP from clipboard (Shodan InternetDB; click-only, asks first).
+    let text = "Right-click anywhere for settings.\n\nF11: fullscreen/windowed\nSpace: freeze/resume display (the shared feed continues)\nR / C / S: Realtime / Calm / Still animation\nL: Classic / Dashboard layout\n1 / 2 / 3: malicious / suspicious / benign visibility\nM: mirror all detected displays (one shared feed)\nT: always on top\nF1: this help\nEscape: leave fullscreen/mirroring, otherwise close\n\nLeft-click a country to focus; hover shows country details in the title.
+Screensaver focus: right-click, then Screensaver focus. Leave it blank for every arc, or type one country name or code. An unknown name shows every arc. It stays on this PC.\nSettings save under LocalAppData/ThreatAtlasSOC. Reset settings never resets licence acceptance.\n\nOSINT: right-click > Known exploited (KEV + EPSS), Tor exit nodes, SANS ISC top ports, Refresh OSINT, OSINT sources / licences, or Look up IP from clipboard (Shodan InternetDB; click-only, asks first).
 
 Cloudflare Radar (optional): right-click > Set Cloudflare Radar token (collection starts when it is saved); Collect Cloudflare Radar data pauses or resumes it. Past-day aggregate shares, at most one request every 15 minutes; the token stays in Windows Credential Manager. Right-click > How to get a Cloudflare token opens the step-by-step guide.\n\nGreyNoise live receipts, not unique attacks.\nMirroring is implemented; independent display roles/spanning and physical multimonitor acceptance remain pending. No sleep or lock settings are changed.
 
@@ -775,6 +776,7 @@ fn menu(
             ),
             (27, "How to get a Cloudflare token...", false),
             (28, "Viewer city...", false),
+            (29, "Screensaver focus...", false),
             (14, "Reset display settings", false),
             (15, "Controls and limitations (F1)", false),
             (57, "Support the project (voluntary tip on Ko-fi)...", false),
@@ -1279,6 +1281,27 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                             dirty = true;
                             if !settings.viewer_city.is_empty() && !known {
                                 info_box(&display.window, "Threat Atlas SOC", "No matching city, so the map has no marker.");
+                            }
+                        }
+                    }
+                    29 => {
+                        let shown = if threat_atlas_core::saver_config::focus_is_all(&settings.saver_focus) {
+                            String::new()
+                        } else {
+                            settings.saver_focus.clone()
+                        };
+                        if let Some(text) = crate::soc_radar::osint_keys::prompt_text(
+                            display.window.hwnd() as HWND,
+                            "Screensaver focus",
+                            "Type a country name or code in the User name box, for example Sweden or SE. Leave it blank for every arc. An unknown name shows every arc. It stays on this PC and is not sent anywhere. Leave the password empty.",
+                            &shown,
+                        ) {
+                            let focus = threat_atlas_core::saver_config::normalize_focus(&text);
+                            let unknown = !threat_atlas_core::saver_config::focus_is_all(&text) && focus == threat_atlas_core::saver_config::FOCUS_ALL;
+                            settings.saver_focus = focus;
+                            dirty = true;
+                            if unknown {
+                                info_box(&display.window, "Threat Atlas SOC", "No matching country, so the screensaver shows every arc.");
                             }
                         }
                     }
