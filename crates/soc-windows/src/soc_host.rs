@@ -21,6 +21,7 @@ use tao::{
 use threat_atlas_core::{
     feed::{self, Feed, State},
     osint_internetdb,
+    render::globe::GlobeView,
     render::soc::{Motion as CoreMotion, SocView, Theme as CoreTheme},
     HEIGHT,
 };
@@ -729,6 +730,7 @@ fn menu(
     window: &Window,
     settings: &Settings,
     paused: bool,
+    globe: bool,
     radar: Option<&Radar>,
     update: Option<&UpdateView>,
     _osint: Option<&OsintView>,
@@ -743,6 +745,11 @@ fn menu(
             (2, "Mirror all displays (M)", settings.mirror_all_displays),
             (3, "Always on top (T)", settings.always_on_top),
             (4, "Freeze display (Space; feed continues)", paused),
+            (
+                68,
+                "Globe view (G; map filters and motion do not apply)",
+                globe,
+            ),
             (5, "Realtime (R)", settings.motion == Motion::Realtime),
             (6, "Calm (C)", settings.motion == Motion::Calm),
             (7, "Still (S)", settings.motion == Motion::Still),
@@ -1193,6 +1200,8 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     ));
     let mut view = SocView::new();
     view.set_viewer_city(&settings.viewer_city);
+    // Globe view (Task 1033): a View toggle, off at every start; the flat map stays the default.
+    let mut globe: Option<GlobeView> = None;
     let mut intel_ms = 0u64;
     let offline = State::default();
     let mut paused = false;
@@ -1216,22 +1225,22 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     WindowEvent::CursorMoved { position, .. } => {
                         cursor = position;
                         let hover_radar = radar.as_ref().map_or((None, 0), Radar::data).0;
-                        let detail = frame_point(&display.window, position, view.width()).and_then(|(x, y)| view.inspect(x, y, hover_radar.as_deref())).and_then(|json| soc_config::inspection_label(&json));
+                        let detail = frame_point(&display.window, position, view.width()).filter(|_| globe.is_none()).and_then(|(x, y)| view.inspect(x, y, hover_radar.as_deref())).and_then(|json| soc_config::inspection_label(&json));
                         display.window.set_title(&format!("AtlasSOC {VERSION}/{BUILD} by Ibert Consulting · {} · {}", if smoke { "OFFLINE TEST - NO NETWORK" } else if paused { "DISPLAY FROZEN - FEED CONTINUES" } else { "right-click or F1: controls" }, detail.unwrap_or_default()));
                     }
                     WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Right, .. } => {
                         let osint_view = osint.as_ref().map(Osint::view);
-                        action = menu(&display.window, &settings, paused, radar.as_ref(), updater.as_ref().map(Updater::view).as_ref(), osint_view.as_ref());
+                        action = menu(&display.window, &settings, paused, globe.is_some(), radar.as_ref(), updater.as_ref().map(Updater::view).as_ref(), osint_view.as_ref());
                     }
                     WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Left, .. } => {
-                        if let Some((x, y)) = frame_point(&display.window, cursor, view.width()) {
+                        if let Some((x, y)) = frame_point(&display.window, cursor, view.width()).filter(|_| globe.is_none()) {
                             let hit = view.country_at(x, y);
                             view.options.focus = if view.options.focus == hit { None } else { hit };
                         }
                     }
                     WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !event.repeat => {
                         action = match event.physical_key {
-                            KeyCode::F11 => 1, KeyCode::KeyM => 2, KeyCode::KeyT => 3, KeyCode::Space => 4,
+                            KeyCode::F11 => 1, KeyCode::KeyG => 68, KeyCode::KeyM => 2, KeyCode::KeyT => 3, KeyCode::Space => 4,
                             KeyCode::KeyR => 5, KeyCode::KeyC => 6, KeyCode::KeyS => 7,
                             KeyCode::Digit1 => 8, KeyCode::Digit2 => 9, KeyCode::Digit3 => 10, KeyCode::F1 => 15,
                             KeyCode::KeyL => if settings.theme == Theme::Dashboard { 25 } else { 26 },
@@ -1251,6 +1260,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     2 => { settings.mirror_all_displays = !settings.mirror_all_displays; rebuild = true; }
                     3 => { settings.always_on_top = !settings.always_on_top; for w in &windows { w.window.set_always_on_top(settings.always_on_top); } }
                     4 => paused = !paused,
+                    68 => { view.options.focus = None; globe = if globe.is_some() { None } else { Some(GlobeView::new()) }; }
                     5 => settings.motion = Motion::Realtime, 6 => settings.motion = Motion::Calm, 7 => settings.motion = Motion::Still,
                     8..=10 => settings.severities[(action - 8) as usize] = !settings.severities[(action - 8) as usize],
                     11 => settings.fps = 5, 12 => settings.fps = 10, 13 => settings.fps = 20,
@@ -1387,7 +1397,17 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                             intel_ms = now;
                             view.intel = osint.as_ref().map_or_else(Vec::new, |o| threat_atlas_core::osint_text::cards(&o.view(), &o.enabled(), now));
                         }
-                        rgba = view.draw(&snapshot, counts, radar_data.as_deref(), radar_received).to_vec();
+                        rgba = if let Some(g) = globe.as_mut() {
+                            if let Some(first) = windows.first() {
+                                let size = first.window.inner_size();
+                                g.set_width(soc_config::frame_width(size.width, size.height));
+                            }
+                            let city_lon = threat_atlas_core::cities::place(&settings.viewer_city).map(|(_, lon)| lon);
+                            let viewer = threat_atlas_core::timezones::viewer_longitude(city_lon, threat_atlas_core::clock::local_offset_seconds());
+                            g.draw(&snapshot, viewer).to_vec()
+                        } else {
+                            view.draw(&snapshot, counts, radar_data.as_deref(), radar_received).to_vec()
+                        };
                     }
                     for window in &mut windows {
                         if let Err(error) = paint(window, &rgba, (rgba.len() / 4 / HEIGHT as usize) as u32) { show_error(&error.to_string()); *flow = ControlFlow::Exit; break; }

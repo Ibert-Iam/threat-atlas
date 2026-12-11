@@ -53,12 +53,26 @@ final class CoreAtlas {
     /// Frame size: 900 high; as wide as the view's shape needs (at least the standard 1440).
     private(set) var size = CGSize(width: 1440, height: 900)
     private let session = ta_soc_new()
+    /// Globe view session (Task 1033); nil while the flat map is shown, which is the default at every start.
+    private var globe: UnsafeMutableRawPointer?
     private var lastIntel = Date.distantPast
     private var handed: Date?            // receipt time of the Radar snapshot last given to the core
     private(set) var accepted = true     // false when the core rejected that snapshot
     private(set) var last: CGImage?
     private(set) var focused: Int32 = -1
-    deinit { ta_soc_drop(session) }
+    deinit { ta_soc_drop(session); if let globe { ta_globe_drop(globe) } }
+    var globeOn: Bool { globe != nil }
+    /// Switches between the flat map and the globe. Not remembered; the flat map is the default.
+    func setGlobe(_ on: Bool) {
+        if on, globe == nil {
+            globe = ta_globe_new()
+            focused = ta_soc_focus_at(session, -1, -1)   // drop any country focus while the globe shows
+        } else if !on, let g = globe {
+            ta_globe_drop(g); globe = nil
+            size.width = CGFloat(ta_soc_width(session))
+        }
+        last = nil
+    }
 
     func setOptions(severities: [Bool], motion: Motion) {
         let mask = severities.enumerated().reduce(UInt32(0)) { $0 | ($1.element ? 1 << UInt32($1.offset) : 0) }
@@ -78,15 +92,20 @@ final class CoreAtlas {
     /// size, the right-hand panels sit at the right edge and a top-countries column fills the rest.
     func fit(_ view: CGSize) {
         guard let session, view.width > 0, view.height > 0 else { return }
+        if let globe {
+            size.width = CGFloat(ta_globe_set_size(globe, UInt32(min(view.width, 16384)), UInt32(min(view.height, 16384))))
+            return
+        }
         // Steps of 8 px; at most 2160 (2.4:1, covers 21:9 ultrawide). Wider windows keep side margins
         // rather than an oversized countries column.
         let wanted = min(2160, UInt32((900 * view.width / view.height / 8).rounded() * 8))
         guard wanted != UInt32(size.width) else { return }
         size.width = CGFloat(ta_soc_set_width(session, max(1440, wanted)))
     }
-    func toggleFocus(at point: CGPoint) { focused = ta_soc_focus_at(session, Float(point.x), Float(point.y)) }
+    func toggleFocus(at point: CGPoint) { if globe == nil { focused = ta_soc_focus_at(session, Float(point.x), Float(point.y)) } }
     func clearFocus() { focused = ta_soc_focus_at(session, -1, -1) }
     func inspect(at point: CGPoint) -> CountryInfo? {
+        if globe != nil { return nil }   // hover details are flat-map only
         var buffer = [UInt8](repeating: 0, count: 8192)
         let count = ta_soc_inspect(session, Float(point.x), Float(point.y), &buffer, buffer.count)
         guard count > 0 else { return nil }
@@ -109,8 +128,11 @@ final class CoreAtlas {
             lastIntel = Date()
             ta_soc_set_intel(session, OsintController.shared.rawHandle)
         }
-        guard let pixels = ta_soc_frame(session) else { return nil }
-        let width = Int(ta_soc_width(session)), height = Int(ta_height())
+        let pixels: UnsafePointer<UInt8>?, width: Int
+        if let globe { pixels = ta_globe_frame(globe); width = Int(ta_globe_width(globe)) }
+        else { pixels = ta_soc_frame(session); width = Int(ta_soc_width(session)) }
+        let height = Int(ta_height())
+        guard let pixels else { return nil }
         // Copy now: the core reuses its buffer on the next frame.
         guard let provider = CGDataProvider(data: Data(bytes: pixels, count: width * height * 4) as CFData)
         else { return nil }
@@ -181,6 +203,7 @@ struct CoreAtlasView: View {
     @State private var motion = Motion.realtime
     @AppStorage("atlasSOC.layoutTheme") private var theme = LayoutTheme.classic
     @State private var paused = false
+    @State private var globeOn = false
     @State private var focused = false
     @State private var hover: CountryInfo?
     @State private var hoverAt = CGPoint.zero
@@ -318,6 +341,10 @@ struct CoreAtlasView: View {
         .pickerStyle(.segmented).frame(width: 230).labelsHidden()
         .help("Realtime (default): up to 40 arcs/s as records arrive. Calm: few slow arcs. Still: no arcs.")
         Button(paused ? "Resume" : "Pause") { paused.toggle() }.fixedSize()
+        Button(globeOn ? "Flat map" : "Globe") { globeOn.toggle(); atlas.setGlobe(globeOn); hover = nil; focused = false }
+            .keyboardShortcut("g", modifiers: [])
+            .fixedSize()
+            .help("Switch between the flat map and the rotating globe (G). The flat map is the default; hover, click, severity and motion settings apply to the flat map only.")
     }
 
     /// Layout, Cloudflare layer, countries, focus and fullscreen.
