@@ -488,15 +488,18 @@ impl GlobeView {
             "FAR SIDE",
             pal.muted,
         );
+        let front_label = format!(
+            "FRONT  CENTRE {:>5.1} {}",
+            centre.abs(),
+            if centre < 0. { "W" } else { "E" }
+        );
+        // Centred over the front globe.
+        let label_w = r.text_width(12, &front_label);
         r.text(
-            (front_c.0 - front_c.2) as i32,
+            front_c.0 as i32 - label_w / 2,
             (front_c.1 - front_c.2) as i32 - 24,
             12,
-            &format!(
-                "FRONT  CENTRE {:>5.1} {}",
-                centre.abs(),
-                if centre < 0. { "W" } else { "E" }
-            ),
+            &front_label,
             pal.muted,
         );
         // Hour of every 15-degree band on the equator of both globes, the viewer's band in gold.

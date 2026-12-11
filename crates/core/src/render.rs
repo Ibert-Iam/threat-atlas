@@ -909,6 +909,23 @@ impl Renderer {
                 .fill_path(&path, &p, FillRule::Winding, Transform::identity(), None);
         }
     }
+    /// Pixel width of `text` as `text` draws it (same glyphs, same 160-character limit).
+    fn text_width(&mut self, size: u16, text: &str) -> i32 {
+        let mut width = 0;
+        for ch in text.chars().take(160) {
+            let ch = if ch.is_ascii_graphic() || ch == ' ' {
+                ch
+            } else {
+                '?'
+            };
+            let (m, _) = self
+                .glyphs
+                .entry((ch, size))
+                .or_insert_with(|| self.font.rasterize(ch, size as f32));
+            width += m.advance_width.round() as i32;
+        }
+        width
+    }
     fn text(&mut self, x: i32, y: i32, size: u16, text: &str, c: [u8; 3]) {
         let mut pen = self.wx(x as f32) as i32;
         let (width, height) = self.size();
