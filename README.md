@@ -11,6 +11,18 @@ Native Rust SOC screensaver for macOS 12+ and Windows 10/11 x64. It draws a worl
 map, animated routes, receipt counters and a recent-observations log from the
 GreyNoise public threat-map feed. The header shows both UTC and the computer's local time, including its current UTC offset, using the operating system's timezone and daylight-saving rules. No embedded website, cookies, login or API key.
 
+## Quick start
+
+Download from the [v0.8.1 release](https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.8.1) (checksums: `ThreatAtlas-v0.8.1-SHA256SUMS.txt`).
+
+| OS | Get | Then |
+|---|---|---|
+| Windows 10/11 x64 | `ThreatAtlas-0.8.1-x64.msi` (unsigned; SmartScreen may warn) | Run it, open **Set up Threat Atlas**, choose the saver, Apply |
+| macOS 12+ | `ThreatAtlas-macOS-signed.zip` (Developer ID signed, notarised) | Extract, double-click `ThreatAtlasSOC.saver`, then pick it in System Settings → Screen Saver |
+| Linux x86_64 | `ThreatAtlas-Linux-0.8.1-x86_64.tar.gz` | Extract and start `AppRun` in the AppDir; windowed preview, no idle or lock integration ([Linux notes](https://github.com/Ibert-Iam/threat-atlas-saver/blob/main/docs/LINUX.md)) |
+
+Nothing to sign up for: no account, cookies or API key. Short answers: [FAQ](docs/FAQ.md). Full steps and older versions: [Install](#install).
+
 ## Maintainer
 
 Threat Atlas SOC and AtlasSOC Desktop are free and open source software under the [MIT licence](LICENSE), maintained by Robert Ibert ([Ibert Consulting](https://ibert.se)) in this repository, [github.com/ibert-ai/threat-atlas](https://github.com/ibert-ai/threat-atlas). Releases are published here and the software is free to use.
@@ -77,6 +89,10 @@ address you click.
 [source guide](docs/OSINT-SOURCES.md), [privacy policy](PRIVACY.md) and [what is still limited](docs/KNOWN-BUGS.md).
 It is superseded by AtlasSOC Desktop 0.8.0 (stable). Team Cymru ASN, MaxMind GeoLite2, RIPE RIS and
 Windows code signing are not in this release.
+
+## FAQ
+
+Short answers on data, privacy, licence, signing, Linux and updates: [docs/FAQ.md](docs/FAQ.md).
 
 ## Known bugs
 
