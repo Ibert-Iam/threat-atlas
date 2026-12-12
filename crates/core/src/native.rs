@@ -522,6 +522,31 @@ pub unsafe extern "C" fn ta_globe_set_size(
         session.view.width()
     })
 }
+/// Same severity mask and motion code as `ta_soc_set_options` (bit 0 malicious, 1 suspicious, 2 benign;
+/// motion 0 calm, 1 still, anything else realtime is 2): the globe honours the viewer's filter and motion choice.
+/// # Safety
+/// `session` must be null or a live pointer from ta_globe_new, used only on its owning UI thread.
+#[no_mangle]
+pub unsafe extern "C" fn ta_globe_set_options(
+    session: *mut GlobeSession,
+    severities: u32,
+    motion: u32,
+) {
+    if let Some(session) = session.as_mut() {
+        session.view.options = render::globe::GlobeOptions {
+            severities: [
+                severities & 1 != 0,
+                severities & 2 != 0,
+                severities & 4 != 0,
+            ],
+            motion: match motion {
+                1 => render::soc::Motion::Still,
+                2 => render::soc::Motion::Realtime,
+                _ => render::soc::Motion::Calm,
+            },
+        };
+    }
+}
 /// Current frame width (0 for null); the height is always ta_height().
 /// # Safety
 /// `session` must be null or a live pointer from ta_globe_new.
@@ -564,6 +589,9 @@ mod globe_session_tests {
             assert_eq!(ta_globe_set_size(session, 1920, 900), 1920);
             assert_eq!(ta_globe_width(session), 1920);
             assert!(!ta_globe_frame(session).is_null());
+            ta_globe_set_options(session, 0b101, 1);
+            assert_eq!((&*session).view.options.severities, [true, false, true]);
+            assert_eq!((&*session).view.options.motion, render::soc::Motion::Still);
             assert_eq!(ta_globe_set_size(session, 100, 900), 1440);
             ta_globe_drop(session);
             assert_eq!(ta_globe_width(std::ptr::null()), 0);
