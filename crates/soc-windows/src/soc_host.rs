@@ -139,8 +139,7 @@ fn displays(
 }
 
 fn help(window: &Window) {
-    let text = "Right-click anywhere for settings.\n\nF11: fullscreen/windowed\nSpace: freeze/resume display (the shared feed continues)\nR / C / S: Realtime / Calm / Still animation\nL: Classic / Dashboard layout\n1 / 2 / 3: malicious / suspicious / benign visibility\nM: mirror all detected displays (one shared feed)\nT: always on top\nF1: this help\nEscape: leave fullscreen/mirroring, otherwise close\n\nLeft-click a country to focus; hover shows country details in the title.
-Screensaver focus: right-click, then Screensaver focus. Leave it blank for every arc, or type one country name or code. An unknown name shows every arc. It stays on this PC.\nSettings save under LocalAppData/ThreatAtlasSOC. Reset settings never resets licence acceptance.\n\nOSINT: right-click > Known exploited (KEV + EPSS), Tor exit nodes, SANS ISC top ports, Refresh OSINT, OSINT sources / licences, or Look up IP from clipboard (Shodan InternetDB; click-only, asks first).
+    let text = "Right-click anywhere for settings.\n\nF11: fullscreen/windowed\nSpace: freeze/resume display (the shared feed continues)\nR / C / S: Realtime / Calm / Still animation\nL: Classic / Dashboard layout\n1 / 2 / 3: malicious / suspicious / benign visibility\nM: mirror all detected displays (one shared feed)\nT: always on top\nF1: this help\nEscape: leave fullscreen/mirroring, otherwise close\n\nLeft-click a country to focus; hover shows country details in the title.\n\nScreensaver focus: right-click, then Screensaver focus. Leave it blank for every arc, or type one country name or code. An unknown name shows every arc. It stays on this PC.\n\nSettings save under LocalAppData/ThreatAtlasSOC. Reset settings never resets licence acceptance.\n\nOSINT: right-click > Known exploited (KEV + EPSS), Tor exit nodes, SANS ISC top ports, Refresh OSINT, OSINT sources / licences, or Look up IP from clipboard (Shodan InternetDB; click-only, asks first).
 
 Cloudflare Radar (optional): right-click > Set Cloudflare Radar token (collection starts when it is saved); Collect Cloudflare Radar data pauses or resumes it. Past-day aggregate shares, at most one request every 15 minutes; the token stays in Windows Credential Manager. Right-click > How to get a Cloudflare token opens the step-by-step guide.\n\nGreyNoise live receipts, not unique attacks.\nMirroring is implemented; independent display roles/spanning and physical multimonitor acceptance remain pending. No sleep or lock settings are changed.
 
@@ -1297,11 +1296,14 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                             &shown,
                         ) {
                             let focus = threat_atlas_core::saver_config::normalize_focus(&text);
-                            let unknown = !threat_atlas_core::saver_config::focus_is_all(&text) && focus == threat_atlas_core::saver_config::FOCUS_ALL;
-                            settings.saver_focus = focus;
-                            dirty = true;
-                            if unknown {
-                                info_box(&display.window, "Threat Atlas SOC", "No matching country, so the screensaver shows every arc.");
+                            if focus != settings.saver_focus {
+                                let unknown = !threat_atlas_core::saver_config::focus_is_all(&text)
+                                    && focus == threat_atlas_core::saver_config::FOCUS_ALL;
+                                settings.saver_focus = focus;
+                                dirty = true;
+                                if unknown {
+                                    info_box(&display.window, "Threat Atlas SOC", "No matching country, so the screensaver shows every arc.");
+                                }
                             }
                         }
                     }

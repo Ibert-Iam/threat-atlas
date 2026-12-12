@@ -142,37 +142,44 @@ final class OsintController: ObservableObject {
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let focus = object["saver_focus"] as? String else { return "" }
         let trimmed = focus.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.compare("all", options: .caseInsensitive) == .orderedSame { return "" }
-        return String(trimmed.prefix(64))
+        if trimmed.compare("all", options: .caseInsensitive) == .orderedSame || trimmed.count > 64 { return "" }
+        return trimmed
     }
 
-    /// Saves the screensaver focus into settings.json. Blank, or the word all, shows every arc.
-    func setSaverFocus(_ text: String) {
-        let trimmed = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(64))
-        let focus = trimmed.compare("all", options: .caseInsensitive) == .orderedSame ? "" : trimmed
+    /// Saves the screensaver focus into settings.json. Blank, the word all, or more than 64 characters shows every arc.
+    /// Returns false when the file could not be written. The shown value changes only after a successful write.
+    @discardableResult
+    func setSaverFocus(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let focus = (trimmed.compare("all", options: .caseInsensitive) == .orderedSame || trimmed.count > 64) ? "" : trimmed
+        guard saveSaverFocus(focus) else { return false }
         saverFocus = focus
-        saveSaverFocus(focus)
+        return true
     }
 
-    private func saveSaverFocus(_ focus: String) {
+    private func saveSaverFocus(_ focus: String) -> Bool {
         let manager = FileManager.default
         let file = Self.settingsFile()
         let root = file.deletingLastPathComponent()
         var object: [String: Any] = [:]
         if manager.fileExists(atPath: file.path) {
             guard let existing = try? Data(contentsOf: file), existing.count <= 16384,
-                  let parsed = try? JSONSerialization.jsonObject(with: existing) as? [String: Any] else { return }
+                  let parsed = try? JSONSerialization.jsonObject(with: existing) as? [String: Any] else { return false }
             object = parsed
         }
         if focus.isEmpty { object.removeValue(forKey: "saver_focus") } else { object["saver_focus"] = focus }
         guard JSONSerialization.isValidJSONObject(object),
               let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
-              data.count <= 16384 else { return }
+              data.count <= 16384 else { return false }
         try? manager.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let temporary = root.appendingPathComponent(".settings-\(getpid()).tmp")
         try? manager.removeItem(at: temporary)
-        guard manager.createFile(atPath: temporary.path, contents: data, attributes: [.posixPermissions: 0o600]) else { return }
-        if rename(temporary.path, file.path) != 0 { try? manager.removeItem(at: temporary) }
+        guard manager.createFile(atPath: temporary.path, contents: data, attributes: [.posixPermissions: 0o600]) else { return false }
+        if rename(temporary.path, file.path) != 0 {
+            try? manager.removeItem(at: temporary)
+            return false
+        }
+        return true
     }
 
     private static func loadSources() -> [OsintSource] {

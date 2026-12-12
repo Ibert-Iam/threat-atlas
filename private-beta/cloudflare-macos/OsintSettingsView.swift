@@ -24,6 +24,7 @@ struct OsintSettingsView: View {
     @State private var watchText = OsintController.shared.watchDomains.joined(separator: ", ")
     @State private var cityText = OsintController.shared.viewerCity
     @State private var focusText = OsintController.shared.saverFocus
+    @State private var focusError = ""
     private var version: String {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
@@ -49,7 +50,17 @@ struct OsintSettingsView: View {
                 HStack {
                     TextField("All arcs", text: $focusText)
                         .textFieldStyle(.roundedBorder)
-                    Button("Save focus") { osint.setSaverFocus(focusText); focusText = osint.saverFocus }
+                    Button("Save focus") {
+                        if osint.setSaverFocus(focusText) {
+                            focusError = ""
+                            focusText = osint.saverFocus
+                        } else {
+                            focusError = "Could not save the screensaver focus."
+                        }
+                    }
+                }
+                if !focusError.isEmpty {
+                    Text(focusError).font(.caption).foregroundStyle(.red)
                 }
             }
             Section("Data sources") {
