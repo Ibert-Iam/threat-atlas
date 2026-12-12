@@ -55,6 +55,7 @@ final class CoreAtlas {
     private let session = ta_soc_new()
     /// Globe view session (Task 1033); nil while the flat map is shown, which is the default at every start.
     private var globe: UnsafeMutableRawPointer?
+    private var lastMask: UInt32 = 7, lastMotion: UInt32 = 2   // the controls' current choice, also handed to a new globe
     private var lastIntel = Date.distantPast
     private var handed: Date?            // receipt time of the Radar snapshot last given to the core
     private(set) var accepted = true     // false when the core rejected that snapshot
@@ -66,6 +67,7 @@ final class CoreAtlas {
     func setGlobe(_ on: Bool) {
         if on, globe == nil {
             globe = ta_globe_new()
+            if let globe { ta_globe_set_options(globe, lastMask, lastMotion) }
             focused = ta_soc_focus_at(session, -1, -1)   // drop any country focus while the globe shows
         } else if !on, let g = globe {
             ta_globe_drop(g); globe = nil
@@ -77,6 +79,8 @@ final class CoreAtlas {
     func setOptions(severities: [Bool], motion: Motion) {
         let mask = severities.enumerated().reduce(UInt32(0)) { $0 | ($1.element ? 1 << UInt32($1.offset) : 0) }
         ta_soc_set_options(session, mask, motion.rawValue)
+        lastMask = mask; lastMotion = motion.rawValue
+        if let globe { ta_globe_set_options(globe, mask, motion.rawValue) }
     }
     func setTheme(_ theme: LayoutTheme) { ta_soc_set_theme(session, UInt32(theme.rawValue)) }
     /// A city name from settings. Empty or unknown clears the marker. The text is not logged.
@@ -344,7 +348,7 @@ struct CoreAtlasView: View {
         Button(globeOn ? "Flat map" : "Globe") { globeOn.toggle(); atlas.setGlobe(globeOn); hover = nil; focused = false }
             .keyboardShortcut("g", modifiers: [])
             .fixedSize()
-            .help("Switch between the flat map and the rotating globe (G). The flat map is the default; hover, click, severity and motion settings apply to the flat map only.")
+            .help("Switch between the flat map and the rotating globe (G). The flat map is the default; severity and motion settings apply to both; hover and click work on the flat map only.")
     }
 
     /// Layout, Cloudflare layer, countries, focus and fullscreen.

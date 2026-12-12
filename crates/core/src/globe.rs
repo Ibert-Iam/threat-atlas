@@ -5,7 +5,7 @@
 //! How it stays cheap: every globe pixel is mapped back to the earth once (`Disc::new`), keeping only the
 //! parts that do not change while the globe turns. A frame then only adds the current centre longitude and reads
 //! one pixel of a prebuilt country-id image, so the cost is bounded by the disc size, never by the data.
-use super::soc::INFO;
+use super::soc::{Motion, INFO};
 use super::*;
 
 /// Narrowest globe frame (the same logical height as every SOC frame); wider windows get a wider frame.
@@ -302,7 +302,44 @@ fn wrap_deg(deg: f64) -> f64 {
     (deg + 180.).rem_euclid(360.) - 180.
 }
 
+/// What the viewer chose in the host's controls; the globe honours the same severity filter and motion mode as
+/// the flat map (Robert, 12 Dec 2026). Focus and Radar stay flat-map only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GlobeOptions {
+    pub severities: [bool; 3],
+    pub motion: Motion,
+}
+
+impl Default for GlobeOptions {
+    fn default() -> Self {
+        Self {
+            severities: [true; 3],
+            motion: Motion::Realtime,
+        }
+    }
+}
+
+/// Most arcs drawn at once in Calm motion (the most severe first).
+const CALM_MAX_ARCS: usize = 12;
+
+type ArcRow = ((f32, f32), (f32, f32), u64, usize);
+
+/// The arcs to draw: only the selected severities; none when Still; in Calm a few, most severe first.
+fn visible_arcs(mut rows: Vec<ArcRow>, options: GlobeOptions) -> Vec<ArcRow> {
+    rows.retain(|r| r.3 < 3 && options.severities[r.3]);
+    match options.motion {
+        Motion::Still => rows.clear(),
+        Motion::Calm => {
+            rows.sort_by_key(|r| (r.3, std::cmp::Reverse(r.2)));
+            rows.truncate(CALM_MAX_ARCS);
+        }
+        Motion::Realtime => {}
+    }
+    rows
+}
+
 pub struct GlobeView {
+    pub options: GlobeOptions,
     r: Renderer,
     raster: Raster,
     layout: Layout,
@@ -339,6 +376,7 @@ impl GlobeView {
         let far = Disc::new(layout.far, -TILT_DEG, w);
         let layer = r.pix.clone();
         Self {
+            options: GlobeOptions::default(),
             r,
             raster,
             layout,
@@ -359,6 +397,7 @@ impl GlobeView {
             return;
         }
         let start = self.start;
+        let options = self.options;
         let raster = std::mem::replace(
             &mut self.raster,
             Raster {
@@ -369,6 +408,7 @@ impl GlobeView {
         );
         let mut next = Self::sized(w, Some(raster));
         next.start = start;
+        next.options = options;
         *self = next;
     }
     /// One frame as RGBA bytes. `viewer_lon` is where the globe starts on its first frame.
@@ -376,7 +416,14 @@ impl GlobeView {
         let now = s.now_ms;
         let (start_ms, start_lon) = *self.start.get_or_insert((now, viewer_lon));
         let centre = centre_longitude(start_lon, now.saturating_sub(start_ms));
-        let classes = self.r.countries.classes(s);
+        let selected = self.options.severities;
+        let classes: Vec<_> = self
+            .r
+            .countries
+            .classes(s)
+            .into_iter()
+            .map(|c| c.filter(|c| *c < 3 && selected[*c]))
+            .collect();
         let step = (centre / REDRAW_STEP_DEG).floor() as i64;
         let key = (step, now / 60_000, classes);
         if self.key.as_ref() != Some(&key) {
@@ -415,12 +462,21 @@ impl GlobeView {
     }
     /// Great-circle arcs, lifted a little above the surface, on whichever globe shows them.
     fn draw_arcs(&mut self, now: u64, centre: f64) {
-        let Self { r, front, far, .. } = self;
-        let routes: Vec<_> = r
-            .routes
-            .iter()
-            .map(|x| (x.a, x.b, x.time, x.class))
-            .collect();
+        let Self {
+            r,
+            front,
+            far,
+            options,
+            ..
+        } = self;
+        let travelling = options.motion == Motion::Realtime;
+        let routes = visible_arcs(
+            r.routes
+                .iter()
+                .map(|x| (x.a, x.b, x.time, x.class))
+                .collect(),
+            *options,
+        );
         for (a, b, time, class) in routes {
             let age = now.saturating_sub(time) as f32 / 6000.;
             let c = r.pal.color(class);
@@ -445,10 +501,12 @@ impl GlobeView {
                         prev = None;
                     }
                 }
-                let (lon, lat, lift) = great_circle(a, b, f64::from((age * 3.).fract()));
-                let (x, y, z) = disc.project_lifted(lon, lat, centre, lift);
-                if z > 0. {
-                    r.dot(x, y, 3., c, 240);
+                if travelling {
+                    let (lon, lat, lift) = great_circle(a, b, f64::from((age * 3.).fract()));
+                    let (x, y, z) = disc.project_lifted(lon, lat, centre, lift);
+                    if z > 0. {
+                        r.dot(x, y, 3., c, 240);
+                    }
                 }
             }
         }
@@ -459,6 +517,7 @@ impl GlobeView {
             front,
             far,
             layout,
+            options,
             ..
         } = self;
         let (far_c, front_c, col_x) = (layout.far, layout.front, layout.col_x);
@@ -536,7 +595,14 @@ impl GlobeView {
         r.text(740, y, 10, "LOCAL HOUR PER TIME ZONE", pal.muted);
         // Recent observations.
         r.text(col_x, 150, 13, "RECENT OBSERVATIONS", INFO);
-        for (i, x) in s.recent.iter().rev().take(14).enumerate() {
+        for (i, x) in s
+            .recent
+            .iter()
+            .rev()
+            .filter(|x| options.severities[x.record.class().min(2)] && x.record.class() < 3)
+            .take(14)
+            .enumerate()
+        {
             let route = format!(
                 "{} > {}",
                 x.record.source.country.chars().take(14).collect::<String>(),
@@ -750,6 +816,44 @@ mod tests {
         );
         let again = view.draw(&snapshot, 10.).to_vec();
         assert_eq!(first, again, "same time and state give the same frame");
+    }
+
+    #[test]
+    fn severity_and_motion_choices_shape_the_arcs() {
+        let row = |class: usize, time: u64| ((0., 0.), (1., 1.), time, class);
+        let rows = vec![row(2, 1), row(0, 2), row(1, 3), row(0, 4)];
+        let all = GlobeOptions::default();
+        assert_eq!(visible_arcs(rows.clone(), all).len(), 4);
+        let no_benign = GlobeOptions {
+            severities: [true, true, false],
+            ..all
+        };
+        assert!(visible_arcs(rows.clone(), no_benign)
+            .iter()
+            .all(|r| r.3 < 2));
+        let still = GlobeOptions {
+            motion: Motion::Still,
+            ..all
+        };
+        assert!(visible_arcs(rows.clone(), still).is_empty());
+        let calm = GlobeOptions {
+            motion: Motion::Calm,
+            ..all
+        };
+        let many: Vec<_> = (0..40).map(|i| row(i % 3, i as u64)).collect();
+        let shown = visible_arcs(many, calm);
+        assert_eq!(shown.len(), CALM_MAX_ARCS);
+        assert!(shown.iter().all(|r| r.3 == 0), "most severe first");
+    }
+
+    #[test]
+    fn options_survive_a_resize() {
+        let mut view = GlobeView::new();
+        view.options.motion = Motion::Still;
+        view.options.severities = [false, true, true];
+        view.set_width(1920);
+        assert_eq!(view.options.motion, Motion::Still);
+        assert_eq!(view.options.severities, [false, true, true]);
     }
 
     #[test]

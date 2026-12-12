@@ -13,7 +13,7 @@ Usage: atlassoc [--smoke-test]
 Keys (window must have focus):
   R / C / S   Realtime / Calm / Still animation
   L           Classic / Dashboard layout
-  G           flat map / globe view (off at every start; click and hover work on the flat map)
+  G           flat map / globe view (off at every start; severity and motion apply to both, click and hover to the flat map)
   1 / 2 / 3   show or hide malicious / suspicious / benign
   Space       freeze or resume the display (the feed continues)
   F1 or H     print this help in the terminal
@@ -202,6 +202,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             };
             let rgba = match globe.as_mut() {
                 Some(g) => {
+                    g.options = threat_atlas_core::render::globe::GlobeOptions {
+                        severities: view.options.severities,
+                        motion: view.options.motion,
+                    };
                     let viewer = threat_atlas_core::timezones::viewer_longitude(
                         None,
                         threat_atlas_core::clock::local_offset_seconds(),
