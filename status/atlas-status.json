@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-13T01:00:34Z",
+  "generated_at": "2026-12-13T01:30:56Z",
   "project": {
     "name": "Threat Atlas",
     "repository_url": "https://github.com/Ibert-Iam/threat-atlas"
@@ -162,7 +162,7 @@
       "id": "krock",
       "name": "Krock Bot",
       "role": "Crew (Grok)",
-      "last_seen_at": "2026-12-13T00:01:11Z",
+      "last_seen_at": "2026-12-13T01:17:11Z",
       "state": "working",
       "credits": "unknown",
       "credits_checked_at": "2026-11-28T12:50:20Z",
