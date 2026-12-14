@@ -599,7 +599,7 @@ impl GlobeView {
             .recent
             .iter()
             .rev()
-            .filter(|x| options.severities[x.record.class().min(2)] && x.record.class() < 3)
+            .filter(|x| x.record.class() < 3 && options.severities[x.record.class()])
             .take(14)
             .enumerate()
         {

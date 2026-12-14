@@ -523,7 +523,7 @@ pub unsafe extern "C" fn ta_globe_set_size(
     })
 }
 /// Same severity mask and motion code as `ta_soc_set_options` (bit 0 malicious, 1 suspicious, 2 benign;
-/// motion 0 calm, 1 still, anything else realtime is 2): the globe honours the viewer's filter and motion choice.
+/// motion 1 still, 2 realtime, anything else calm): the globe honours the viewer's filter and motion choice.
 /// # Safety
 /// `session` must be null or a live pointer from ta_globe_new, used only on its owning UI thread.
 #[no_mangle]
