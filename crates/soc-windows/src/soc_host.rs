@@ -745,11 +745,7 @@ fn menu(
             (2, "Mirror all displays (M)", settings.mirror_all_displays),
             (3, "Always on top (T)", settings.always_on_top),
             (4, "Freeze display (Space; feed continues)", paused),
-            (
-                68,
-                "Globe view (G; map filters and motion do not apply)",
-                globe,
-            ),
+            (68, "Globe view (G)", globe),
             (5, "Realtime (R)", settings.motion == Motion::Realtime),
             (6, "Calm (C)", settings.motion == Motion::Calm),
             (7, "Still (S)", settings.motion == Motion::Still),
@@ -1403,6 +1399,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                                 g.set_width(soc_config::frame_width(size.width, size.height));
                             }
                             let city_lon = threat_atlas_core::cities::place(&settings.viewer_city).map(|(_, lon)| lon);
+                            g.options = threat_atlas_core::render::globe::GlobeOptions { severities: settings.severities, motion: view.options.motion };
                             let viewer = threat_atlas_core::timezones::viewer_longitude(city_lon, threat_atlas_core::clock::local_offset_seconds());
                             g.draw(&snapshot, viewer).to_vec()
                         } else {
