@@ -590,8 +590,9 @@ mod globe_session_tests {
             assert_eq!(ta_globe_width(session), 1920);
             assert!(!ta_globe_frame(session).is_null());
             ta_globe_set_options(session, 0b101, 1);
-            assert_eq!((&*session).view.options.severities, [true, false, true]);
-            assert_eq!((&*session).view.options.motion, render::soc::Motion::Still);
+            let options = session.as_ref().expect("live session").view.options;
+            assert_eq!(options.severities, [true, false, true]);
+            assert_eq!(options.motion, render::soc::Motion::Still);
             assert_eq!(ta_globe_set_size(session, 100, 900), 1440);
             ta_globe_drop(session);
             assert_eq!(ta_globe_width(std::ptr::null()), 0);
