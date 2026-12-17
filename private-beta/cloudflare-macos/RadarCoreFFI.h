@@ -38,6 +38,8 @@ void ta_soc_drop(void *session);
 // Frame width follows the view's shape (1440 to 2160, 900 high); returns the width in use (0 for NULL).
 void *ta_globe_new(void);
 uint32_t ta_globe_set_size(void *session, uint32_t width, uint32_t height);
+// Same severity mask and motion code as ta_soc_set_options (motion: 0 calm, 1 still, 2 realtime).
+void ta_globe_set_options(void *session, uint32_t severities, uint32_t motion);
 uint32_t ta_globe_width(const void *session);
 const uint8_t *ta_globe_frame(void *session);
 void ta_globe_drop(void *session);

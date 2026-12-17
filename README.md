@@ -11,6 +11,8 @@ Native Rust SOC screensaver for macOS 12+ and Windows 10/11 x64. It draws a worl
 map, animated routes, receipt counters and a recent-observations log from the
 GreyNoise public threat-map feed. The header shows both UTC and the computer's local time, including its current UTC offset, using the operating system's timezone and daylight-saving rules. No embedded website, cookies, login or API key.
 
+<p align="center"><a href="https://ibert.se/AtlasSOC/globe/"><img src="assets/readme/web-globe-live.jpg" alt="AtlasSOC web globe: a rotating globe and its far side with live GreyNoise observations" width="720"></a><br><sub>Live capture of the <a href="https://ibert.se/AtlasSOC/globe/">web globe preview</a> (11 December 2026): received observations from the GreyNoise public feed, not confirmed attacks.</sub></p>
+
 ## Quick start
 
 Download from the [v0.8.1 release](https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.8.1) (checksums: `ThreatAtlas-v0.8.1-SHA256SUMS.txt`).

@@ -126,6 +126,8 @@ pub(crate) fn redirect_target(
 }
 
 fn tls_config() -> Arc<rustls::ClientConfig> {
+    // rustls 0.23.48 deprecates the ring provider (no post-quantum). Kept on purpose, decision A (Robert, 15 Dec #227); revisit after launch.
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let mut roots = rustls::RootCertStore::empty();
     roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
