@@ -131,11 +131,10 @@ fn tls_config() -> Arc<rustls::ClientConfig> {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let mut roots = rustls::RootCertStore::empty();
     roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    Arc::new(
-        rustls::ClientConfig::builder()
-            .with_root_certificates(roots)
-            .with_no_client_auth(),
-    )
+    // rustls 0.23.49 deprecates builder() too; same decision A, same provider.
+    #[allow(deprecated)]
+    let builder = rustls::ClientConfig::builder();
+    Arc::new(builder.with_root_certificates(roots).with_no_client_auth())
 }
 
 fn connect(host: &str) -> Option<TcpStream> {
