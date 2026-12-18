@@ -27,6 +27,14 @@ fn country_aliases() -> &'static HashMap<String, usize> {
     static ALIASES: OnceLock<HashMap<String, usize>> = OnceLock::new();
     ALIASES.get_or_init(|| CountryMap::new().aliases)
 }
+/// Bundled country index for a name, ISO code or known alias. Empty and unknown names are `None`.
+pub(crate) fn index_of(name: &str) -> Option<usize> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    country_aliases().get(&key(trimmed)).copied()
+}
 /// At most three receipt timestamps per bundled country, independent of traffic volume.
 #[derive(Default)]
 pub struct Activity {

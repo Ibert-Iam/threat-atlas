@@ -99,6 +99,14 @@ pub struct Settings {
     /// The text is not logged.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub viewer_city: String,
+    /// Screensaver focus. `"all"` shows every arc. A country name or code shows only that country's arcs.
+    /// Omitted while it is all arcs, so earlier builds still read the file. The text is not logged.
+    #[serde(skip_serializing_if = "saver_focus_is_default")]
+    pub saver_focus: String,
+}
+
+fn saver_focus_is_default(value: &str) -> bool {
+    threat_atlas_core::saver_config::focus_is_all(value)
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -119,6 +127,7 @@ impl Default for Settings {
             saver_dismiss: SaverDismiss::Any,
             update_channel: crate::soc_updates::UpdateChannel::Build,
             viewer_city: String::new(),
+            saver_focus: threat_atlas_core::saver_config::FOCUS_ALL.to_owned(),
         }
     }
 }
@@ -132,7 +141,11 @@ impl Settings {
     pub fn load(path: &Path) -> (Self, Option<String>) {
         match read_bounded(path) {
             Ok(bytes) => match serde_json::from_slice::<Self>(&bytes) {
-                Ok(value) if value.validate() => (value, None),
+                Ok(mut value) if value.validate() => {
+                    value.saver_focus =
+                        threat_atlas_core::saver_config::normalize_focus(&value.saver_focus);
+                    (value, None)
+                }
                 _ => (Self::default(), Some("Invalid settings; using defaults. Original file preserved until you save a change.".into())),
             },
             Err(error) if error.kind() == io::ErrorKind::NotFound => (Self::default(), None),
@@ -147,6 +160,25 @@ impl Settings {
             ));
         }
         write_atomic(path, &serde_json::to_vec_pretty(self)?)
+    }
+
+    /// Write the settings file. On failure, `saver_focus` is put back to the last committed
+    /// value and that committed value is left as it was. Other fields stay in memory.
+    pub fn save_keeping_committed_focus(
+        &mut self,
+        path: &Path,
+        committed_focus: &mut String,
+    ) -> io::Result<()> {
+        match self.save(path) {
+            Ok(()) => {
+                *committed_focus = self.saver_focus.clone();
+                Ok(())
+            }
+            Err(error) => {
+                self.saver_focus = committed_focus.clone();
+                Err(error)
+            }
+        }
     }
 }
 
@@ -426,6 +458,77 @@ mod tests {
         assert_eq!(Settings::load(&path).0.viewer_city, "Stockholm");
         assert_eq!(SaverSettings::load(&path).viewer_city, "Stockholm");
         fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn saver_focus_is_omitted_until_a_country_is_set() {
+        use threat_atlas_core::saver_config::{SaverSettings, FOCUS_ALL};
+        let path = scratch("saver-focus.json");
+        Settings::default().save(&path).unwrap();
+        let saved = fs::read_to_string(&path).unwrap();
+        assert!(!saved.contains("saver_focus"));
+        assert_eq!(SaverSettings::load(&path).saver_focus, FOCUS_ALL);
+        let sweden = Settings {
+            saver_focus: "Sweden".into(),
+            ..Settings::default()
+        };
+        sweden.save(&path).unwrap();
+        assert!(fs::read_to_string(&path)
+            .unwrap()
+            .contains(r#""saver_focus": "Sweden""#));
+        assert_eq!(Settings::load(&path).0.saver_focus, "Sweden");
+        assert_eq!(SaverSettings::load(&path).saver_focus, "Sweden");
+        let code = Settings {
+            saver_focus: "SE".into(),
+            ..Settings::default()
+        };
+        code.save(&path).unwrap();
+        assert_eq!(Settings::load(&path).0.saver_focus, "SE");
+        let mut unknown: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        unknown["saver_focus"] = serde_json::json!("Narnia");
+        fs::write(&path, serde_json::to_vec_pretty(&unknown).unwrap()).unwrap();
+        let (loaded, warning) = Settings::load(&path);
+        assert_eq!(warning, None);
+        assert_eq!(loaded.saver_focus, FOCUS_ALL);
+        assert_eq!(SaverSettings::load(&path).saver_focus, FOCUS_ALL);
+        assert_eq!(loaded.enabled_sources, Settings::default().enabled_sources);
+        fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn failed_focus_save_keeps_the_committed_focus_and_other_fields() {
+        let path = scratch("saver-focus-ok.json");
+        let mut settings = Settings {
+            saver_focus: "Sweden".into(),
+            viewer_city: "Stockholm".into(),
+            ..Settings::default()
+        };
+        let mut committed = settings.saver_focus.clone();
+        settings
+            .save_keeping_committed_focus(&path, &mut committed)
+            .unwrap();
+        assert_eq!(committed, "Sweden");
+        assert!(fs::read_to_string(&path)
+            .unwrap()
+            .contains(r#""saver_focus": "Sweden""#));
+        // A later edit that cannot be written must not replace the committed focus.
+        // The destination is a directory, so the rename fails. The scratch file above stays.
+        settings.saver_focus = "Norway".into();
+        settings.viewer_city = "Oslo".into();
+        let blocked = scratch("saver-focus-blocked.json");
+        fs::create_dir_all(&blocked).unwrap();
+        let error = settings
+            .save_keeping_committed_focus(&blocked, &mut committed)
+            .unwrap_err();
+        assert!(!error.to_string().is_empty());
+        assert_eq!(settings.saver_focus, "Sweden");
+        assert_eq!(committed, "Sweden");
+        assert_eq!(settings.viewer_city, "Oslo");
+        assert!(fs::read_to_string(&path)
+            .unwrap()
+            .contains(r#""saver_focus": "Sweden""#));
+        assert!(!fs::read_to_string(&path).unwrap().contains("Norway"));
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_dir_all(&blocked);
     }
     #[test]
     fn scaled_laptop_frames_stay_inside_the_window() {

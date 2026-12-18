@@ -23,6 +23,8 @@ struct OsintSettingsView: View {
     @State private var confirmAbuse: String?
     @State private var watchText = OsintController.shared.watchDomains.joined(separator: ", ")
     @State private var cityText = OsintController.shared.viewerCity
+    @State private var focusText = OsintController.shared.saverFocus
+    @State private var focusError = ""
     private var version: String {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
@@ -42,6 +44,23 @@ struct OsintSettingsView: View {
                     TextField("Stockholm", text: $cityText)
                         .textFieldStyle(.roundedBorder)
                     Button("Save city") { osint.setViewerCity(cityText); cityText = osint.viewerCity }
+                }
+                Text("Screensaver focus. Leave this blank for every arc, or type one country (Sweden or SE) to show only its arcs. An unknown name shows every arc. It stays on this Mac and is not sent anywhere.")
+                    .font(.callout).foregroundStyle(.secondary)
+                HStack {
+                    TextField("All arcs", text: $focusText)
+                        .textFieldStyle(.roundedBorder)
+                    Button("Save focus") {
+                        if osint.setSaverFocus(focusText) {
+                            focusError = ""
+                            focusText = osint.saverFocus
+                        } else {
+                            focusError = "Could not save the screensaver focus."
+                        }
+                    }
+                }
+                if !focusError.isEmpty {
+                    Text(focusError).font(.caption).foregroundStyle(.red)
                 }
             }
             Section("Data sources") {

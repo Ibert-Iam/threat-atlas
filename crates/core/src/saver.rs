@@ -1,51 +1,19 @@
 //! Non-interactive AtlasSOC view for screensaver hosts (ATLAS-SAVER-PARITY-001, package SP1).
 //!
 //! It reuses the SOC renderer (`render::soc::SocView`): the same map, arcs, countries, rotating OSINT
-//! cards and ports block. A screensaver has no mouse or keyboard, so what a click does in AtlasSOC
-//! (focus a country) becomes a timed rotation here. Decisions of 16 November 2026: no Cloudflare Radar in
-//! the saver (D2), settings are read from the shared settings (D4), the existing `Session` stays as it is.
+//! cards and ports block. A screensaver has no mouse or keyboard. Focus comes from the `saver_focus`
+//! setting: all arcs, or one country, the same filter as an AtlasSOC click. Decisions of 16 November 2026:
+//! no Cloudflare Radar in the saver (D2), settings are read from the shared settings (D4), the existing
+//! `Session` stays as it is. The timed country rotation was removed on 11 Dec 2026.
 
 use crate::{
     feed::{self, Feed, Snapshot},
     osint_ffi::OsintHandle,
     osint_text,
     render::soc::{IntelCard, Motion, SocView, Theme},
+    saver_config::{self, FOCUS_ALL},
 };
 use std::sync::Arc;
-
-/// How long one country (or the overview) stays in focus before the next one.
-pub const FOCUS_HOLD_MS: u64 = 20_000;
-/// How many of the busiest countries take part in the rotation.
-pub const FOCUS_COUNTRIES: usize = 5;
-
-/// The busiest countries by total count, most active first; ties go to the lower index so the order is
-/// the same on every run.
-pub fn ranked_countries(counts: &[(usize, [u64; 3])]) -> Vec<usize> {
-    let mut all: Vec<(usize, u64)> = counts
-        .iter()
-        .map(|(country, c)| (*country, c.iter().sum::<u64>()))
-        .filter(|(_, total)| *total > 0)
-        .collect();
-    all.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-    all.into_iter()
-        .take(FOCUS_COUNTRIES)
-        .map(|(country, _)| country)
-        .collect()
-}
-
-/// Focus for the moment `now_ms`: the first slot is the whole-world overview, then each ranked country in
-/// turn. With no ranked country the answer is always the overview.
-pub fn focus_for(now_ms: u64, ranked: &[usize]) -> Option<usize> {
-    if ranked.is_empty() {
-        return None;
-    }
-    let slot = (now_ms / FOCUS_HOLD_MS) as usize % (ranked.len() + 1);
-    if slot == 0 {
-        None
-    } else {
-        Some(ranked[slot - 1])
-    }
-}
 
 /// Fixed options for a screensaver: realtime motion, every severity, the classic layout, no Radar.
 fn apply_saver_options(view: &mut SocView) {
@@ -71,13 +39,8 @@ pub fn frame_width_for_window(width: u32, height: u32) -> u32 {
 pub struct SaverSession {
     feed: Arc<Feed>,
     view: SocView,
-    /// Monotonic start of the session; the focus rotation counts from here so it always opens on the overview
-    /// and a system clock change cannot move it.
+    /// Monotonic start of the session. Hosts call `frame`; tests pass an elapsed time to `draw_at`.
     started: std::time::Instant,
-    /// The rotation slot the held focus was chosen for, and that focus. The ranking is read only when a new
-    /// slot starts, so the focus never changes in the middle of a slot.
-    slot: Option<u64>,
-    held_focus: Option<usize>,
 }
 impl Default for SaverSession {
     fn default() -> Self {
@@ -92,14 +55,22 @@ impl SaverSession {
             feed: Feed::shared(),
             view,
             started: std::time::Instant::now(),
-            slot: None,
-            held_focus: None,
         }
     }
     /// A typed city from AtlasSOC settings. The first bundled match is the marker; anything else clears it.
     /// The text is not logged.
     pub fn set_viewer_city(&mut self, typed: &str) {
         self.view.set_viewer_city(typed);
+    }
+    /// Screensaver focus from AtlasSOC settings. `"all"`, blank or an unknown name shows every arc.
+    /// A known country name or code shows only that country's arcs. The text is not logged.
+    pub fn set_focus(&mut self, typed: &str) {
+        let focus = saver_config::normalize_focus(typed);
+        self.view.options.focus = if focus == FOCUS_ALL {
+            None
+        } else {
+            crate::countries::index_of(&focus)
+        };
     }
     /// Replace the OSINT cards (an empty list keeps the plain layout).
     pub fn set_cards(&mut self, cards: Vec<IntelCard>) {
@@ -113,21 +84,14 @@ impl SaverSession {
             feed::now_ms(),
         ));
     }
-    /// Draw one frame, `elapsed_ms` after the session started (monotonic). Hosts call `frame`; this exists so the
-    /// drawing and the rotation can be tested without a live feed or a real clock.
+    /// Draw one frame. `elapsed_ms` is the session clock the host would have reached; focus does not use it.
+    /// Hosts call `frame`; this exists so drawing can be tested without a live feed or a real clock.
     pub fn draw_at(
         &mut self,
-        elapsed_ms: u64,
+        _elapsed_ms: u64,
         snapshot: &Snapshot,
         counts: (Vec<(usize, [u64; 3])>, [u64; 3]),
     ) -> &[u8] {
-        let slot = elapsed_ms / FOCUS_HOLD_MS;
-        if self.slot != Some(slot) {
-            let ranked = ranked_countries(&counts.0);
-            self.held_focus = focus_for(slot * FOCUS_HOLD_MS, &ranked);
-            self.slot = Some(slot);
-        }
-        self.view.options.focus = self.held_focus;
         self.view.draw(snapshot, counts, None, 0)
     }
     pub fn frame(&mut self) -> &[u8] {
@@ -178,6 +142,26 @@ pub unsafe extern "C" fn ta_saver_set_viewer_city(
         std::ffi::CStr::from_ptr(city).to_str().unwrap_or("")
     };
     session.set_viewer_city(text);
+}
+/// Place or clear the screensaver focus. Null, empty, `"all"` and unknown names show every arc.
+/// A known country name or code shows only that country's arcs. The text is not logged.
+/// # Safety
+/// `session` must be null or a live pointer from `ta_saver_new`. `focus` must be null or a valid
+/// NUL-terminated string. Same thread as every other `ta_saver_*` call on this session.
+#[no_mangle]
+pub unsafe extern "C" fn ta_saver_set_focus(
+    session: *mut SaverSession,
+    focus: *const std::ffi::c_char,
+) {
+    let Some(session) = session.as_mut() else {
+        return;
+    };
+    let text = if focus.is_null() {
+        ""
+    } else {
+        std::ffi::CStr::from_ptr(focus).to_str().unwrap_or("")
+    };
+    session.set_focus(text);
 }
 /// Pulls the current OSINT cards from the worker into the view. Call about once a second.
 /// # Safety
@@ -247,41 +231,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ranking_orders_by_total_then_index_and_drops_empty_countries() {
-        let counts = vec![
-            (7, [1, 0, 0]),
-            (3, [2, 2, 0]),
-            (9, [0, 0, 0]),
-            (5, [4, 0, 0]),
-            (1, [4, 0, 0]),
-        ];
-        assert_eq!(ranked_countries(&counts), vec![1, 3, 5, 7]);
-    }
-
-    #[test]
-    fn ranking_keeps_only_the_busiest_few() {
-        let counts: Vec<(usize, [u64; 3])> = (0..20).map(|i| (i, [20 - i as u64, 0, 0])).collect();
-        let ranked = ranked_countries(&counts);
-        assert_eq!(ranked.len(), FOCUS_COUNTRIES);
-        assert_eq!(ranked, vec![0, 1, 2, 3, 4]);
-    }
-
-    #[test]
-    fn rotation_starts_with_the_overview_then_walks_the_ranking_and_wraps() {
-        let ranked = [4, 8];
-        assert_eq!(focus_for(0, &ranked), None);
-        assert_eq!(focus_for(FOCUS_HOLD_MS - 1, &ranked), None);
-        assert_eq!(focus_for(FOCUS_HOLD_MS, &ranked), Some(4));
-        assert_eq!(focus_for(2 * FOCUS_HOLD_MS, &ranked), Some(8));
-        assert_eq!(focus_for(3 * FOCUS_HOLD_MS, &ranked), None);
-        assert_eq!(focus_for(4 * FOCUS_HOLD_MS, &ranked), Some(4));
-    }
-
-    #[test]
-    fn rotation_without_countries_is_always_the_overview() {
-        for t in [0, 1, FOCUS_HOLD_MS, 10 * FOCUS_HOLD_MS, u64::MAX] {
-            assert_eq!(focus_for(t, &[]), None);
+    fn focus_applies_a_known_country_and_clears_for_all_or_unknown() {
+        let mut session = SaverSession::new();
+        assert_eq!(session.options().focus, None);
+        session.set_focus("SE");
+        let sweden = session.options().focus;
+        assert!(sweden.is_some());
+        session.set_focus("Sweden");
+        assert_eq!(session.options().focus, sweden);
+        for clear in ["all", " ALL ", "", "no such country"] {
+            session.set_focus("SE");
+            session.set_focus(clear);
+            assert_eq!(session.options().focus, None, "{clear}");
         }
+        session.set_focus("SE");
+        let snap = feed::State::default().snapshot(0);
+        let counts = (vec![(2, [5, 0, 0])], [5, 0, 0]);
+        session.draw_at(0, &snap, counts.clone());
+        session.draw_at(60_000, &snap, counts);
+        assert_eq!(session.options().focus, sweden);
+    }
+
+    #[test]
+    fn c_api_null_session_is_ignored_and_null_text_clears_focus() {
+        let mut session = SaverSession::new();
+        session.set_focus("SE");
+        let raw = &mut session as *mut SaverSession;
+        unsafe {
+            ta_saver_set_focus(std::ptr::null_mut(), std::ptr::null());
+            ta_saver_set_focus(raw, std::ptr::null());
+        }
+        assert_eq!(session.options().focus, None);
+        let text = std::ffi::CString::new("SE").unwrap();
+        unsafe { ta_saver_set_focus(raw, text.as_ptr()) };
+        assert!(session.options().focus.is_some());
     }
 
     #[test]
@@ -301,28 +284,17 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_is_drawn_and_the_focus_is_held_for_the_whole_slot() {
+    fn a_frame_is_drawn_without_changing_focus() {
         let mut session = SaverSession::new();
-        let a_first = (vec![(2, [5, 0, 0]), (6, [3, 0, 0])], [8, 0, 0]);
-        let b_first = (vec![(2, [3, 0, 0]), (6, [5, 0, 0])], [8, 0, 0]);
+        let counts = (vec![(2, [5, 0, 0]), (6, [3, 0, 0])], [8, 0, 0]);
         let snap = feed::State::default().snapshot(0);
-        let len = session.draw_at(0, &snap, a_first.clone()).len();
+        let len = session.draw_at(0, &snap, counts.clone()).len();
         assert_eq!(len, session.width() as usize * 900 * 4);
-        assert_eq!(
-            session.options().focus,
-            None,
-            "starts on the world overview"
-        );
-        session.draw_at(FOCUS_HOLD_MS, &snap, a_first.clone());
-        assert_eq!(session.options().focus, Some(2));
-        // The ranking flips mid-slot: the focus stays until the slot ends.
-        session.draw_at(FOCUS_HOLD_MS + FOCUS_HOLD_MS - 1, &snap, b_first.clone());
-        assert_eq!(session.options().focus, Some(2));
-        // Next slot: re-ranked with the new order, so the next ranked country (A > B flipped) is chosen.
-        session.draw_at(2 * FOCUS_HOLD_MS, &snap, b_first);
-        assert_eq!(session.options().focus, Some(2));
-        session.draw_at(3 * FOCUS_HOLD_MS, &snap, a_first);
         assert_eq!(session.options().focus, None);
+        session.set_focus("SE");
+        let sweden = session.options().focus;
+        session.draw_at(20_000, &snap, counts);
+        assert_eq!(session.options().focus, sweden);
     }
 
     #[test]

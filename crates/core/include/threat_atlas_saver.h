@@ -34,6 +34,9 @@ uint32_t ta_saver_fit(TaSaverSession *session, uint32_t frame_width);
 void ta_saver_set_intel(TaSaverSession *session, TaOsintHandle *osint);
 /* City name for the map marker. NULL, empty or unknown clears it. The text is not logged. */
 void ta_saver_set_viewer_city(TaSaverSession *session, const char *city);
+/* Screensaver focus. NULL, empty, "all" or an unknown name shows every arc. A country name or code
+ * shows only that country's arcs. The text is not logged. */
+void ta_saver_set_focus(TaSaverSession *session, const char *focus);
 const uint8_t *ta_saver_frame(TaSaverSession *session); /* RGBA, width*900*4 bytes; NULL on failure */
 void ta_saver_drop(TaSaverSession *session);
 
