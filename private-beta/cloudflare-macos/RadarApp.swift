@@ -27,13 +27,15 @@ struct RadarView: View {
     @State private var showExitHint = false
     /// The window this view lives in. Fullscreen state is read from it, not only from notifications.
     @State private var hostWindow: NSWindow?
+    /// True from willExitFullScreen until the window is out of fullscreen; resizes during the exit animation are ignored.
+    @State private var exitingFullScreen = false
     /// Clamped to the current screen so a 1000×760 floor cannot extend past the work area.
     @State private var minimum = CGSize(width: WindowMinimum.preferredWidth, height: WindowMinimum.preferredHeight)
     private let timer = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
-    /// True for notifications from this view's own window, or from any window until it is known.
+    /// True only for notifications from this view's own window. Until that window is known, none count.
     private func isHostWindow(_ note: Notification) -> Bool {
-        guard let host = hostWindow else { return true }
+        guard let host = hostWindow else { return false }
         return (note.object as? NSWindow) === host
     }
 
@@ -99,7 +101,7 @@ struct RadarView: View {
         .background(WindowReader(window: $hostWindow))
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
             guard isHostWindow(note) else { return }
-            fullScreen = true
+            fullScreen = true; exitingFullScreen = false
             withAnimation { showExitHint = true }
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { withAnimation { showExitHint = false } }
         }
@@ -107,16 +109,21 @@ struct RadarView: View {
         // lands during the transition, which left the toolbar hidden until a second Esc.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
             guard isHostWindow(note) else { return }
-            fullScreen = false; showExitHint = false
+            fullScreen = false; showExitHint = false; exitingFullScreen = true
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
             guard isHostWindow(note) else { return }
-            fullScreen = false; showExitHint = false
+            fullScreen = false; showExitHint = false; exitingFullScreen = false
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResizeNotification)) { note in
             guard isHostWindow(note), let window = note.object as? NSWindow else { return }
-            let actual = window.styleMask.contains(.fullScreen)
-            if fullScreen != actual { fullScreen = actual; if !actual { showExitHint = false } }
+            if window.styleMask.contains(.fullScreen) {
+                // Still fullscreen: only correct a missed enter, never undo an exit that is under way.
+                if !fullScreen && !exitingFullScreen { fullScreen = true }
+            } else {
+                exitingFullScreen = false
+                if fullScreen { fullScreen = false; showExitHint = false }
+            }
         }
         // Only reachable after the licence gate; the check is repeated so the worker can never start without it.
         .onAppear {
@@ -324,11 +331,18 @@ struct TokenSettings: View {
 private struct WindowReader: NSViewRepresentable {
     @Binding var window: NSWindow?
     func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        DispatchQueue.main.async { window = view.window }
+        let view = ReaderView()
+        view.onWindow = { found in DispatchQueue.main.async { window = found } }
         return view
     }
-    func updateNSView(_ view: NSView, context: Context) {
-        if window !== view.window { DispatchQueue.main.async { window = view.window } }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    /// Reports its window whenever it is attached to or moved between windows.
+    final class ReaderView: NSView {
+        var onWindow: ((NSWindow?) -> Void)?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            onWindow?(window)
+        }
     }
 }
