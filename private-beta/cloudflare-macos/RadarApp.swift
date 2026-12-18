@@ -25,9 +25,17 @@ struct RadarView: View {
     /// True while the window is in macOS fullscreen: SOC mode shows only the map, edge to edge.
     @State private var fullScreen = false
     @State private var showExitHint = false
+    /// The window this view lives in. Fullscreen state is read from it, not only from notifications.
+    @State private var hostWindow: NSWindow?
     /// Clamped to the current screen so a 1000×760 floor cannot extend past the work area.
     @State private var minimum = CGSize(width: WindowMinimum.preferredWidth, height: WindowMinimum.preferredHeight)
     private let timer = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
+
+    /// True for notifications from this view's own window, or from any window until it is known.
+    private func isHostWindow(_ note: Notification) -> Bool {
+        guard let host = hostWindow else { return true }
+        return (note.object as? NSWindow) === host
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: fullScreen ? 0 : 14) {
@@ -81,20 +89,34 @@ struct RadarView: View {
         .background {
             // Esc leaves SOC fullscreen (macOS has no default Esc for app fullscreen).
             if fullScreen {
-                Button("") { NSApp.keyWindow?.toggleFullScreen(nil) }
+                Button("") { (hostWindow ?? NSApp.keyWindow)?.toggleFullScreen(nil) }
                     .keyboardShortcut(.escape, modifiers: []).opacity(0)
             }
         }
         .sheet(isPresented: $showTokenSheet) { TokenSettings(model: model) }
         .onReceive(timer) { _ in Task { await model.refresh() } }
         .onReceive(NotificationCenter.default.publisher(for: .showTokenSettings)) { _ in showTokenSheet = true }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in
+        .background(WindowReader(window: $hostWindow))
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
+            guard isHostWindow(note) else { return }
             fullScreen = true
             withAnimation { showExitHint = true }
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { withAnimation { showExitHint = false } }
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { _ in
+        // Controls come back as soon as the exit starts; didExit is not always posted when Esc
+        // lands during the transition, which left the toolbar hidden until a second Esc.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
+            guard isHostWindow(note) else { return }
             fullScreen = false; showExitHint = false
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
+            guard isHostWindow(note) else { return }
+            fullScreen = false; showExitHint = false
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResizeNotification)) { note in
+            guard isHostWindow(note), let window = note.object as? NSWindow else { return }
+            let actual = window.styleMask.contains(.fullScreen)
+            if fullScreen != actual { fullScreen = actual; if !actual { showExitHint = false } }
         }
         // Only reachable after the licence gate; the check is repeated so the worker can never start without it.
         .onAppear {
@@ -295,5 +317,18 @@ struct TokenSettings: View {
             }
         // One Settings window (⌘,): data sources on/off, key guide, updates, Radar token.
         Settings { OsintSettingsView() }
+    }
+}
+
+/// Hands the hosting NSWindow to SwiftUI so fullscreen state follows the real window.
+private struct WindowReader: NSViewRepresentable {
+    @Binding var window: NSWindow?
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async { window = view.window }
+        return view
+    }
+    func updateNSView(_ view: NSView, context: Context) {
+        if window !== view.window { DispatchQueue.main.async { window = view.window } }
     }
 }
