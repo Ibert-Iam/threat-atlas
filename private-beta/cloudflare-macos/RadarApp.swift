@@ -99,6 +99,11 @@ struct RadarView: View {
         .onReceive(timer) { _ in Task { await model.refresh() } }
         .onReceive(NotificationCenter.default.publisher(for: .showTokenSettings)) { _ in showTokenSheet = true }
         .background(WindowReader(window: $hostWindow))
+        // The window may already be fullscreen (state restore) before it is known here.
+        .onChange(of: hostWindow) { _, window in
+            guard let window else { return }
+            fullScreen = window.styleMask.contains(.fullScreen); exitingFullScreen = false
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
             guard isHostWindow(note) else { return }
             fullScreen = true; exitingFullScreen = false
@@ -110,6 +115,12 @@ struct RadarView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
             guard isHostWindow(note) else { return }
             fullScreen = false; showExitHint = false; exitingFullScreen = true
+            // AppKit has no failed-exit notification: once the animation is over, trust the window itself.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                guard exitingFullScreen, let window = hostWindow else { return }
+                exitingFullScreen = false
+                fullScreen = window.styleMask.contains(.fullScreen)
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
             guard isHostWindow(note) else { return }
