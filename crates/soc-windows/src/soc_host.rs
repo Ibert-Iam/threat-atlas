@@ -1174,6 +1174,8 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     } else {
         Settings::load(&path)
     };
+    // Last focus that a save actually wrote. A failed save puts memory back to this value.
+    let mut committed_focus = settings.saver_focus.clone();
     let updater = (!smoke).then(|| Updater::start(&state_dir, settings.update_channel));
     let osint = (!smoke).then(|| {
         crate::soc_osint::set_post(crate::soc_osint::winhttp_post);
@@ -1394,7 +1396,9 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     rebuild = false;
                 }
                 if dirty && !smoke {
-                    if let Err(error) = settings.save(&path) { show_error(&format!("Cannot save settings: {error}")); }
+                    if let Err(error) = settings.save_keeping_committed_focus(&path, &mut committed_focus) {
+                        show_error(&format!("Cannot save settings: {error}"));
+                    }
                     dirty = false;
                 }
                 if last_frame.elapsed() >= Duration::from_millis(1000 / u64::from(settings.fps)) {
@@ -1443,7 +1447,11 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     *flow = ControlFlow::Exit;
                 }
             }
-            Event::LoopDestroyed if !smoke && dirty => { if let Err(error) = settings.save(&path) { show_error(&format!("Cannot save settings: {error}")); } }
+            Event::LoopDestroyed if !smoke && dirty => {
+                if let Err(error) = settings.save_keeping_committed_focus(&path, &mut committed_focus) {
+                    show_error(&format!("Cannot save settings: {error}"));
+                }
+            }
             _ => {}
         }
     });
