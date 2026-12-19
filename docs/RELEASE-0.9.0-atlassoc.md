@@ -16,7 +16,7 @@ Current stable install instructions remain in the [README](../README.md).
 - Settings lets the Windows and macOS screensaver show all arcs or one country.
 - macOS restores the toolbar after one Esc leaves fullscreen; Control-Command-F toggles fullscreen.
 - Realtime arcs use the measured interval between batches for continuous playback.
-- Minimum window sizes adapt to small screens; a waiting state replaces initial zero counters.
+- Minimum window sizes fit smaller screens; a waiting state replaces initial zero counters.
 - The app uses the Threat Atlas globe mark.
 - Provider-key requests refuse redirects. Dependencies include serde_json 1.0.157 and rustls 0.23.49.
 

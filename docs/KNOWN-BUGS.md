@@ -16,7 +16,7 @@ Evidence describes merged source and earlier checks; acceptance of the final pac
 | Realtime arc bursts | Playback uses the measured intervals between batches; see `crates/core/src/soc.rs`, `batch_intervals`. |
 | macOS fullscreen toolbar | Fullscreen transitions restore the toolbar; see `private-beta/cloudflare-macos/RadarApp.swift`. |
 | macOS saver wide-gamut colour | The saver host uses named sRGB in `macos/ThreatAtlasView.m` in the [saver repository](https://github.com/Ibert-Iam/threat-atlas-saver). |
-| Small screens | The desktop minimum window size adapts to available space. This does not close physical scaling or multi-display gaps. See `RadarApp.swift` and the Windows host. |
+| Small screens | macOS adapts its minimum window size to available space; Windows permits a 640×400 physical-pixel minimum. This does not close physical scaling or multi-display gaps. See `RadarApp.swift` and the Windows host. |
 | Initial zero counters | A waiting state appears before telemetry; see `counter_text` in `crates/core/src/soc.rs`. |
 | Saver country focus | Windows and macOS hosts apply the shared `saver_focus` setting through the core. Final candidate visual acceptance remains open. |
 
