@@ -1,19 +1,36 @@
 # Known bugs and limitations
 
-Reviewed against published release notes on 14 November 2026. Current releases are
-[screensaver 0.4.8 / build 16](https://github.com/ibert-ai/threat-atlas/releases/tag/v0.4.8),
-[AtlasSOC Desktop 0.7.0 / build 13](https://github.com/ibert-ai/threat-atlas/releases/tag/atlassoc-v0.7.0)
-and the separate [Linux Desktop preview](https://github.com/ibert-ai/threat-atlas/releases/tag/atlassoc-v0.7.0-linux).
-This review checks documentation and source, not execution of downloaded packages.
-Historical version-specific observations below are retained; no unverified issue is closed.
+Documentation checked against the 0.9.0 candidate source. Current stable releases are
+[screensaver 0.8.1 / build 20](https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.8.1) and
+[AtlasSOC Desktop 0.8.0 / build 17](https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.8.0).
+The separate [Linux Desktop 0.7.0 preview](https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.7.0-linux)
+remains a preview.
+
+## 0.9.0 candidate
+
+The following changes are **fixed in the 0.9.0 candidate, not released**.
+Evidence describes merged source and earlier checks; acceptance of the final packages remains open.
+
+| Area | Candidate change and evidence |
+|---|---|
+| Realtime arc bursts | Playback uses the measured intervals between batches; see `crates/core/src/soc.rs`, `batch_intervals`. |
+| macOS fullscreen toolbar | Fullscreen transitions restore the toolbar; see `private-beta/cloudflare-macos/RadarApp.swift`. |
+| macOS saver wide-gamut colour | The saver host uses named sRGB in `macos/ThreatAtlasView.m` in the [saver repository](https://github.com/Ibert-Iam/threat-atlas-saver). |
+| Small screens | The desktop minimum window size adapts to available space. This does not close physical scaling or multi-display gaps. See `RadarApp.swift` and the Windows host. |
+| Initial zero counters | A waiting state appears before telemetry; see `counter_text` in `crates/core/src/soc.rs`. |
+| Saver country focus | Windows and macOS hosts apply the shared `saver_focus` setting through the core. Final candidate visual acceptance remains open. |
+
+Globe view is off at every start. Click, hover and country focus work on the flat map only.
+Windows globe, 0.9.0 CPU use and the candidate soak are **not tested**.
+The macOS Updates cosmetic status issue below remains open.
 
 ## Current release limits
 
-- Screensaver 0.4.8 and Desktop 0.7.0 macOS downloads are Developer ID signed, notarized and stapled according to the published release records. Their assets are listed on GitHub; this documentation pass did not repeat signature or Gatekeeper tests.
+- Screensaver 0.8.1 and Desktop 0.8.0 macOS downloads are Developer ID signed, notarized and stapled according to the published release records. Their assets are listed on GitHub; this documentation pass did not repeat signature or Gatekeeper tests.
 - Windows packages remain unsigned. The screensaver has an all-users MSI and ZIP; Desktop has a Just me / Everyone installer and portable ZIP. Trusted Windows code signing is not planned; SmartScreen or policy may warn. Automated installer checks are distinct from physical install/upgrade acceptance.
 - AtlasSOC 0.8.0 (build 17) is the current stable release; it is the rc.2 code, and its exact limits are in the rc.2 section below and in [RELEASE-0.8.0-rc.2.md](RELEASE-0.8.0-rc.2.md).
 - Windows panorama supports two matching side-by-side displays. Mixed DPI/resolution, hot-plug, physical 150/200% scaling and physical ultrawide acceptance remain incomplete.
-- Desktop's beta.2 F11 fullscreen report has not been re-verified on stable 0.7.0. Do not infer resolution from the existence of an F11 command.
+- Desktop's historical beta.2 F11 fullscreen report has not been re-verified on the 0.9.0 Windows candidate. Do not infer resolution from the existence of an F11 command.
 - Intel Mac hardware remains untested; Rosetta results are not physical Intel acceptance.
 - Linux Desktop is a separate preview, built from newer source than the stable Desktop tag. No Radar, saved settings, updater, fullscreen toggle or native Wayland. CI/Xvfb offline smoke does not establish physical Linux, live feed, manual pointer/hover, GPU, HiDPI or long-run acceptance.
 - Feed DNS resolution is bounded to 5 s and the worker is stop-aware; a blocked resolver thread may finish in the background but the worker stops within 100 ms while DNS is pending. Full idle/lock, extended soak and signed update/rollback acceptance are not established for these exact packages.
@@ -30,8 +47,8 @@ Stable release (the tested 0.8.0-rc.2 code). Windows is unsigned; trusted Window
 the signed feed replace the old release-page-only button. The macOS release asset is Developer ID signed and notarised;
 macOS and Windows acceptance passed (see QUALITY.md). The full list is in the rc.1 table below; the fixed rows are marked.
 
-Known in 0.8.0 (fix planned for the next version):
-- **Realtime arcs come in bursts.** Each GreyNoise batch is drawn within about one second, so when batches arrive every few seconds the arcs pulse instead of flowing. Counters and data are not affected. The fix spreads each batch over the measured interval between batches.
+Known in 0.8.0:
+- **Realtime arcs come in bursts.** Each GreyNoise batch is drawn within about one second, so when batches arrive every few seconds the arcs pulse instead of flowing. Counters and data are not affected. Fixed in the 0.9.0 candidate, not released; the fix spreads each batch over the measured interval between batches (see candidate evidence above).
 - **Settings → Updates on macOS** can show "Not checked yet" next to an earlier "Last check" time until the first check of the session. Cosmetic.
 
 ## AtlasSOC Desktop 0.8.0-rc.1 (build 15)

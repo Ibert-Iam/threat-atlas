@@ -13,6 +13,22 @@ GreyNoise public threat-map feed. The header shows both UTC and the computer's l
 
 <p align="center"><a href="https://ibert.se/AtlasSOC/globe/"><img src="assets/readme/web-globe-live.jpg" alt="AtlasSOC web globe: a rotating globe and its far side with live GreyNoise observations" width="720"></a><br><sub>Live capture of the <a href="https://ibert.se/AtlasSOC/globe/">web globe preview</a> (11 December 2026): received observations from the GreyNoise public feed, not confirmed attacks.</sub></p>
 
+## 0.9.0 candidate
+
+Screensaver 0.9.0 build 21 and AtlasSOC Desktop 0.9.0 build 18 are in preparation.
+The stable downloads below remain available while candidate acceptance is completed.
+
+| Product | Prepared version | Status | Notes |
+|---|---|---|---|
+| Screensaver | 0.9.0 build 21 | Candidate; release packages and checksums pending | [Candidate notes](docs/RELEASE-0.9.0-saver.md) |
+| AtlasSOC Desktop | 0.9.0 build 18 | Candidate; release packages and checksums pending | [Candidate notes](docs/RELEASE-0.9.0-atlassoc.md) |
+
+Desktop adds an optional globe and its far side, day/night shading and a locally resolved city marker.
+Globe view is off at every start. Click, hover and country focus work on the flat map only.
+AtlasSOC Settings also lets the Windows and macOS saver show all arcs or one country.
+The macOS saver tags frames as sRGB. Windows globe, 0.9.0 CPU use and the candidate soak are **not tested**.
+See [candidate limits](docs/KNOWN-BUGS.md#090-candidate).
+
 ## Quick start
 
 Download from the [v0.8.1 release](https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.8.1) (checksums: `ThreatAtlas-v0.8.1-SHA256SUMS.txt`).
