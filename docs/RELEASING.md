@@ -2,9 +2,9 @@
 
 `version.json` is the authoritative release manifest. The official unsigned
 release is 0.4.0, build 8. Stable status does not imply trusted signatures.
-The current manifest is the stable screensaver 0.8.1 release, build 20 (3 December 2026), for Windows x64, the
-Linux preview and macOS. It is published only after exact-source automated checks
-and package validation, and replaces 0.8.0 as latest stable. Historical assets remain unchanged.
+The current manifest is the screensaver 0.9.0 candidate, build 21, for Windows x64, the Linux preview and macOS;
+it is not published. It is published only after exact-source automated checks, package validation and the owner's
+approval. Until then 0.8.1, build 20 (3 December 2026), is the latest stable. Historical assets remain unchanged.
 
 Feature-by-version history, the current planned release and the two public-release gates are in
 [VERSION-FEATURES.md](VERSION-FEATURES.md). Those gates apply to every public release, not only the first
