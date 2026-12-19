@@ -21,6 +21,7 @@ struct MapSettingsTests {
         next.window(b, isFullScreen: true); next.window(b, isFullScreen: false)
         precondition(next.fullScreen, "a second window does not clear it")
         next.windowClosed(a); next.window(a, isFullScreen: false); precondition(next.fullScreen, "closing keeps it")
+        next.openedNormally(); precondition(!next.fullScreen, "a normal window opened afterwards clears it")
         next.window(a, isFullScreen: true); next.window(a, isFullScreen: false)
         precondition(!next.fullScreen, "leaving full screen clears it")
         defaults.set([true], forKey: "atlasSOC.map.severities"); defaults.set(-4, forKey: "atlasSOC.map.motion")

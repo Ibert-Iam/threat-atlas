@@ -105,7 +105,15 @@ fn remember_place(
     (moved, place): (Instant, [i32; 3]),
     path: &Path,
 ) {
-    places.update(areas_now(target), Instant::now());
+    let displays = areas_now(target);
+    // In full screen only a change of display counts; the place of the normal window is kept otherwise.
+    let same_display = settings.window_place.is_some_and(|old| {
+        soc_config::display_of(old, &displays) == soc_config::display_of(place, &displays)
+    });
+    places.update(displays, Instant::now());
+    if settings.fullscreen && same_display {
+        return;
+    }
     if settings.window_place != Some(place) && places.accepts(place, moved) {
         settings.window_place = Some(place);
         if let Ok(bytes) = serde_json::to_vec(&place) {
@@ -146,6 +154,10 @@ fn displays(
             builder = builder.with_fullscreen(Some(Fullscreen::Borderless(monitor)));
         }
         let window = Rc::new(builder.build(target)?);
+        if saved.is_some() && !settings.mirror_all_displays && !settings.fullscreen {
+            // The window was made with the main display's scale; set the size again with the scale of its own display.
+            window.set_inner_size(PhysicalSize::new(settings.width, settings.height));
+        }
         let icon_loaded = unsafe {
             // Win32 MAKEINTRESOURCE(1) is a resource identifier, never dereferenced as a pointer.
             let icon = LoadIconW(
@@ -1316,7 +1328,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                             KeyCode::Escape => 16, _ => 0,
                         };
                     }
-                    WindowEvent::Moved(place) if !settings.fullscreen && !settings.mirror_all_displays
+                    WindowEvent::Moved(place) if !settings.mirror_all_displays
                         && !display.window.is_minimized() => {
                         let width = display.window.inner_size().width.min(16384) as i32;
                         moved = Some((Instant::now(), [place.x, place.y, width]));

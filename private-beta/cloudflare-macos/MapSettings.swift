@@ -49,6 +49,8 @@ struct MapSettings {
         if isFullScreen { Self.fullScreenWindows.insert(window) } else if Self.fullScreenWindows.remove(window) == nil { return }
         defaults.set(!Self.fullScreenWindows.isEmpty, forKey: key("fullScreen"))
     }
+    /// A normal window is in use after the start, so full screen is remembered only if another window is in it.
+    @MainActor func openedNormally() { defaults.set(!Self.fullScreenWindows.isEmpty, forKey: key("fullScreen")) }
     /// A closed window no longer counts. The saved value stays: closing the window or quitting is not leaving full screen.
     @MainActor func windowClosed(_ window: ObjectIdentifier) { Self.fullScreenWindows.remove(window) }
 

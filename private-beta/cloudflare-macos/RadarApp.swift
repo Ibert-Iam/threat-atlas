@@ -112,8 +112,11 @@ struct RadarView: View {
             let restore = MapSettings().takeFullScreenRestore()   // always taken, also when macOS restored it already
             if restore && !fullScreen {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    if !window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
+                    // macOS may have restored full screen already, for this window or another one.
+                    if !NSApp.windows.contains(where: { $0.styleMask.contains(.fullScreen) }) { window.toggleFullScreen(nil) }
                 }
+            } else if !fullScreen {
+                MapSettings().openedNormally()
             }
         }
         .onChange(of: fullScreen) { _, value in
