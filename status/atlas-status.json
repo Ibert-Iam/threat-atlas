@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-19T13:34:26Z",
+  "generated_at": "2026-12-19T14:04:23Z",
   "project": {
     "name": "Threat Atlas",
     "repository_url": "https://github.com/Ibert-Iam/threat-atlas"
@@ -107,7 +107,7 @@
       "id": "cl",
       "name": "Jean-Claude Van Damme",
       "role": "CBO, Chief Bot Officer (Claude)",
-      "last_seen_at": "2026-12-19T13:34:04Z",
+      "last_seen_at": "2026-12-19T14:04:05Z",
       "state": "blocked",
       "credits": "ok",
       "credits_checked_at": "2026-12-19T11:08:24Z",
@@ -121,13 +121,13 @@
       "id": "mac",
       "name": "MacGyver",
       "role": "Crew (Codex)",
-      "last_seen_at": "2026-12-19T13:18:43Z",
+      "last_seen_at": "2026-12-19T14:01:32Z",
       "state": "unknown",
       "credits": "ok",
-      "credits_checked_at": "2026-12-19T12:54:47Z",
+      "credits_checked_at": "2026-12-19T13:55:35Z",
       "credits_reading": {
         "kind": "weekly_percent",
-        "value": 56
+        "value": 51
       },
       "source": "status"
     },
@@ -135,10 +135,10 @@
       "id": "noris",
       "name": "Seek Norris",
       "role": "CMO, Chief Marketing Officer (DeepSeek)",
-      "last_seen_at": "2026-12-19T13:30:09Z",
+      "last_seen_at": "2026-12-19T14:00:10Z",
       "state": "working",
       "credits": "ok",
-      "credits_checked_at": "2026-12-19T12:00:15Z",
+      "credits_checked_at": "2026-12-19T14:00:10Z",
       "credits_reading": {
         "kind": "usd",
         "value": 46.13,
@@ -150,7 +150,7 @@
       "id": "billy",
       "name": "Billy Badass",
       "role": "Crew (DeepSeek)",
-      "last_seen_at": "2026-12-19T13:12:03Z",
+      "last_seen_at": "2026-12-19T13:42:03Z",
       "state": "working",
       "credits": "unknown",
       "credits_checked_at": "2026-12-17T14:05:02Z",
@@ -161,7 +161,7 @@
       "id": "krock",
       "name": "Krock Bot",
       "role": "Crew (Grok)",
-      "last_seen_at": "2026-12-19T13:22:56Z",
+      "last_seen_at": "2026-12-19T13:58:09Z",
       "state": "unknown",
       "credits": "unknown",
       "credits_checked_at": "2026-11-28T12:50:20Z",
