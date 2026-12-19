@@ -53,7 +53,7 @@ final class CoreAtlas {
     /// Frame size: 900 high; as wide as the view's shape needs (at least the standard 1440).
     private(set) var size = CGSize(width: 1440, height: 900)
     private let session = ta_soc_new()
-    /// Globe view session (Task 1033); nil while the flat map is shown, which is the default at every start.
+    /// Globe view session (Task 1033); nil while the flat map is shown.
     private var globe: UnsafeMutableRawPointer?
     private var lastMask: UInt32 = 7, lastMotion: UInt32 = 2   // the controls' current choice, also handed to a new globe
     private var lastIntel = Date.distantPast
@@ -63,7 +63,7 @@ final class CoreAtlas {
     private(set) var focused: Int32 = -1
     deinit { ta_soc_drop(session); if let globe { ta_globe_drop(globe) } }
     var globeOn: Bool { globe != nil }
-    /// Switches between the flat map and the globe. Not remembered; the flat map is the default.
+    /// Switches between the flat map (the default) and the globe. The view remembers the choice.
     func setGlobe(_ on: Bool) {
         if on, globe == nil {
             globe = ta_globe_new()
@@ -203,16 +203,16 @@ struct CoreAtlasView: View {
     var leading: AnyView? = nil
     var trailing: AnyView? = nil
     @State private var atlas = CoreAtlas()
-    @State private var severities = [true, true, true]
-    @State private var motion = Motion.realtime
+    @State private var severities = MapSettings().severities
+    @State private var motion = MapSettings().motion.flatMap(Motion.init) ?? .realtime
     @AppStorage("atlasSOC.layoutTheme") private var theme = LayoutTheme.classic
     @State private var paused = false
-    @State private var globeOn = false
+    @State private var globeOn = MapSettings().globe
     @State private var focused = false
     @State private var hover: CountryInfo?
     @State private var hoverAt = CGPoint.zero
-    @State private var radarOn = true
-    @State private var hidden = Set<String>()
+    @State private var radarOn = MapSettings().radarOn
+    @State private var hidden = MapSettings().hidden
 
     /// Cloudflare origins in provider order: code, name and the value of its largest row (never summed).
     private var origins: [(code: String, name: String, value: String)] {
@@ -290,12 +290,14 @@ struct CoreAtlasView: View {
             atlas.setOptions(severities: severities, motion: motion)
             atlas.setTheme(theme)
             atlas.setRadarLayer(on: radarOn, hidden: hidden)
+            atlas.setGlobe(globeOn)
         }
         .onChange(of: theme) { _, value in atlas.setTheme(value) }
-        .onChange(of: radarOn) { _, value in atlas.setRadarLayer(on: value, hidden: hidden) }
-        .onChange(of: hidden) { _, value in atlas.setRadarLayer(on: radarOn, hidden: value) }
-        .onChange(of: severities) { _, value in atlas.setOptions(severities: value, motion: motion) }
-        .onChange(of: motion) { _, value in atlas.setOptions(severities: severities, motion: value) }
+        .onChange(of: globeOn) { _, value in MapSettings().globe = value }
+        .onChange(of: radarOn) { _, value in MapSettings().radarOn = value; atlas.setRadarLayer(on: value, hidden: hidden) }
+        .onChange(of: hidden) { _, value in MapSettings().hidden = value; atlas.setRadarLayer(on: radarOn, hidden: value) }
+        .onChange(of: severities) { _, value in MapSettings().severities = value; atlas.setOptions(severities: value, motion: motion) }
+        .onChange(of: motion) { _, value in MapSettings().motion = value.rawValue; atlas.setOptions(severities: severities, motion: value) }
     }
 
     /// One row when it fits; on narrower windows (e.g. a 1440-point laptop screen) the same controls

@@ -20,7 +20,7 @@ extension Notification.Name {
 struct RadarView: View {
     @ObservedObject private var model = RadarModel.shared
     @State private var token = ""
-    @State private var showAtlas = true
+    @State private var showAtlas = MapSettings().showMap
     @State private var showTokenSheet = false
     /// True while the window is in macOS fullscreen: SOC mode shows only the map, edge to edge.
     @State private var fullScreen = false
@@ -103,9 +103,34 @@ struct RadarView: View {
         .onReceive(NotificationCenter.default.publisher(for: .showTokenSettings)) { _ in showTokenSheet = true }
         .background(WindowReader(window: $hostWindow))
         // The window may already be fullscreen (state restore) before it is known here.
-        .onChange(of: hostWindow) { _, window in
+        .onChange(of: hostWindow) { old, window in
+            if let old { KeepScreenOn.shared.windowClosed(old) }
             guard let window else { return }
+            KeepScreenOn.shared.windowChanged(window)
             fullScreen = window.styleMask.contains(.fullScreen); exitingFullScreen = false
+            // A SOC screen that was left in full screen starts in full screen again.
+            let restore = MapSettings().takeFullScreenRestore()   // always taken, also when macOS restored it already
+            if restore && !fullScreen {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    // macOS may have restored full screen already, for this window or another one.
+                    if !NSApp.windows.contains(where: { $0.styleMask.contains(.fullScreen) }) { window.toggleFullScreen(nil) }
+                }
+            } else if !fullScreen {
+                MapSettings().openedNormally()
+            }
+        }
+        .onChange(of: fullScreen) { _, value in
+            if let window = hostWindow { MapSettings().window(ObjectIdentifier(window), isFullScreen: value) }
+        }
+        .onChange(of: showAtlas) { _, value in MapSettings().showMap = value }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { note in
+            guard isHostWindow(note), let window = hostWindow else { return }
+            KeepScreenOn.shared.windowChanged(window)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
+            guard isHostWindow(note), let window = hostWindow else { return }
+            KeepScreenOn.shared.windowClosed(window)
+            MapSettings().windowClosed(ObjectIdentifier(window))
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
             guard isHostWindow(note) else { return }
