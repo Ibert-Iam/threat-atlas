@@ -20,7 +20,7 @@ extension Notification.Name {
 struct RadarView: View {
     @ObservedObject private var model = RadarModel.shared
     @State private var token = ""
-    @State private var showAtlas = true
+    @State private var showAtlas = MapSettings().showMap
     @State private var showTokenSheet = false
     /// True while the window is in macOS fullscreen: SOC mode shows only the map, edge to edge.
     @State private var fullScreen = false
@@ -107,7 +107,15 @@ struct RadarView: View {
             KeepScreenOn.shared.windowChanged(window)
             guard let window else { return }
             fullScreen = window.styleMask.contains(.fullScreen); exitingFullScreen = false
+            // A SOC screen that was left in full screen starts in full screen again.
+            if !fullScreen && MapSettings().takeFullScreenRestore() {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    if !window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
+                }
+            }
         }
+        .onChange(of: fullScreen) { _, value in MapSettings().fullScreen = value }
+        .onChange(of: showAtlas) { _, value in MapSettings().showMap = value }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { note in
             guard isHostWindow(note) else { return }
             KeepScreenOn.shared.windowChanged(hostWindow)

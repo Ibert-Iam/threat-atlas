@@ -1,0 +1,54 @@
+import Foundation
+
+/// The map controls, remembered between launches: a SOC screen is set up once and then starts the same way at every
+/// login. Pause and a clicked country are momentary and start cleared. A damaged value falls back to its default.
+struct MapSettings {
+    var defaults: UserDefaults = .standard
+    private func key(_ name: String) -> String { "atlasSOC.map." + name }
+
+    /// Malicious, suspicious, benign.
+    var severities: [Bool] {
+        get {
+            guard let saved = defaults.array(forKey: key("severities")) as? [Bool], saved.count == 3 else { return [true, true, true] }
+            return saved
+        }
+        nonmutating set { defaults.set(newValue, forKey: key("severities")) }
+    }
+    /// Raw value of `Motion`; nil when nothing valid was saved.
+    var motion: UInt32? {
+        get { (defaults.object(forKey: key("motion")) as? Int).flatMap { UInt32(exactly: $0) } }
+        nonmutating set { defaults.set(newValue.map { Int($0) }, forKey: key("motion")) }
+    }
+    var radarOn: Bool {
+        get { defaults.object(forKey: key("radarOn")) as? Bool ?? true }
+        nonmutating set { defaults.set(newValue, forKey: key("radarOn")) }
+    }
+    /// Country codes hidden from the Cloudflare layer.
+    var hidden: Set<String> {
+        get {
+            let saved = defaults.stringArray(forKey: key("hidden")) ?? []
+            return Set(saved.filter { $0.utf8.count == 2 && $0.utf8.allSatisfy { (65...90).contains($0) } })
+        }
+        nonmutating set { defaults.set(newValue.sorted(), forKey: key("hidden")) }
+    }
+    var globe: Bool {
+        get { defaults.bool(forKey: key("globe")) }
+        nonmutating set { defaults.set(newValue, forKey: key("globe")) }
+    }
+    /// False while the table is chosen instead of the map.
+    var showMap: Bool {
+        get { defaults.object(forKey: key("showMap")) as? Bool ?? true }
+        nonmutating set { defaults.set(newValue, forKey: key("showMap")) }
+    }
+    var fullScreen: Bool {
+        get { defaults.bool(forKey: key("fullScreen")) }
+        nonmutating set { defaults.set(newValue, forKey: key("fullScreen")) }
+    }
+
+    @MainActor private static var restored = false
+    /// True once per launch when the app was last used in full screen, so a second window opens as a normal window.
+    @MainActor func takeFullScreenRestore() -> Bool {
+        defer { Self.restored = true }
+        return !Self.restored && fullScreen
+    }
+}

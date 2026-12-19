@@ -107,6 +107,13 @@ pub struct Settings {
     /// the PC. Omitted while off, so earlier builds still read the file.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub keep_screen_on: bool,
+    /// Globe instead of the flat map. Omitted while off, so earlier builds still read the file.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub globe_view: bool,
+    /// Top left corner of the window, so the app opens on the same display every time, also in full screen.
+    /// Omitted until the window has a place.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window_position: Option<[i32; 2]>,
 }
 
 fn saver_focus_is_default(value: &str) -> bool {
@@ -133,10 +140,24 @@ impl Default for Settings {
             viewer_city: String::new(),
             saver_focus: threat_atlas_core::saver_config::FOCUS_ALL.to_owned(),
             keep_screen_on: false,
+            globe_view: false,
+            window_position: None,
         }
     }
 }
 impl Settings {
+    /// The display that holds the saved window place, as an index into `displays` (x, y, width, height). None when no
+    /// place is saved or that display is gone; the window then opens where Windows puts it.
+    pub fn saved_display(&self, displays: &[(i32, i32, u32, u32)]) -> Option<usize> {
+        let [x, y] = self.window_position?;
+        // The middle of the title bar, so a window that can still be dragged counts as visible.
+        let (x, y) = (i64::from(x) + i64::from(self.width / 2), i64::from(y) + 16);
+        displays.iter().position(|&(left, top, width, height)| {
+            let (left, top) = (i64::from(left), i64::from(top));
+            (left..left + i64::from(width)).contains(&x)
+                && (top..top + i64::from(height)).contains(&y)
+        })
+    }
     /// Whether to ask Windows to keep the screen on now. `minimized` has one entry per SOC window.
     pub fn wants_screen_on(&self, minimized: impl IntoIterator<Item = bool>) -> bool {
         self.keep_screen_on && minimized.into_iter().any(|hidden| !hidden)
@@ -342,6 +363,39 @@ mod tests {
                 .unwrap()
                 .keep_screen_on
         );
+    }
+    #[test]
+    fn the_window_returns_to_its_display_unless_that_display_is_gone() {
+        let displays = [(0, 0, 1920, 1080), (-2560, -200, 2560, 1440)];
+        let mut settings = Settings::default();
+        assert_eq!(settings.saved_display(&displays), None);
+        settings.window_position = Some([-2000, 50]);
+        assert_eq!(settings.saved_display(&displays), Some(1));
+        assert_eq!(settings.saved_display(&displays[..1]), None);
+        settings.window_position = Some([-8, -8]); // a maximized window
+        assert_eq!(settings.saved_display(&displays), Some(0));
+        settings.window_position = Some([i32::MAX, i32::MIN]);
+        assert_eq!(settings.saved_display(&displays), None);
+    }
+    #[test]
+    fn a_soc_screen_set_up_once_starts_the_same_way_again() {
+        let path = scratch("remembered");
+        let plain = serde_json::to_string(&Settings::default()).unwrap();
+        assert!(!plain.contains("globe_view") && !plain.contains("window_position"));
+        let settings = Settings {
+            fullscreen: true,
+            severities: [true, false, true],
+            motion: Motion::Calm,
+            theme: Theme::Dashboard,
+            radar_layer: false,
+            globe_view: true,
+            keep_screen_on: true,
+            window_position: Some([-2000, 50]),
+            ..Settings::default()
+        };
+        settings.save(&path).unwrap();
+        assert_eq!(Settings::load(&path), (settings, None));
+        fs::remove_file(path).unwrap();
     }
     #[test]
     fn licence_identity_invalidates_every_changed_component() {

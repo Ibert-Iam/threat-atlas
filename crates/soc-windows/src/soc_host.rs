@@ -91,6 +91,19 @@ fn displays(
     } else {
         vec![None]
     };
+    let available: Vec<_> = target.available_monitors().collect();
+    let areas: Vec<_> = available
+        .iter()
+        .map(|m| {
+            (
+                m.position().x,
+                m.position().y,
+                m.size().width,
+                m.size().height,
+            )
+        })
+        .collect();
+    let saved = settings.saved_display(&areas);
     let mut result = Vec::new();
     for monitor in if monitors.is_empty() {
         vec![None]
@@ -102,7 +115,12 @@ fn displays(
             .with_inner_size(PhysicalSize::new(settings.width, settings.height))
             .with_min_inner_size(PhysicalSize::new(640, 400))
             .with_always_on_top(settings.always_on_top);
-        if monitor.is_some() || settings.fullscreen {
+        // Full screen opens on the display where the window was; without a saved place Windows decides.
+        let monitor = monitor.or_else(|| saved.map(|index| available[index].clone()));
+        if let (Some(_), Some([x, y])) = (saved, settings.window_position) {
+            builder = builder.with_position(PhysicalPosition::new(x, y));
+        }
+        if settings.mirror_all_displays || settings.fullscreen {
             builder = builder.with_fullscreen(Some(Fullscreen::Borderless(monitor)));
         }
         let window = Rc::new(builder.build(target)?);
@@ -1216,8 +1234,8 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     ));
     let mut view = SocView::new();
     view.set_viewer_city(&settings.viewer_city);
-    // Globe view (Task 1033): a View toggle, off at every start; the flat map stays the default.
-    let mut globe: Option<GlobeView> = None;
+    // Globe view (Task 1033): a remembered View toggle; the flat map stays the default.
+    let mut globe: Option<GlobeView> = settings.globe_view.then(GlobeView::new);
     let mut intel_ms = 0u64;
     let offline = State::default();
     let mut paused = false;
@@ -1226,6 +1244,8 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     let mut rebuild = false;
     let mut dirty = false;
     let mut screen_kept_on = false;
+    // Set while the window is being moved; the new place is saved once it has been still for a moment.
+    let mut moved: Option<Instant> = None;
     let started = Instant::now();
     let mut last_frame = Instant::now() - Duration::from_secs(1);
     let mut last_monitors = String::new();
@@ -1265,6 +1285,10 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                             KeyCode::Escape => 16, _ => 0,
                         };
                     }
+                    WindowEvent::Moved(place) if !settings.fullscreen && !settings.mirror_all_displays
+                        && !display.window.is_minimized() && settings.window_position != Some([place.x, place.y]) => {
+                        settings.window_position = Some([place.x, place.y]); moved = Some(Instant::now());
+                    }
                     WindowEvent::Resized(size) if !settings.fullscreen && !settings.mirror_all_displays
                         && (640..=3840).contains(&size.width) && (400..=2160).contains(&size.height)
                         && (settings.width != size.width || settings.height != size.height) => {
@@ -1278,7 +1302,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     3 => { settings.always_on_top = !settings.always_on_top; for w in &windows { w.window.set_always_on_top(settings.always_on_top); } }
                     69 => settings.keep_screen_on = !settings.keep_screen_on,
                     4 => paused = !paused,
-                    68 => { view.options.focus = None; globe = if globe.is_some() { None } else { Some(GlobeView::new()) }; }
+                    68 => { view.options.focus = None; settings.globe_view = !settings.globe_view; globe = settings.globe_view.then(GlobeView::new); }
                     5 => settings.motion = Motion::Realtime, 6 => settings.motion = Motion::Calm, 7 => settings.motion = Motion::Still,
                     8..=10 => settings.severities[(action - 8) as usize] = !settings.severities[(action - 8) as usize],
                     11 => settings.fps = 5, 12 => settings.fps = 10, 13 => settings.fps = 20,
@@ -1367,7 +1391,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     44 => if require_source(&display.window, &settings, threat_atlas_core::osint::Source::PhishTank) { { let view = osint.as_ref().map(Osint::view); show_phishing(&display.window, view.as_ref()); } }
                     45 => if require_source(&display.window, &settings, threat_atlas_core::osint::Source::Sslbl) { { let view = osint.as_ref().map(Osint::view); show_sslbl(&display.window, view.as_ref()); } }
                     41 => if require_source(&display.window, &settings, threat_atlas_core::osint::Source::ShodanInternetDb) { { let view = osint.as_ref().map(Osint::view); show_internetdb(&display.window, view.as_ref()); } }
-                    14 => { settings = Settings::default(); view.set_viewer_city(""); rebuild = true; }
+                    14 => { settings = Settings::default(); globe = None; view.set_viewer_city(""); rebuild = true; }
                     15 => help(&display.window),
                     17 => { if let Some(radar) = &radar { radar.toggle_collecting(); } }
                     18 => { if let Some(radar) = &radar { radar.set_token(display.window.hwnd() as HWND); } }
@@ -1417,6 +1441,10 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                 let want = !smoke && settings.wants_screen_on(windows.iter().map(|w| w.window.is_minimized()));
                 if want != screen_kept_on && keep_screen_on(want) {
                     screen_kept_on = want;
+                }
+                if moved.is_some_and(|at| at.elapsed() >= Duration::from_millis(500)) {
+                    moved = None;
+                    dirty = true;
                 }
                 if dirty && !smoke {
                     if let Err(error) = settings.save_keeping_committed_focus(&path, &mut committed_focus) {
@@ -1470,7 +1498,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     *flow = ControlFlow::Exit;
                 }
             }
-            Event::LoopDestroyed if !smoke && dirty => {
+            Event::LoopDestroyed if !smoke && (dirty || moved.is_some()) => {
                 if let Err(error) = settings.save_keeping_committed_focus(&path, &mut committed_focus) {
                     show_error(&format!("Cannot save settings: {error}"));
                 }
