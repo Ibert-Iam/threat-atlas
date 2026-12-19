@@ -1,4 +1,6 @@
-use crate::soc_config::{self, Motion, SaverDismiss, Settings, Terms, Theme, BUILD, VERSION};
+use crate::soc_config::{
+    self, Area, Motion, Places, SaverDismiss, Settings, Terms, Theme, BUILD, VERSION,
+};
 use crate::soc_osint::{Osint, View as OsintView};
 use crate::soc_radar::Radar;
 use crate::soc_update::{self, Download, UpdateView, Updater};
@@ -83,7 +85,6 @@ struct Display {
     icon_loaded: bool,
 }
 
-type Area = (i32, i32, u32, u32);
 fn areas(monitors: &[MonitorHandle]) -> Vec<Area> {
     let area = |m: &MonitorHandle| {
         let (place, size) = (m.position(), m.size());
@@ -91,17 +92,22 @@ fn areas(monitors: &[MonitorHandle]) -> Vec<Area> {
     };
     monitors.iter().map(area).collect()
 }
+fn areas_now(target: &EventLoopWindowTarget<()>) -> Vec<Area> {
+    areas(&target.available_monitors().collect::<Vec<_>>())
+}
 
-/// Remembers where the window is now. The place is a convenience: when it cannot be written, the app only opens where
+/// Remembers a finished window move. The place is a convenience: when it cannot be written, the app only opens where
 /// it did before, so there is no error message.
 fn remember_place(
     target: &EventLoopWindowTarget<()>,
+    places: &mut Places,
     settings: &mut Settings,
-    place: [i32; 2],
+    (moved, place): (Instant, [i32; 3]),
     path: &Path,
 ) {
-    let monitors: Vec<_> = target.available_monitors().collect();
-    if settings.take_place(place, &areas(&monitors)) {
+    places.update(areas_now(target), Instant::now());
+    if settings.window_place != Some(place) && places.accepts(place, moved) {
+        settings.window_place = Some(place);
         if let Ok(bytes) = serde_json::to_vec(&place) {
             let _ = soc_config::write_atomic(path, &bytes);
         }
@@ -119,7 +125,7 @@ fn displays(
     };
     let available: Vec<_> = target.available_monitors().collect();
     let areas = areas(&available);
-    let saved = settings.saved_display(&areas);
+    let saved = settings.opening_place(&areas);
     let mut result = Vec::new();
     for monitor in if monitors.is_empty() {
         vec![None]
@@ -132,8 +138,8 @@ fn displays(
             .with_min_inner_size(PhysicalSize::new(640, 400))
             .with_always_on_top(settings.always_on_top);
         // Full screen opens on the display where the window was; without a saved place Windows decides.
-        let monitor = monitor.or_else(|| saved.map(|index| available[index].clone()));
-        if let Some([x, y]) = settings.opening_place(&areas) {
+        let monitor = monitor.or_else(|| saved.map(|(index, _)| available[index].clone()));
+        if let Some((_, [x, y])) = saved {
             builder = builder.with_position(PhysicalPosition::new(x, y));
         }
         if settings.mirror_all_displays || settings.fullscreen {
@@ -1227,7 +1233,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     };
     let place_path = state_dir.join("window.json");
     if !smoke {
-        settings.window_position = Settings::load_place(&place_path);
+        settings.window_place = Settings::load_place(&place_path);
     }
     // Last focus that a save actually wrote. A failed save puts memory back to this value.
     let mut committed_focus = settings.saver_focus.clone();
@@ -1265,7 +1271,12 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     let mut dirty = false;
     let mut screen_kept_on = false;
     // Set while the window is being moved; the new place is saved once it has been still for a moment.
-    let mut moved: Option<(Instant, [i32; 2])> = None;
+    let mut moved: Option<(Instant, [i32; 3])> = None;
+    let mut places = {
+        let now = areas_now(&event_loop);
+        let missing = settings.window_place.is_some() && settings.opening_place(&now).is_none();
+        Places::new(now, missing, Instant::now())
+    };
     let started = Instant::now();
     let mut last_frame = Instant::now() - Duration::from_secs(1);
     let mut last_monitors = String::new();
@@ -1306,7 +1317,10 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                         };
                     }
                     WindowEvent::Moved(place) if !settings.fullscreen && !settings.mirror_all_displays
-                        && !display.window.is_minimized() => moved = Some((Instant::now(), [place.x, place.y])),
+                        && !display.window.is_minimized() => {
+                        let width = display.window.inner_size().width.min(16384) as i32;
+                        moved = Some((Instant::now(), [place.x, place.y, width]));
+                    }
                     WindowEvent::Resized(size) if !settings.fullscreen && !settings.mirror_all_displays
                         && (640..=3840).contains(&size.width) && (400..=2160).contains(&size.height)
                         && (settings.width != size.width || settings.height != size.height) => {
@@ -1447,7 +1461,13 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     let signature = target.available_monitors().map(|m| format!("{:?}{:?}{:?}{}", m.name(), m.position(), m.size(), m.scale_factor())).collect::<Vec<_>>().join(";");
                     if settings.mirror_all_displays && !last_monitors.is_empty() && signature != last_monitors { rebuild = true; }
                     last_monitors = signature;
+                    places.update(areas_now(target), Instant::now());
                     monitor_check = Instant::now();
+                }
+                // Before a rebuild, so that full screen opens on the display the window was just moved to.
+                if let Some(last) = moved.filter(|(at, _)| rebuild || at.elapsed() >= Duration::from_millis(500)) {
+                    moved = None;
+                    if !smoke { remember_place(target, &mut places, &mut settings, last, &place_path); }
                 }
                 if rebuild {
                     match displays(target, &settings) {
@@ -1459,12 +1479,6 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                 let want = !smoke && settings.wants_screen_on(windows.iter().map(|w| w.window.is_minimized()));
                 if want != screen_kept_on && keep_screen_on(want) {
                     screen_kept_on = want;
-                }
-                if let Some((at, place)) = moved {
-                    if at.elapsed() >= Duration::from_millis(500) {
-                        moved = None;
-                        if !smoke { remember_place(target, &mut settings, place, &place_path); }
-                    }
                 }
                 if dirty && !smoke {
                     if let Err(error) = settings.save_keeping_committed_focus(&path, &mut committed_focus) {
@@ -1519,7 +1533,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                 }
             }
             Event::LoopDestroyed if !smoke => {
-                if let Some((_, place)) = moved { remember_place(target, &mut settings, place, &place_path); }
+                if let Some(last) = moved { remember_place(target, &mut places, &mut settings, last, &place_path); }
                 if dirty {
                     if let Err(error) = settings.save_keeping_committed_focus(&path, &mut committed_focus) {
                         show_error(&format!("Cannot save settings: {error}"));

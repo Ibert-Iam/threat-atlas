@@ -44,8 +44,9 @@ struct MapSettings {
 
     @MainActor private static var fullScreenWindows = Set<ObjectIdentifier>()
     /// Remembers full screen while any window is in it, so a second window cannot clear it for the SOC screen.
+    /// A window that is closing has left the set already, so AppKit's exit notice for it changes nothing.
     @MainActor func window(_ window: ObjectIdentifier, isFullScreen: Bool) {
-        if isFullScreen { Self.fullScreenWindows.insert(window) } else { Self.fullScreenWindows.remove(window) }
+        if isFullScreen { Self.fullScreenWindows.insert(window) } else if Self.fullScreenWindows.remove(window) == nil { return }
         defaults.set(!Self.fullScreenWindows.isEmpty, forKey: key("fullScreen"))
     }
     /// A closed window no longer counts. The saved value stays: closing the window or quitting is not leaving full screen.
