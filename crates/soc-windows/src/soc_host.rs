@@ -6,7 +6,7 @@ use crate::soc_updates::{self, UpdateChannel};
 use std::{
     error::Error,
     num::NonZeroU32,
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -15,6 +15,7 @@ use tao::{
     event::{ElementState, Event, MouseButton, WindowEvent},
     event_loop::{ControlFlow, EventLoop, EventLoopWindowTarget},
     keyboard::KeyCode,
+    monitor::MonitorHandle,
     platform::windows::WindowExtWindows,
     window::{Fullscreen, Window, WindowBuilder},
 };
@@ -82,6 +83,31 @@ struct Display {
     icon_loaded: bool,
 }
 
+type Area = (i32, i32, u32, u32);
+fn areas(monitors: &[MonitorHandle]) -> Vec<Area> {
+    let area = |m: &MonitorHandle| {
+        let (place, size) = (m.position(), m.size());
+        (place.x, place.y, size.width, size.height)
+    };
+    monitors.iter().map(area).collect()
+}
+
+/// Remembers where the window is now. The place is a convenience: when it cannot be written, the app only opens where
+/// it did before, so there is no error message.
+fn remember_place(
+    target: &EventLoopWindowTarget<()>,
+    settings: &mut Settings,
+    place: [i32; 2],
+    path: &Path,
+) {
+    let monitors: Vec<_> = target.available_monitors().collect();
+    if settings.take_place(place, &areas(&monitors)) {
+        if let Ok(bytes) = serde_json::to_vec(&place) {
+            let _ = soc_config::write_atomic(path, &bytes);
+        }
+    }
+}
+
 fn displays(
     target: &EventLoopWindowTarget<()>,
     settings: &Settings,
@@ -92,17 +118,7 @@ fn displays(
         vec![None]
     };
     let available: Vec<_> = target.available_monitors().collect();
-    let areas: Vec<_> = available
-        .iter()
-        .map(|m| {
-            (
-                m.position().x,
-                m.position().y,
-                m.size().width,
-                m.size().height,
-            )
-        })
-        .collect();
+    let areas = areas(&available);
     let saved = settings.saved_display(&areas);
     let mut result = Vec::new();
     for monitor in if monitors.is_empty() {
@@ -117,7 +133,7 @@ fn displays(
             .with_always_on_top(settings.always_on_top);
         // Full screen opens on the display where the window was; without a saved place Windows decides.
         let monitor = monitor.or_else(|| saved.map(|index| available[index].clone()));
-        if let (Some(_), Some([x, y])) = (saved, settings.window_position) {
+        if let Some([x, y]) = settings.opening_place(&areas) {
             builder = builder.with_position(PhysicalPosition::new(x, y));
         }
         if settings.mirror_all_displays || settings.fullscreen {
@@ -171,7 +187,7 @@ fn keep_screen_on(on: bool) -> bool {
 fn help(window: &Window) {
     let text = "Right-click anywhere for settings.\n\nF11: fullscreen/windowed\nSpace: freeze/resume display (the shared feed continues)\nR / C / S: Realtime / Calm / Still animation\nL: Classic / Dashboard layout\n1 / 2 / 3: malicious / suspicious / benign visibility\nM: mirror all detected displays (one shared feed)\nT: always on top\nF1: this help\nEscape: leave fullscreen/mirroring, otherwise close\n\nLeft-click a country to focus; hover shows country details in the title.\n\nScreensaver focus: right-click, then Screensaver focus. Leave it blank for every arc, or type one country name or code. An unknown name shows every arc. It stays on this PC.\n\nSettings save under LocalAppData/ThreatAtlasSOC. Reset settings never resets licence acceptance.\n\nOSINT: right-click > Known exploited (KEV + EPSS), Tor exit nodes, SANS ISC top ports, Refresh OSINT, OSINT sources / licences, or Look up IP from clipboard (Shodan InternetDB; click-only, asks first).
 
-Cloudflare Radar (optional): right-click > Set Cloudflare Radar token (collection starts when it is saved); Collect Cloudflare Radar data pauses or resumes it. Past-day aggregate shares, at most one request every 15 minutes; the token stays in Windows Credential Manager. Right-click > How to get a Cloudflare token opens the step-by-step guide.\n\nGreyNoise live receipts, not unique attacks.\nMirroring is implemented; independent display roles/spanning and physical multimonitor acceptance remain pending. No Windows sleep or lock settings are changed.\n\nKeep the screen on: right-click, then Keep the screen on. For a SOC screen that someone watches: while a window is open and not minimized, the screensaver does not start and the PC does not lock by itself. Off by default.
+Cloudflare Radar (optional): right-click > Set Cloudflare Radar token (collection starts when it is saved); Collect Cloudflare Radar data pauses or resumes it. Past-day aggregate shares, at most one request every 15 minutes; the token stays in Windows Credential Manager. Right-click > How to get a Cloudflare token opens the step-by-step guide.\n\nGreyNoise live receipts, not unique attacks.\nMirroring is implemented; independent display roles/spanning and physical multimonitor acceptance remain pending. No Windows sleep or lock settings are changed.\n\nKeep the screen on: right-click, then Keep the screen on. For a SOC screen that someone watches: while a window is open and not minimized, even behind other windows, the screensaver does not start and the PC does not lock by itself. Off by default.
 
 Support: Threat Atlas is free. Right-click > Support the project opens a voluntary tip page (Ko-fi). Tips give no extra features, support or rights, and are not required. All money goes back into the project (details: docs/SUPPORT.md on GitHub).";
     unsafe {
@@ -1209,6 +1225,10 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     } else {
         Settings::load(&path)
     };
+    let place_path = state_dir.join("window.json");
+    if !smoke {
+        settings.window_position = Settings::load_place(&place_path);
+    }
     // Last focus that a save actually wrote. A failed save puts memory back to this value.
     let mut committed_focus = settings.saver_focus.clone();
     let updater = (!smoke).then(|| Updater::start(&state_dir, settings.update_channel));
@@ -1245,7 +1265,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     let mut dirty = false;
     let mut screen_kept_on = false;
     // Set while the window is being moved; the new place is saved once it has been still for a moment.
-    let mut moved: Option<Instant> = None;
+    let mut moved: Option<(Instant, [i32; 2])> = None;
     let started = Instant::now();
     let mut last_frame = Instant::now() - Duration::from_secs(1);
     let mut last_monitors = String::new();
@@ -1286,9 +1306,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                         };
                     }
                     WindowEvent::Moved(place) if !settings.fullscreen && !settings.mirror_all_displays
-                        && !display.window.is_minimized() && settings.window_position != Some([place.x, place.y]) => {
-                        settings.window_position = Some([place.x, place.y]); moved = Some(Instant::now());
-                    }
+                        && !display.window.is_minimized() => moved = Some((Instant::now(), [place.x, place.y])),
                     WindowEvent::Resized(size) if !settings.fullscreen && !settings.mirror_all_displays
                         && (640..=3840).contains(&size.width) && (400..=2160).contains(&size.height)
                         && (settings.width != size.width || settings.height != size.height) => {
@@ -1391,7 +1409,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     44 => if require_source(&display.window, &settings, threat_atlas_core::osint::Source::PhishTank) { { let view = osint.as_ref().map(Osint::view); show_phishing(&display.window, view.as_ref()); } }
                     45 => if require_source(&display.window, &settings, threat_atlas_core::osint::Source::Sslbl) { { let view = osint.as_ref().map(Osint::view); show_sslbl(&display.window, view.as_ref()); } }
                     41 => if require_source(&display.window, &settings, threat_atlas_core::osint::Source::ShodanInternetDb) { { let view = osint.as_ref().map(Osint::view); show_internetdb(&display.window, view.as_ref()); } }
-                    14 => { settings = Settings::default(); globe = None; view.set_viewer_city(""); rebuild = true; }
+                    14 => { settings = Settings::default(); globe = None; moved = None; let _ = std::fs::remove_file(&place_path); view.set_viewer_city(""); rebuild = true; }
                     15 => help(&display.window),
                     17 => { if let Some(radar) = &radar { radar.toggle_collecting(); } }
                     18 => { if let Some(radar) = &radar { radar.set_token(display.window.hwnd() as HWND); } }
@@ -1442,9 +1460,11 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                 if want != screen_kept_on && keep_screen_on(want) {
                     screen_kept_on = want;
                 }
-                if moved.is_some_and(|at| at.elapsed() >= Duration::from_millis(500)) {
-                    moved = None;
-                    dirty = true;
+                if let Some((at, place)) = moved {
+                    if at.elapsed() >= Duration::from_millis(500) {
+                        moved = None;
+                        if !smoke { remember_place(target, &mut settings, place, &place_path); }
+                    }
                 }
                 if dirty && !smoke {
                     if let Err(error) = settings.save_keeping_committed_focus(&path, &mut committed_focus) {
@@ -1498,9 +1518,12 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     *flow = ControlFlow::Exit;
                 }
             }
-            Event::LoopDestroyed if !smoke && (dirty || moved.is_some()) => {
-                if let Err(error) = settings.save_keeping_committed_focus(&path, &mut committed_focus) {
-                    show_error(&format!("Cannot save settings: {error}"));
+            Event::LoopDestroyed if !smoke => {
+                if let Some((_, place)) = moved { remember_place(target, &mut settings, place, &place_path); }
+                if dirty {
+                    if let Err(error) = settings.save_keeping_committed_focus(&path, &mut committed_focus) {
+                        show_error(&format!("Cannot save settings: {error}"));
+                    }
                 }
             }
             _ => {}

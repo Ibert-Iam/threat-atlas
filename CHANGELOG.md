@@ -11,7 +11,8 @@ AtlasSOC Desktop:
   offline and stays on your computer.
 - Screensaver focus in Settings: let the screensaver show every arc or only the arcs of one country.
 - New setting, off by default: keep the screen on while AtlasSOC is open and visible, for a SOC screen that someone
-  watches. The screensaver does not start and the computer does not lock by itself; locking by hand still works.
+  watches. The screensaver does not start and the computer does not lock by itself; locking by hand still works. On
+  Windows a window behind other windows also counts; minimize or close it to end this.
 - Set up a SOC screen once: AtlasSOC now starts the way it was left. macOS also remembers the severity filters, motion,
   Cloudflare layer, hidden countries, globe, table view and full screen; Windows also remembers the globe and which
   display the window was on. Pause and a clicked country still start cleared.

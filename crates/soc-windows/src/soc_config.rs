@@ -111,8 +111,8 @@ pub struct Settings {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub globe_view: bool,
     /// Top left corner of the window, so the app opens on the same display every time, also in full screen.
-    /// Omitted until the window has a place.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Kept in its own file (`load_place`), because earlier builds reject a settings file with an unknown field.
+    #[serde(skip)]
     pub window_position: Option<[i32; 2]>,
 }
 
@@ -157,6 +157,25 @@ impl Settings {
             (left..left + i64::from(width)).contains(&x)
                 && (top..top + i64::from(height)).contains(&y)
         })
+    }
+    /// Where to open the window: its saved place, moved inside the display when it starts above or left of it, as a
+    /// maximized window does. tao ignores a place that starts outside every display.
+    pub fn opening_place(&self, displays: &[(i32, i32, u32, u32)]) -> Option<[i32; 2]> {
+        let (left, top, ..) = displays[self.saved_display(displays)?];
+        self.window_position.map(|[x, y]| [x.max(left), y.max(top)])
+    }
+    /// Takes a new window place. While the saved place's display is missing, Windows moves the window by itself, so
+    /// the saved place is kept for when the display is back. Returns whether the place changed.
+    pub fn take_place(&mut self, place: [i32; 2], displays: &[(i32, i32, u32, u32)]) -> bool {
+        let missing = self.window_position.is_some() && self.saved_display(displays).is_none();
+        if missing || self.window_position == Some(place) {
+            return false;
+        }
+        self.window_position = Some(place);
+        true
+    }
+    pub fn load_place(path: &Path) -> Option<[i32; 2]> {
+        serde_json::from_slice(&read_bounded(path).ok()?).ok()
     }
     /// Whether to ask Windows to keep the screen on now. `minimized` has one entry per SOC window.
     pub fn wants_screen_on(&self, minimized: impl IntoIterator<Item = bool>) -> bool {
@@ -374,13 +393,41 @@ mod tests {
         assert_eq!(settings.saved_display(&displays[..1]), None);
         settings.window_position = Some([-8, -8]); // a maximized window
         assert_eq!(settings.saved_display(&displays), Some(0));
+        assert_eq!(settings.opening_place(&displays), Some([0, 0]));
         settings.window_position = Some([i32::MAX, i32::MIN]);
         assert_eq!(settings.saved_display(&displays), None);
     }
     #[test]
+    fn a_display_that_is_switched_off_for_a_while_keeps_its_window() {
+        let displays = [(0, 0, 1920, 1080), (1920, 0, 1920, 1080)];
+        let mut settings = Settings::default();
+        assert!(settings.take_place([2000, 40], &displays));
+        assert!(!settings.take_place([2000, 40], &displays));
+        // The second display goes away and Windows moves the window to the first one.
+        assert!(!settings.take_place([100, 100], &displays[..1]));
+        assert_eq!(settings.opening_place(&displays), Some([2000, 40]));
+        assert_eq!(settings.opening_place(&displays[..1]), None);
+        // With both displays there, a move counts again.
+        assert!(settings.take_place([100, 100], &displays));
+        let path = scratch("place");
+        write_atomic(
+            &path,
+            &serde_json::to_vec(&settings.window_position).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(Settings::load_place(&path), Some([100, 100]));
+        fs::write(&path, "[1]").unwrap();
+        assert_eq!(Settings::load_place(&path), None);
+        fs::remove_file(path).unwrap();
+    }
+    #[test]
     fn a_soc_screen_set_up_once_starts_the_same_way_again() {
         let path = scratch("remembered");
-        let plain = serde_json::to_string(&Settings::default()).unwrap();
+        let plain = serde_json::to_string(&Settings {
+            window_position: Some([5, 5]),
+            ..Settings::default()
+        })
+        .unwrap();
         assert!(!plain.contains("globe_view") && !plain.contains("window_position"));
         let settings = Settings {
             fullscreen: true,
@@ -390,7 +437,6 @@ mod tests {
             radar_layer: false,
             globe_view: true,
             keep_screen_on: true,
-            window_position: Some([-2000, 50]),
             ..Settings::default()
         };
         settings.save(&path).unwrap();

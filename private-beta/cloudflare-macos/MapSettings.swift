@@ -40,10 +40,16 @@ struct MapSettings {
         get { defaults.object(forKey: key("showMap")) as? Bool ?? true }
         nonmutating set { defaults.set(newValue, forKey: key("showMap")) }
     }
-    var fullScreen: Bool {
-        get { defaults.bool(forKey: key("fullScreen")) }
-        nonmutating set { defaults.set(newValue, forKey: key("fullScreen")) }
+    var fullScreen: Bool { defaults.bool(forKey: key("fullScreen")) }
+
+    @MainActor private static var fullScreenWindows = Set<ObjectIdentifier>()
+    /// Remembers full screen while any window is in it, so a second window cannot clear it for the SOC screen.
+    @MainActor func window(_ window: ObjectIdentifier, isFullScreen: Bool) {
+        if isFullScreen { Self.fullScreenWindows.insert(window) } else { Self.fullScreenWindows.remove(window) }
+        defaults.set(!Self.fullScreenWindows.isEmpty, forKey: key("fullScreen"))
     }
+    /// A closed window no longer counts. The saved value stays: closing the window or quitting is not leaving full screen.
+    @MainActor func windowClosed(_ window: ObjectIdentifier) { Self.fullScreenWindows.remove(window) }
 
     @MainActor private static var restored = false
     /// True once per launch when the app was last used in full screen, so a second window opens as a normal window.

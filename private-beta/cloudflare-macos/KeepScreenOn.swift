@@ -9,7 +9,8 @@ final class KeepScreenOn: ObservableObject {
     static let shared = KeepScreenOn()
     static let key = "atlasSOC.keepScreenOn"
     private let defaults: UserDefaults
-    private var visible = false
+    /// SOC windows that can be seen now. Command-N opens a second one; any visible window counts.
+    private var visible = Set<ObjectIdentifier>()
     private var activity: NSObjectProtocol?
     @Published var on: Bool { didSet { defaults.set(on, forKey: Self.key); apply() } }
     var active: Bool { activity != nil }
@@ -18,12 +19,16 @@ final class KeepScreenOn: ObservableObject {
         self.defaults = defaults
         on = defaults.bool(forKey: Self.key)
     }
-    /// Call when the SOC window is found, closes or changes visibility.
-    func windowChanged(_ window: NSWindow?) { setVisible(window?.occlusionState.contains(.visible) ?? false) }
-    func setVisible(_ value: Bool) { visible = value; apply() }
+    /// Call when a SOC window is found or changes visibility.
+    func windowChanged(_ window: NSWindow) { setVisible(ObjectIdentifier(window), window.occlusionState.contains(.visible)) }
+    func windowClosed(_ window: NSWindow) { setVisible(ObjectIdentifier(window), false) }
+    func setVisible(_ window: ObjectIdentifier, _ value: Bool) {
+        if value { visible.insert(window) } else { visible.remove(window) }
+        apply()
+    }
 
     private func apply() {
-        if on && visible {
+        if on && !visible.isEmpty {
             guard activity == nil else { return }
             activity = ProcessInfo.processInfo.beginActivity(options: [.idleDisplaySleepDisabled, .idleSystemSleepDisabled],
                                                              reason: "AtlasSOC is set to keep the screen on")
