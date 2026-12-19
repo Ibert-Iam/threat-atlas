@@ -96,22 +96,30 @@ fn areas_now(target: &EventLoopWindowTarget<()>) -> Vec<Area> {
     areas(&target.available_monitors().collect::<Vec<_>>())
 }
 
+/// A window move: when, the left, top and width of the window, and whether it was the full-screen window.
+type Move = (Instant, [i32; 3], bool);
+fn place_of(window: &Window, at: PhysicalPosition<i32>) -> [i32; 3] {
+    [at.x, at.y, window.inner_size().width.min(16384) as i32]
+}
+
 /// Remembers a finished window move. The place is a convenience: when it cannot be written, the app only opens where
 /// it did before, so there is no error message.
 fn remember_place(
     target: &EventLoopWindowTarget<()>,
     places: &mut Places,
     settings: &mut Settings,
-    (moved, place): (Instant, [i32; 3]),
+    (moved, place, fullscreen): Move,
     path: &Path,
 ) {
     let displays = areas_now(target);
-    // In full screen only a change of display counts; the place of the normal window is kept otherwise.
-    let same_display = settings.window_place.is_some_and(|old| {
-        soc_config::display_of(old, &displays) == soc_config::display_of(place, &displays)
-    });
+    // In full screen only a change of display counts; otherwise the place of the normal window is kept.
+    let display = |place| soc_config::display_of(place, &displays);
+    let keep = fullscreen
+        && settings
+            .window_place
+            .is_none_or(|normal| display(normal) == display(place));
     places.update(displays, Instant::now());
-    if settings.fullscreen && same_display {
+    if keep {
         return;
     }
     if settings.window_place != Some(place) && places.accepts(place, moved) {
@@ -1283,7 +1291,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     let mut dirty = false;
     let mut screen_kept_on = false;
     // Set while the window is being moved; the new place is saved once it has been still for a moment.
-    let mut moved: Option<(Instant, [i32; 3])> = None;
+    let mut moved: Option<Move> = None;
     let mut places = {
         let now = areas_now(&event_loop);
         let missing = settings.window_place.is_some() && settings.opening_place(&now).is_none();
@@ -1330,8 +1338,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     }
                     WindowEvent::Moved(place) if !settings.mirror_all_displays
                         && !display.window.is_minimized() => {
-                        let width = display.window.inner_size().width.min(16384) as i32;
-                        moved = Some((Instant::now(), [place.x, place.y, width]));
+                        moved = Some((Instant::now(), place_of(&display.window, place), settings.fullscreen));
                     }
                     WindowEvent::Resized(size) if !settings.fullscreen && !settings.mirror_all_displays
                         && (640..=3840).contains(&size.width) && (400..=2160).contains(&size.height)
@@ -1339,6 +1346,12 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                         settings.width = size.width; settings.height = size.height; dirty = true;
                     }
                     _ => {}
+                }
+                if matches!(action, 1 | 2) && !settings.fullscreen && !settings.mirror_all_displays && settings.window_place.is_none() && moved.is_none() {
+                    // The window was never moved: note where it is, so leaving full screen brings it back there.
+                    if let Ok(at) = display.window.outer_position() {
+                        moved = Some((Instant::now(), place_of(&display.window, at), false));
+                    }
                 }
                 match action {
                     1 => { settings.fullscreen = !settings.fullscreen; settings.mirror_all_displays = false; rebuild = true; }
@@ -1477,7 +1490,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     monitor_check = Instant::now();
                 }
                 // Before a rebuild, so that full screen opens on the display the window was just moved to.
-                if let Some(last) = moved.filter(|(at, _)| rebuild || at.elapsed() >= Duration::from_millis(500)) {
+                if let Some(last) = moved.filter(|(at, ..)| rebuild || at.elapsed() >= Duration::from_millis(500)) {
                     moved = None;
                     if !smoke { remember_place(target, &mut places, &mut settings, last, &place_path); }
                 }
