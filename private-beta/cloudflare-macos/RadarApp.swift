@@ -94,6 +94,9 @@ struct RadarView: View {
                 Button("") { (hostWindow ?? NSApp.keyWindow)?.toggleFullScreen(nil) }
                     .keyboardShortcut(.escape, modifiers: []).opacity(0)
             }
+            // ⌃⌘F, named in the hint, enters and leaves. macOS does not always provide it for this window.
+            Button("") { (hostWindow ?? NSApp.keyWindow)?.toggleFullScreen(nil) }
+                .keyboardShortcut("f", modifiers: [.control, .command]).opacity(0).accessibilityHidden(true)
         }
         .sheet(isPresented: $showTokenSheet) { TokenSettings(model: model) }
         .onReceive(timer) { _ in Task { await model.refresh() } }
