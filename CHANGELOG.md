@@ -10,6 +10,8 @@ AtlasSOC Desktop:
 - Day and night shading on the map, and an optional gold marker at a city you type in Settings. The city is looked up
   offline and stays on your computer.
 - Screensaver focus in Settings: let the screensaver show every arc or only the arcs of one country.
+- New setting, off by default: keep the screen on while AtlasSOC is open and visible, for a SOC screen that someone
+  watches. The screensaver does not start and the computer does not lock by itself; locking by hand still works.
 - macOS: one Esc leaves full screen and brings the toolbar back; Control-Command-F also toggles full screen.
 - Realtime arcs are spread over the measured time between batches, so they flow instead of pulsing.
 - The window's minimum size fits small screens, and a waiting state replaces zeroed counters before the first records.

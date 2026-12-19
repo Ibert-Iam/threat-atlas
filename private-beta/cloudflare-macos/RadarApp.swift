@@ -104,8 +104,17 @@ struct RadarView: View {
         .background(WindowReader(window: $hostWindow))
         // The window may already be fullscreen (state restore) before it is known here.
         .onChange(of: hostWindow) { _, window in
+            KeepScreenOn.shared.windowChanged(window)
             guard let window else { return }
             fullScreen = window.styleMask.contains(.fullScreen); exitingFullScreen = false
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { note in
+            guard isHostWindow(note) else { return }
+            KeepScreenOn.shared.windowChanged(hostWindow)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
+            guard isHostWindow(note) else { return }
+            KeepScreenOn.shared.windowChanged(nil)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
             guard isHostWindow(note) else { return }

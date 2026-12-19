@@ -103,6 +103,10 @@ pub struct Settings {
     /// Omitted while it is all arcs, so earlier builds still read the file. The text is not logged.
     #[serde(skip_serializing_if = "saver_focus_is_default")]
     pub saver_focus: String,
+    /// Keep the screen on while a SOC window is visible. Off by default, because the screensaver may be what locks
+    /// the PC. Omitted while off, so earlier builds still read the file.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub keep_screen_on: bool,
 }
 
 fn saver_focus_is_default(value: &str) -> bool {
@@ -128,10 +132,15 @@ impl Default for Settings {
             update_channel: crate::soc_updates::UpdateChannel::Build,
             viewer_city: String::new(),
             saver_focus: threat_atlas_core::saver_config::FOCUS_ALL.to_owned(),
+            keep_screen_on: false,
         }
     }
 }
 impl Settings {
+    /// Whether to ask Windows to keep the screen on now. `minimized` has one entry per SOC window.
+    pub fn wants_screen_on(&self, minimized: impl IntoIterator<Item = bool>) -> bool {
+        self.keep_screen_on && minimized.into_iter().any(|hidden| !hidden)
+    }
     pub fn validate(&self) -> bool {
         self.schema_version == 1
             && (640..=3840).contains(&self.width)
@@ -313,6 +322,26 @@ mod tests {
     use super::*;
     fn scratch(name: &str) -> std::path::PathBuf {
         std::env::temp_dir().join(format!("atlas-soc-{}-{name}", std::process::id()))
+    }
+    #[test]
+    fn the_screen_is_kept_on_only_when_asked_and_a_window_is_visible() {
+        let mut settings = Settings::default();
+        assert!(!settings.keep_screen_on);
+        assert!(!settings.wants_screen_on([false]));
+        assert!(!serde_json::to_string(&settings)
+            .unwrap()
+            .contains("keep_screen_on"));
+        settings.keep_screen_on = true;
+        assert!(settings.wants_screen_on([false]));
+        assert!(settings.wants_screen_on([true, false]));
+        assert!(!settings.wants_screen_on([true, true]));
+        assert!(!settings.wants_screen_on([]));
+        let text = serde_json::to_string(&settings).unwrap();
+        assert!(
+            serde_json::from_str::<Settings>(&text)
+                .unwrap()
+                .keep_screen_on
+        );
     }
     #[test]
     fn licence_identity_invalidates_every_changed_component() {

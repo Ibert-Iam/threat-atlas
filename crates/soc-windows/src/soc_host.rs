@@ -31,6 +31,7 @@ use windows_sys::Win32::{
         DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard},
         LibraryLoader::GetModuleHandleW,
         Memory::{GlobalLock, GlobalUnlock},
+        Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED},
     },
     UI::{Shell::ShellExecuteW, WindowsAndMessaging::*},
 };
@@ -138,10 +139,21 @@ fn displays(
     Ok(result)
 }
 
+/// Ask Windows to keep the display on, or end that request. Windows also ends it when this thread exits. It belongs to
+/// the calling thread, so call it only from the event loop. Returns false when Windows refuses.
+fn keep_screen_on(on: bool) -> bool {
+    let request = if on {
+        ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED
+    } else {
+        ES_CONTINUOUS
+    };
+    unsafe { SetThreadExecutionState(request) != 0 }
+}
+
 fn help(window: &Window) {
     let text = "Right-click anywhere for settings.\n\nF11: fullscreen/windowed\nSpace: freeze/resume display (the shared feed continues)\nR / C / S: Realtime / Calm / Still animation\nL: Classic / Dashboard layout\n1 / 2 / 3: malicious / suspicious / benign visibility\nM: mirror all detected displays (one shared feed)\nT: always on top\nF1: this help\nEscape: leave fullscreen/mirroring, otherwise close\n\nLeft-click a country to focus; hover shows country details in the title.\n\nScreensaver focus: right-click, then Screensaver focus. Leave it blank for every arc, or type one country name or code. An unknown name shows every arc. It stays on this PC.\n\nSettings save under LocalAppData/ThreatAtlasSOC. Reset settings never resets licence acceptance.\n\nOSINT: right-click > Known exploited (KEV + EPSS), Tor exit nodes, SANS ISC top ports, Refresh OSINT, OSINT sources / licences, or Look up IP from clipboard (Shodan InternetDB; click-only, asks first).
 
-Cloudflare Radar (optional): right-click > Set Cloudflare Radar token (collection starts when it is saved); Collect Cloudflare Radar data pauses or resumes it. Past-day aggregate shares, at most one request every 15 minutes; the token stays in Windows Credential Manager. Right-click > How to get a Cloudflare token opens the step-by-step guide.\n\nGreyNoise live receipts, not unique attacks.\nMirroring is implemented; independent display roles/spanning and physical multimonitor acceptance remain pending. No sleep or lock settings are changed.
+Cloudflare Radar (optional): right-click > Set Cloudflare Radar token (collection starts when it is saved); Collect Cloudflare Radar data pauses or resumes it. Past-day aggregate shares, at most one request every 15 minutes; the token stays in Windows Credential Manager. Right-click > How to get a Cloudflare token opens the step-by-step guide.\n\nGreyNoise live receipts, not unique attacks.\nMirroring is implemented; independent display roles/spanning and physical multimonitor acceptance remain pending. No Windows sleep or lock settings are changed.\n\nKeep the screen on: right-click, then Keep the screen on. For a SOC screen that someone watches: while a window is open and not minimized, the screensaver does not start and the PC does not lock by itself. Off by default.
 
 Support: Threat Atlas is free. Right-click > Support the project opens a voluntary tip page (Ko-fi). Tips give no extra features, support or rights, and are not required. All money goes back into the project (details: docs/SUPPORT.md on GitHub).";
     unsafe {
@@ -744,6 +756,11 @@ fn menu(
             (1, "Fullscreen / windowed (F11)", settings.fullscreen),
             (2, "Mirror all displays (M)", settings.mirror_all_displays),
             (3, "Always on top (T)", settings.always_on_top),
+            (
+                69,
+                "Keep the screen on (no screensaver or automatic lock)",
+                settings.keep_screen_on,
+            ),
             (4, "Freeze display (Space; feed continues)", paused),
             (68, "Globe view (G)", globe),
             (5, "Realtime (R)", settings.motion == Motion::Realtime),
@@ -1208,6 +1225,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     let mut cursor = PhysicalPosition::new(0., 0.);
     let mut rebuild = false;
     let mut dirty = false;
+    let mut screen_kept_on = false;
     let started = Instant::now();
     let mut last_frame = Instant::now() - Duration::from_secs(1);
     let mut last_monitors = String::new();
@@ -1258,6 +1276,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     1 => { settings.fullscreen = !settings.fullscreen; settings.mirror_all_displays = false; rebuild = true; }
                     2 => { settings.mirror_all_displays = !settings.mirror_all_displays; rebuild = true; }
                     3 => { settings.always_on_top = !settings.always_on_top; for w in &windows { w.window.set_always_on_top(settings.always_on_top); } }
+                    69 => settings.keep_screen_on = !settings.keep_screen_on,
                     4 => paused = !paused,
                     68 => { view.options.focus = None; globe = if globe.is_some() { None } else { Some(GlobeView::new()) }; }
                     5 => settings.motion = Motion::Realtime, 6 => settings.motion = Motion::Calm, 7 => settings.motion = Motion::Still,
@@ -1394,6 +1413,10 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                         Err(error) => { show_error(&error.to_string()); *flow = ControlFlow::Exit; }
                     }
                     rebuild = false;
+                }
+                let want = !smoke && settings.wants_screen_on(windows.iter().map(|w| w.window.is_minimized()));
+                if want != screen_kept_on && keep_screen_on(want) {
+                    screen_kept_on = want;
                 }
                 if dirty && !smoke {
                     if let Err(error) = settings.save_keeping_committed_focus(&path, &mut committed_focus) {
