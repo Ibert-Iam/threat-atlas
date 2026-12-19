@@ -1,3 +1,31 @@
+## Screensaver 0.9.0 and AtlasSOC Desktop 0.9.0 — in preparation, not released
+
+Screensaver build 21, AtlasSOC Desktop build 18. This section describes the candidate; it becomes a release only after
+the gates in `docs/VERSION-FEATURES.md` and the owner's approval.
+
+AtlasSOC Desktop:
+
+- Globe view (G key, Globe button or View menu): a slowly rotating globe with the far side beside it. Off at every
+  start; the flat map stays the default. Click, hover and country focus stay on the flat map.
+- Day and night shading on the map, and an optional gold marker at a city you type in Settings. The city is looked up
+  offline and stays on your computer.
+- Screensaver focus in Settings: let the screensaver show every arc or only the arcs of one country.
+- macOS: one Esc leaves full screen and brings the toolbar back; Control-Command-F also toggles full screen.
+- Realtime arcs are spread over the measured time between batches, so they flow instead of pulsing.
+- The window's minimum size fits small screens, and a waiting state replaces zeroed counters before the first records.
+- New app mark: the Threat Atlas globe.
+
+Screensaver:
+
+- Shows every arc or one country, as chosen in AtlasSOC Settings (Windows and macOS).
+- Day and night shading, and the gold city marker when a city is set in AtlasSOC.
+- macOS: frames are tagged as sRGB, so colours are right on wide-gamut displays.
+
+Security and dependencies:
+
+- A request that carries a provider key never follows a redirect, so a key cannot be forwarded to another address.
+- serde_json 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650), rustls 0.23.49 and other dependency updates.
+
 ## Screensaver 0.8.0 — shared saver core
 
 - macOS screensaver moves to the shared AtlasSOC saver core and the same SOC view as Windows.
