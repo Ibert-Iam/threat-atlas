@@ -29,7 +29,7 @@ AtlasSOC Settings also lets the Windows and macOS saver show all arcs or one cou
 Windows two-screen panorama, small preview and classic saver view show all arcs.
 The macOS saver sends sRGB frames to the graphics chip for colour conversion.
 Desktop can remember its view settings and offers "Keep the screen on" (off by default).
-Company inactivity-lock policies may still apply; that case is not tested. Windows globe, 0.9.0 CPU use and the candidate soak are **not tested**.
+Company inactivity-lock policies may still apply; that case is not tested. Checked on the candidate: Windows install, upgrade, globe view, remembered settings, "Keep the screen on" and a one-hour run without memory growth; macOS screensaver CPU in full screen (median 35.5 % of one core over about two hours, compared with about 44 % recorded for 0.8.1). Still open: the one-hour AtlasSOC run on macOS, Windows checks on a second display, and an uninstall leftover seen on one Windows PC (see known bugs).
 See [candidate limits](docs/KNOWN-BUGS.md#090-candidate).
 
 ## Quick start

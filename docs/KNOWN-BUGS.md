@@ -21,9 +21,13 @@ Evidence describes merged source and earlier checks; acceptance of the final pac
 | Saver country focus | Windows and macOS hosts apply the shared `saver_focus` setting through the core. Windows two-screen panorama, small preview and classic view show all arcs. Final candidate visual acceptance remains open. |
 
 Globe view is off by default and its setting is remembered between starts. Click, hover and country focus work on the flat map only.
-Windows globe, 0.9.0 CPU use and the candidate soak are **not tested**.
+Checked on the candidate: Windows install, upgrade, globe view, remembered settings, "Keep the screen on" and a one-hour run without memory growth; macOS screensaver CPU in full screen (median 35.5 % of one core over about two hours, compared with about 44 % recorded for 0.8.1). Still open: the one-hour AtlasSOC run on macOS, Windows checks on a second display, and an uninstall leftover seen on one Windows PC (see known bugs).
 "Keep the screen on" prevents the screensaver and its associated lock; a company inactivity-lock policy
 may still lock the computer. That policy case is **not tested**.
+On one Windows test PC, uninstalling the 0.9.0 candidate left `C:\Windows\System32\ThreatAtlas.scr` behind. A clean
+machine (0.8.1 → 0.9.0 → uninstall) removes everything, so a stale shared-file count on that PC is the likely cause;
+this is still being checked.
+
 The macOS Updates cosmetic status issue below remains open.
 
 ## Current release limits

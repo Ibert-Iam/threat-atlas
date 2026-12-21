@@ -42,7 +42,7 @@ Provider availability and freshness vary. Third-party notices and font licences 
 "Keep the screen on" prevents the screensaver and the lock associated with it. A company policy that locks
 the computer after a period without input may still lock it. This company-policy case is **not tested**.
 
-Windows globe, 0.9.0 CPU use and the candidate soak are **not tested**.
+Checked on the candidate: Windows install, upgrade, globe view, remembered settings, "Keep the screen on" and a one-hour run without memory growth; macOS screensaver CPU in full screen (median 35.5 % of one core over about two hours, compared with about 44 % recorded for 0.8.1). Still open: the one-hour AtlasSOC run on macOS, Windows checks on a second display, and an uninstall leftover seen on one Windows PC (see known bugs).
 Final package signing, notarization, checksums and install/upgrade acceptance remain pending.
 See [known bugs](KNOWN-BUGS.md#090-candidate).
 
