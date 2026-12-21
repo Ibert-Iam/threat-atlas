@@ -23,13 +23,13 @@ The stable downloads below remain available while candidate acceptance is comple
 | Screensaver | 0.9.0 build 21 | Candidate; release packages and checksums pending | [Candidate notes](docs/RELEASE-0.9.0-saver.md) |
 | AtlasSOC Desktop | 0.9.0 build 18 | Candidate; release packages and checksums pending | [Candidate notes](docs/RELEASE-0.9.0-atlassoc.md) |
 
-Desktop adds an optional globe and its far side, day/night shading and a locally resolved city marker.
+Desktop adds an optional rotating globe with its far side beside it, day/night shading and a locally resolved city marker.
 Globe view is off by default and its setting is remembered between starts. Click, hover and country focus work on the flat map only.
 AtlasSOC Settings also lets the Windows and macOS saver show all arcs or one country.
 Windows two-screen panorama, small preview and classic saver view show all arcs.
 The macOS saver sends sRGB frames to the graphics chip for colour conversion.
 Desktop can remember its view settings and offers "Keep the screen on" (off by default).
-Company inactivity-lock policies may still apply; that case is not tested. Checked on the candidate: Windows install, upgrade, globe view, remembered settings, "Keep the screen on" and a one-hour run without memory growth; macOS screensaver CPU in full screen (median 35.5 % of one core over about two hours, compared with about 44 % recorded for 0.8.1). Still open: the one-hour AtlasSOC run on macOS, Windows checks on a second display, and an uninstall leftover seen on one Windows PC (see known bugs).
+Company inactivity-lock policies may still apply; that case is not tested. Checked on Windows: install, upgrade, globe view, remembered settings, "Keep the screen on" and a one-hour run without memory growth. On macOS, the screensaver in full screen used a median 35.5 % of one core over about two hours, against about 44 % recorded for 0.8.1. Still open: the one-hour AtlasSOC run on macOS, Windows checks on a second display, and an uninstall leftover seen on one Windows PC (see known bugs).
 See [candidate limits](docs/KNOWN-BUGS.md#090-candidate).
 
 ## Quick start

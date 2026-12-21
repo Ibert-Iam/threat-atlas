@@ -14,7 +14,7 @@ AtlasSOC Desktop:
   Windows a window behind other windows also counts; minimize or close it to end this.
 - Set up a SOC screen once: AtlasSOC now starts the way it was left. macOS also remembers the severity filters, motion,
   Cloudflare layer, hidden countries, globe, table view and full screen; Windows also remembers the globe and which
-  display the window was on. Pause and a clicked country still start cleared.
+  display the window was on. Pause and a clicked country are still cleared on start.
 - macOS: one Esc leaves full screen and brings the toolbar back; Control-Command-F also toggles full screen.
 - Realtime arcs are spread over the measured time between batches, so they flow instead of pulsing.
 - The window's minimum size fits small screens, and a waiting state replaces zeroed counters before the first records.

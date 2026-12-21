@@ -19,11 +19,11 @@ Current stable install instructions remain in the [README](../README.md).
   counts; minimize or close the window to end this.
 - Settings are remembered between starts. macOS also restores severity, motion, Cloudflare, hidden countries,
   globe, table view and fullscreen; Windows also restores globe and the window's display.
-  Pause and a clicked country start cleared.
+  Pause and a clicked country are cleared on start.
 - macOS restores the toolbar after one Esc leaves fullscreen; Control-Command-F toggles fullscreen.
 - Realtime arcs use the measured interval between batches for continuous playback.
 - Minimum window sizes fit smaller screens; a waiting state replaces initial zero counters.
-- The app uses the Threat Atlas globe mark.
+- The app uses the Threat Atlas globe logo.
 - Provider-key requests refuse redirects. Dependencies include serde_json 1.0.157 and rustls 0.23.49.
 
 ## Checksums
@@ -42,7 +42,7 @@ Provider availability and freshness vary. Third-party notices and font licences 
 "Keep the screen on" prevents the screensaver and the lock associated with it. A company policy that locks
 the computer after a period without input may still lock it. This company-policy case is **not tested**.
 
-Checked on the candidate: Windows install, upgrade, globe view, remembered settings, "Keep the screen on" and a one-hour run without memory growth; macOS screensaver CPU in full screen (median 35.5 % of one core over about two hours, compared with about 44 % recorded for 0.8.1). Still open: the one-hour AtlasSOC run on macOS, Windows checks on a second display, and an uninstall leftover seen on one Windows PC (see known bugs).
+Checked on Windows: install, upgrade, globe view, remembered settings, "Keep the screen on" and a one-hour run without memory growth. On macOS, the screensaver in full screen used a median 35.5 % of one core over about two hours, against about 44 % recorded for 0.8.1. Still open: the one-hour AtlasSOC run on macOS, Windows checks on a second display, and an uninstall leftover seen on one Windows PC (see known bugs).
 Final package signing, notarization, checksums and install/upgrade acceptance remain pending.
 See [known bugs](KNOWN-BUGS.md#090-candidate).
 
