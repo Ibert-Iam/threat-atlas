@@ -11,9 +11,15 @@ Current stable install instructions remain in the [README](../README.md).
 ## What changes
 
 - Globe button, G key and View menu select a slowly rotating globe with the far side beside it.
-  Globe view is off at every start. Click, hover and country focus work on the flat map only.
+  Globe view is off by default and its setting is remembered between starts. Click, hover and country focus work on the flat map only.
 - Day/night shading and an optional gold city marker. The typed city is resolved offline and stored locally.
 - Settings lets the Windows and macOS screensaver show all arcs or one country.
+- "Keep the screen on" is off by default. While enabled for an active SOC window, it prevents the screensaver
+  and its associated automatic lock. Manual locking remains available. On Windows, a covered window also
+  counts; minimize or close the window to end this.
+- Settings are remembered between starts. macOS also restores severity, motion, Cloudflare, hidden countries,
+  globe, table view and fullscreen; Windows also restores globe and the window's display.
+  Pause and a clicked country start cleared.
 - macOS restores the toolbar after one Esc leaves fullscreen; Control-Command-F toggles fullscreen.
 - Realtime arcs use the measured interval between batches for continuous playback.
 - Minimum window sizes fit smaller screens; a waiting state replaces initial zero counters.
@@ -32,6 +38,9 @@ Provider availability and freshness vary. Third-party notices and font licences 
 [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt).
 
 ## Limits
+
+"Keep the screen on" prevents the screensaver and the lock associated with it. A company policy that locks
+the computer after a period without input may still lock it. This company-policy case is **not tested**.
 
 Windows globe, 0.9.0 CPU use and the candidate soak are **not tested**.
 Final package signing, notarization, checksums and install/upgrade acceptance remain pending.

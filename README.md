@@ -24,9 +24,12 @@ The stable downloads below remain available while candidate acceptance is comple
 | AtlasSOC Desktop | 0.9.0 build 18 | Candidate; release packages and checksums pending | [Candidate notes](docs/RELEASE-0.9.0-atlassoc.md) |
 
 Desktop adds an optional globe and its far side, day/night shading and a locally resolved city marker.
-Globe view is off at every start. Click, hover and country focus work on the flat map only.
+Globe view is off by default and its setting is remembered between starts. Click, hover and country focus work on the flat map only.
 AtlasSOC Settings also lets the Windows and macOS saver show all arcs or one country.
-The macOS saver tags frames as sRGB. Windows globe, 0.9.0 CPU use and the candidate soak are **not tested**.
+Windows two-screen panorama, small preview and classic saver view show all arcs.
+The macOS saver sends sRGB frames to the graphics chip for colour conversion.
+Desktop can remember its view settings and offers "Keep the screen on" (off by default).
+Company inactivity-lock policies may still apply; that case is not tested. Windows globe, 0.9.0 CPU use and the candidate soak are **not tested**.
 See [candidate limits](docs/KNOWN-BUGS.md#090-candidate).
 
 ## Quick start

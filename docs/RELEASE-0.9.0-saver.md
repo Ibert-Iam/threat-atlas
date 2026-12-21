@@ -10,9 +10,11 @@ Current stable install instructions remain in the [README](../README.md#quick-st
 
 ## What changes
 
-- Windows and macOS show all arcs or one country, as chosen in AtlasSOC Settings.
+- Replaces automatic country rotation (every 20 seconds in 0.8.1) with all arcs or one country chosen in
+  AtlasSOC Settings. Windows two-screen panorama, small preview and classic view show all arcs.
+- The legend reads "FOCUS: ATLAS SETTINGS".
 - Day/night shading and an optional gold marker for the city typed in AtlasSOC. City lookup is offline.
-- macOS frames are tagged as sRGB for colour management on wide-gamut displays.
+- macOS sends sRGB frames and their colour profile to the graphics chip for display colour conversion.
 - Provider-key requests refuse redirects.
 - Dependency updates include serde_json 1.0.157 and rustls 0.23.49.
 

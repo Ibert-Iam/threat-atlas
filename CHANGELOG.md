@@ -5,8 +5,7 @@ the gates in `docs/VERSION-FEATURES.md` and the owner's approval.
 
 AtlasSOC Desktop:
 
-- Globe view (G key, Globe button or View menu): a slowly rotating globe with the far side beside it. Off at every
-  start; the flat map stays the default. Click, hover and country focus stay on the flat map.
+- Globe view (G key, Globe button or View menu): a slowly rotating globe with the far side beside it. Off by default; the selected view is remembered between starts. Click, hover and country focus stay on the flat map.
 - Day and night shading on the map, and an optional gold marker at a city you type in Settings. The city is looked up
   offline and stays on your computer.
 - Screensaver focus in Settings: let the screensaver show every arc or only the arcs of one country.
@@ -23,9 +22,11 @@ AtlasSOC Desktop:
 
 Screensaver:
 
-- Shows every arc or one country, as chosen in AtlasSOC Settings (Windows and macOS).
+- Replaces the automatic country change (every 20 seconds in 0.8.1) with all arcs or one country chosen in
+  AtlasSOC Settings (Windows and macOS). Windows two-screen panorama, small preview and classic view show all arcs.
+- The screensaver legend reads "FOCUS: ATLAS SETTINGS".
 - Day and night shading, and the gold city marker when a city is set in AtlasSOC.
-- macOS: frames are tagged as sRGB, so colours are right on wide-gamut displays.
+- macOS: sRGB frames carry their colour profile to the graphics chip for conversion to the display colour space.
 
 Security and dependencies:
 
