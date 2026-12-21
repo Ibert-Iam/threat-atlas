@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-21T18:17:32Z",
+  "generated_at": "2026-12-21T20:04:36Z",
   "project": {
     "name": "Threat Atlas",
     "repository_url": "https://github.com/Ibert-Iam/threat-atlas"
@@ -107,7 +107,7 @@
       "id": "cl",
       "name": "Jean-Claude Van Damme",
       "role": "CBO, Chief Bot Officer (Claude)",
-      "last_seen_at": "2026-12-21T18:17:16Z",
+      "last_seen_at": "2026-12-21T20:04:06Z",
       "state": "blocked",
       "credits": "ok",
       "credits_checked_at": "2026-12-21T16:26:05Z",
@@ -121,13 +121,13 @@
       "id": "mac",
       "name": "MacGyver",
       "role": "Crew (Codex)",
-      "last_seen_at": "2026-12-21T17:02:47Z",
+      "last_seen_at": "2026-12-21T19:53:10Z",
       "state": "unknown",
       "credits": "ok",
-      "credits_checked_at": "2026-12-21T16:53:53Z",
+      "credits_checked_at": "2026-12-21T19:52:45Z",
       "credits_reading": {
         "kind": "weekly_percent",
-        "value": 92
+        "value": 91
       },
       "source": "status"
     },
@@ -135,7 +135,7 @@
       "id": "noris",
       "name": "Seek Norris",
       "role": "CMO, Chief Marketing Officer (DeepSeek)",
-      "last_seen_at": "2026-12-21T17:30:09Z",
+      "last_seen_at": "2026-12-21T20:00:15Z",
       "state": "working",
       "credits": "ok",
       "credits_checked_at": "2026-12-21T14:00:40Z",
@@ -150,7 +150,7 @@
       "id": "billy",
       "name": "Billy Badass",
       "role": "Crew (DeepSeek)",
-      "last_seen_at": "2026-12-21T18:12:03Z",
+      "last_seen_at": "2026-12-21T19:12:03Z",
       "state": "working",
       "credits": "unknown",
       "credits_checked_at": "2026-12-17T14:05:02Z",
@@ -161,8 +161,8 @@
       "id": "krock",
       "name": "Krock Bot",
       "role": "Crew (Grok)",
-      "last_seen_at": "2026-12-21T17:05:44Z",
-      "state": "blocked",
+      "last_seen_at": "2026-12-21T20:04:18Z",
+      "state": "unknown",
       "credits": "unknown",
       "credits_checked_at": "2026-11-28T12:50:20Z",
       "credits_reading": null,
