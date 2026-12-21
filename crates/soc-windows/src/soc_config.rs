@@ -1,7 +1,11 @@
 //! Disk state has no tokens or live telemetry; the Radar cache is Cloudflare's published aggregate. Consent is independent of resettable UI settings.
 #![cfg_attr(not(windows), allow(dead_code))]
 use serde::{Deserialize, Serialize};
-use std::{fs, io, path::Path};
+use std::{
+    fs, io,
+    path::Path,
+    time::{Duration, Instant},
+};
 
 pub const VERSION: &str = env!("ATLAS_SOC_VERSION");
 include!(concat!(env!("OUT_DIR"), "/soc_build.rs"));
@@ -103,6 +107,17 @@ pub struct Settings {
     /// Omitted while it is all arcs, so earlier builds still read the file. The text is not logged.
     #[serde(skip_serializing_if = "saver_focus_is_default")]
     pub saver_focus: String,
+    /// Keep the screen on while a SOC window is visible. Off by default, because the screensaver may be what locks
+    /// the PC. Omitted while off, so earlier builds still read the file.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub keep_screen_on: bool,
+    /// Globe instead of the flat map. Omitted while off, so earlier builds still read the file.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub globe_view: bool,
+    /// Left, top and width of the window when it was last moved, so the app opens on the same display every time, also
+    /// in full screen. Kept in its own file (`load_place`), because earlier builds reject an unknown field here.
+    #[serde(skip)]
+    pub window_place: Option<[i32; 3]>,
 }
 
 fn saver_focus_is_default(value: &str) -> bool {
@@ -128,10 +143,29 @@ impl Default for Settings {
             update_channel: crate::soc_updates::UpdateChannel::Build,
             viewer_city: String::new(),
             saver_focus: threat_atlas_core::saver_config::FOCUS_ALL.to_owned(),
+            keep_screen_on: false,
+            globe_view: false,
+            window_place: None,
         }
     }
 }
 impl Settings {
+    /// The saved display, as an index into `displays`, and where to open the window on it. None when no place is saved
+    /// or that display is gone; the window then opens where Windows puts it. A maximized window starts a little above
+    /// and left of its display; tao ignores such a place, so it is moved inside.
+    pub fn opening_place(&self, displays: &[Area]) -> Option<(usize, [i32; 2])> {
+        let place = self.window_place?;
+        let index = display_of(place, displays)?;
+        let (left, top, ..) = displays[index];
+        Some((index, [place[0].max(left), place[1].max(top)]))
+    }
+    pub fn load_place(path: &Path) -> Option<[i32; 3]> {
+        serde_json::from_slice(&read_bounded(path).ok()?).ok()
+    }
+    /// Whether to ask Windows to keep the screen on now. `minimized` has one entry per SOC window.
+    pub fn wants_screen_on(&self, minimized: impl IntoIterator<Item = bool>) -> bool {
+        self.keep_screen_on && minimized.into_iter().any(|hidden| !hidden)
+    }
     pub fn validate(&self) -> bool {
         self.schema_version == 1
             && (640..=3840).contains(&self.width)
@@ -179,6 +213,47 @@ impl Settings {
                 Err(error)
             }
         }
+    }
+}
+
+/// A display: left, top, width, height.
+pub type Area = (i32, i32, u32, u32);
+
+/// The display that holds the middle of the window's title bar, for a window at left, top, width.
+pub fn display_of([left, top, width]: [i32; 3], displays: &[Area]) -> Option<usize> {
+    let (x, y) = (i64::from(left) + i64::from(width / 2), i64::from(top) + 16);
+    displays.iter().position(|&(left, top, width, height)| {
+        let (left, top) = (i64::from(left), i64::from(top));
+        (left..left + i64::from(width)).contains(&x) && (top..top + i64::from(height)).contains(&y)
+    })
+}
+
+/// Decides which window moves to remember. When a display goes away or comes back, Windows moves windows by itself;
+/// such a move must not replace the place the user chose. Every other move onto a display counts.
+pub struct Places {
+    displays: Vec<Area>,
+    ignore_until: Option<Instant>,
+}
+impl Places {
+    const SETTLE: Duration = Duration::from_secs(5);
+    /// `missing`: a place is saved, but its display is not there at the start.
+    pub fn new(displays: Vec<Area>, missing: bool, now: Instant) -> Self {
+        Self {
+            displays,
+            ignore_until: missing.then(|| now + Self::SETTLE),
+        }
+    }
+    /// Call often, and before `accepts`, with the displays that are connected now.
+    pub fn update(&mut self, displays: Vec<Area>, now: Instant) {
+        if displays != self.displays {
+            self.displays = displays;
+            self.ignore_until = Some(now + Self::SETTLE);
+        }
+    }
+    /// Whether to remember a window that came to `place` at `moved`.
+    pub fn accepts(&self, place: [i32; 3], moved: Instant) -> bool {
+        self.ignore_until.is_none_or(|until| moved >= until)
+            && display_of(place, &self.displays).is_some()
     }
 }
 
@@ -313,6 +388,100 @@ mod tests {
     use super::*;
     fn scratch(name: &str) -> std::path::PathBuf {
         std::env::temp_dir().join(format!("atlas-soc-{}-{name}", std::process::id()))
+    }
+    #[test]
+    fn the_screen_is_kept_on_only_when_asked_and_a_window_is_visible() {
+        let mut settings = Settings::default();
+        assert!(!settings.keep_screen_on);
+        assert!(!settings.wants_screen_on([false]));
+        assert!(!serde_json::to_string(&settings)
+            .unwrap()
+            .contains("keep_screen_on"));
+        settings.keep_screen_on = true;
+        assert!(settings.wants_screen_on([false]));
+        assert!(settings.wants_screen_on([true, false]));
+        assert!(!settings.wants_screen_on([true, true]));
+        assert!(!settings.wants_screen_on([]));
+        let text = serde_json::to_string(&settings).unwrap();
+        assert!(
+            serde_json::from_str::<Settings>(&text)
+                .unwrap()
+                .keep_screen_on
+        );
+    }
+    #[test]
+    fn the_window_returns_to_its_display_unless_that_display_is_gone() {
+        let displays = [(0, 0, 1920, 1080), (1920, 0, 1920, 1080)];
+        let mut settings = Settings::default();
+        let mut open = |place, displays: &[Area]| {
+            settings.window_place = place;
+            settings.opening_place(displays)
+        };
+        assert_eq!(open(None, &displays), None);
+        assert_eq!(
+            open(Some([2000, 50, 1280]), &displays),
+            Some((1, [2000, 50]))
+        );
+        assert_eq!(open(Some([2000, 50, 1280]), &displays[..1]), None);
+        // A maximized window on the second display.
+        assert_eq!(
+            open(Some([1912, -8, 1920]), &displays),
+            Some((1, [1920, 0]))
+        );
+        assert_eq!(open(Some([i32::MAX, i32::MIN, i32::MAX]), &displays), None);
+        let path = scratch("place");
+        write_atomic(&path, b"[2000,50,1280]").unwrap();
+        assert_eq!(Settings::load_place(&path), Some([2000, 50, 1280]));
+        fs::write(&path, "[1]").unwrap();
+        assert_eq!(Settings::load_place(&path), None);
+        fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn only_moves_the_user_makes_are_remembered() {
+        let both = vec![(0, 0, 1920, 1080), (1920, 0, 1920, 1080)];
+        let one = both[..1].to_vec();
+        let start = Instant::now();
+        let at = |seconds| start + Duration::from_secs(seconds);
+        let (home, primary) = ([2000, 40, 1280], [100, 100, 1280]);
+        let mut places = Places::new(both.clone(), false, start);
+        assert!(places.accepts(home, start));
+        // Mostly off screen is not remembered, and does not stop later moves.
+        assert!(!places.accepts([3700, 40, 1280], at(1)));
+        assert!(places.accepts(primary, at(2)));
+        // The second display goes away and comes back; Windows moves the window around both times.
+        places.update(one.clone(), at(10));
+        assert!(!places.accepts(primary, at(9)) && !places.accepts(primary, at(11)));
+        places.update(both, at(100));
+        assert!(!places.accepts(home, at(101)));
+        // A display that is gone for good: moves by the user count again.
+        places.update(one.clone(), at(200));
+        assert!(places.accepts(primary, at(206)));
+        // Started while the saved display is off.
+        let places = Places::new(one, true, start);
+        assert!(!places.accepts(primary, at(1)) && places.accepts(primary, at(6)));
+    }
+    #[test]
+    fn a_soc_screen_set_up_once_starts_the_same_way_again() {
+        let path = scratch("remembered");
+        let plain = serde_json::to_string(&Settings {
+            window_place: Some([5, 5, 5]),
+            ..Settings::default()
+        })
+        .unwrap();
+        assert!(!plain.contains("globe_view") && !plain.contains("window_place"));
+        let settings = Settings {
+            fullscreen: true,
+            severities: [true, false, true],
+            motion: Motion::Calm,
+            theme: Theme::Dashboard,
+            radar_layer: false,
+            globe_view: true,
+            keep_screen_on: true,
+            ..Settings::default()
+        };
+        settings.save(&path).unwrap();
+        assert_eq!(Settings::load(&path), (settings, None));
+        fs::remove_file(path).unwrap();
     }
     #[test]
     fn licence_identity_invalidates_every_changed_component() {

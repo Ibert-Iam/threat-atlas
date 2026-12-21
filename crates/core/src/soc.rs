@@ -1228,7 +1228,7 @@ impl SocView {
                 "TARGETS ONLY IF SUPPLIED"
             },
             if self.options.saver_identity {
-                "COUNTRY FOCUS ROTATES"
+                "FOCUS: ATLAS SETTINGS"
             } else {
                 "CLICK COUNTRY TO FOCUS"
             },
