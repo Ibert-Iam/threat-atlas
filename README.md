@@ -13,6 +13,25 @@ GreyNoise public threat-map feed. The header shows both UTC and the computer's l
 
 <p align="center"><a href="https://ibert.se/AtlasSOC/globe/"><img src="assets/readme/web-globe-live.jpg" alt="AtlasSOC web globe: a rotating globe and its far side with live GreyNoise observations" width="720"></a><br><sub>Live capture of the <a href="https://ibert.se/AtlasSOC/globe/">web globe preview</a> (11 December 2026): received observations from the GreyNoise public feed, not confirmed attacks.</sub></p>
 
+## 0.9.0 candidate
+
+Screensaver 0.9.0 build 21 and AtlasSOC Desktop 0.9.0 build 18 are in preparation.
+The stable downloads below remain available while candidate acceptance is completed.
+
+| Product | Prepared version | Status | Notes |
+|---|---|---|---|
+| Screensaver | 0.9.0 build 21 | Candidate; release packages and checksums pending | [Candidate notes](docs/RELEASE-0.9.0-saver.md) |
+| AtlasSOC Desktop | 0.9.0 build 18 | Candidate; release packages and checksums pending | [Candidate notes](docs/RELEASE-0.9.0-atlassoc.md) |
+
+Desktop adds an optional rotating globe with its far side beside it, day/night shading and a locally resolved city marker.
+Globe view is off by default and its setting is remembered between starts. Click, hover and country focus work on the flat map only.
+AtlasSOC Settings also lets the Windows and macOS saver show all arcs or one country.
+Windows two-screen panorama, small preview and classic saver view show all arcs.
+The macOS saver sends sRGB frames to the graphics chip for colour conversion.
+Desktop can remember its view settings and offers "Keep the screen on" (off by default).
+Company inactivity-lock policies may still apply; that case is not tested. Checked on Windows: install, upgrade, globe view, remembered settings, "Keep the screen on" and a one-hour run without memory growth. On macOS, the screensaver in full screen used a median 35.5 % of one core over about two hours, against about 44 % recorded for 0.8.1. Still open: the one-hour AtlasSOC run on macOS, Windows checks on a second display, and an uninstall leftover seen on one Windows PC (see known bugs).
+See [candidate limits](docs/KNOWN-BUGS.md#090-candidate).
+
 ## Quick start
 
 Download from the [v0.8.1 release](https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.8.1) (checksums: `ThreatAtlas-v0.8.1-SHA256SUMS.txt`).
