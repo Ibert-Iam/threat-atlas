@@ -27,6 +27,10 @@ On one Windows test PC, uninstalling 0.9.0 left `C:\Windows\System32\ThreatAtlas
 machine (0.8.1 → 0.9.0 → uninstall) removes everything, and the shared-file count on that PC showed that the
 file was left from an earlier manual delete. It is not a fault in 0.9.0.
 
+Two automated source checks are red for this version. Neither changes what the packages do, and both are fixed for the
+next version: a newer Rust linter asks for a different style on one line in `crates/core/src/countries.rs`, and the author of
+`field-offset` 0.3.6 withdrew that version. It is listed in `Cargo.lock` but is not compiled into any package here.
+
 The macOS Updates cosmetic status issue below remains open.
 
 ## Current release limits

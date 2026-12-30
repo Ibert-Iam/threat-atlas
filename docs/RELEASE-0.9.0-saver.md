@@ -39,6 +39,10 @@ Provider availability and freshness vary. Third-party notices and font licences 
 Checked on Windows: install, upgrade, globe view, remembered settings, "Keep the screen on" and a one-hour run without memory growth. On macOS, the screensaver in full screen used a median 35.5 % of one core over about two hours, against about 44 % recorded for 0.8.1. AtlasSOC on macOS ran for one hour without memory growth. **Not tested:** Windows with a second display, and Intel Mac hardware.
 See [known bugs](KNOWN-BUGS.md#090).
 
+Two automated source checks are red for this version. Neither changes what the packages do, and both are fixed for the
+next version: a newer Rust linter asks for a different style on one line in `crates/core/src/countries.rs`, and the author of
+`field-offset` 0.3.6 withdrew that version. It is listed in `Cargo.lock` but is not compiled into any package here.
+
 ## Sources
 
 Optional OSINT sources retain their [attributions](SAVER-ATTRIBUTION.md).
