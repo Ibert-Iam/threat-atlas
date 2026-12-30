@@ -1,7 +1,6 @@
-## Screensaver 0.9.0 and AtlasSOC Desktop 0.9.0 — in preparation, not released
+## Screensaver 0.9.0 and AtlasSOC Desktop 0.9.0 — 30 December 2026
 
-Screensaver build 21, AtlasSOC Desktop build 18. This section describes the candidate; it becomes a release only after
-the gates in `docs/VERSION-FEATURES.md` and the owner's approval.
+Screensaver build 21, AtlasSOC Desktop build 18. Windows is unsigned; macOS is Developer ID signed and notarised.
 
 AtlasSOC Desktop:
 

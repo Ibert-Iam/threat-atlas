@@ -1,12 +1,15 @@
-# Threat Atlas screensaver 0.9.0 — Candidate · Windows, macOS and Linux preview
+# Threat Atlas screensaver 0.9.0 — Stable · Windows, macOS and Linux preview
 
-Product 0.9.0, build 21. In preparation; release assets and update offers are pending.
+Product 0.9.0, build 21. Released 30 December 2026.
 
 ## Install
 
-Planned targets are Windows 10/11 x64, macOS 12+ universal and the Linux x86_64 windowed preview.
-Exact release asset names and signing status will be recorded after packaging.
-Current stable install instructions remain in the [README](../README.md#quick-start).
+| File | For |
+|---|---|
+| `ThreatAtlas-0.9.0-x64.msi` | Windows 10/11 x64, all users. **Unsigned**: SmartScreen may warn; do not disable OS protections |
+| `ThreatAtlas-Windows-v0.9.0.zip` | Windows portable. Unsigned |
+| `ThreatAtlas-macOS-signed.zip` | macOS 12+ (Apple silicon and Intel). Developer ID signed (Robert Ibert, team 7NXP86HMVH), notarised by Apple and stapled |
+| `ThreatAtlas-Linux-0.9.0-x86_64.tar.gz` | Linux x86_64 windowed preview: extract and run `AppRun` |
 
 ## What changes
 
@@ -22,8 +25,8 @@ Current stable install instructions remain in the [README](../README.md#quick-st
 
 ## Checksums
 
-Release assets and their SHA-256 manifest are pending. Verify each downloaded package against the published
-manifest before running it. Candidate source identity alone does not verify a downloaded package.
+Compare each download with `ThreatAtlas-v0.9.0-SHA256SUMS.txt` on the release page before
+running it.
 
 ## Credits
 
@@ -33,16 +36,10 @@ Provider availability and freshness vary. Third-party notices and font licences 
 
 ## Limits
 
-Checked on Windows: install, upgrade, globe view, remembered settings, "Keep the screen on" and a one-hour run without memory growth. On macOS, the screensaver in full screen used a median 35.5 % of one core over about two hours, against about 44 % recorded for 0.8.1. Still open: the one-hour AtlasSOC run on macOS, Windows checks on a second display, and an uninstall leftover seen on one Windows PC (see known bugs).
-Final package signing, notarization, checksums and install/upgrade acceptance remain pending.
-See [known bugs](KNOWN-BUGS.md#090-candidate).
+Checked on Windows: install, upgrade, globe view, remembered settings, "Keep the screen on" and a one-hour run without memory growth. On macOS, the screensaver in full screen used a median 35.5 % of one core over about two hours, against about 44 % recorded for 0.8.1. AtlasSOC on macOS ran for one hour without memory growth. **Not tested:** Windows with a second display, and Intel Mac hardware.
+See [known bugs](KNOWN-BUGS.md#090).
 
-## Release checks (delete before publishing)
-
-- [ ] Verify final version, build, assets and signing state.
-- [ ] Complete platform acceptance and record remaining limits.
-- [ ] Attach and verify package checksums.
-- [ ] Obtain release approval and synchronize the README release table.
+## Sources
 
 Optional OSINT sources retain their [attributions](SAVER-ATTRIBUTION.md).
 Cloudflare Radar and click-only lookups remain outside the saver.

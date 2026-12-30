@@ -1,12 +1,14 @@
-# AtlasSOC Desktop 0.9.0 — Candidate · Windows and macOS
+# AtlasSOC Desktop 0.9.0 — Stable · Windows and macOS
 
-Product 0.9.0, build 18. In preparation; release assets and update offers are pending.
+Product 0.9.0, build 18. Released 30 December 2026.
 
 ## Install
 
-Planned targets are Windows x64 and universal macOS 14+.
-Exact release asset names and signing status will be recorded after packaging.
-Current stable install instructions remain in the [README](../README.md).
+| File | For |
+|---|---|
+| `AtlasSOC-Setup-0.9.0-build18.exe` | Windows x64 installer: **Just me** (no administrator rights) or **Everyone**. Upgrades an earlier AtlasSOC in place. **Unsigned**: SmartScreen may warn; do not disable OS protections |
+| `AtlasSOC-Windows-x64-v0.9.0-build18.zip` | Windows portable: extract to your own folder and run `AtlasSOC.exe`. Unsigned |
+| `AtlasSOC-macOS-universal-v0.9.0-build18.zip` | macOS 14+ (Apple silicon and Intel): unzip and copy `AtlasSOC.app` to Applications. Developer ID signed (Robert Ibert, team 7NXP86HMVH), notarised by Apple and stapled |
 
 ## What changes
 
@@ -28,8 +30,8 @@ Current stable install instructions remain in the [README](../README.md).
 
 ## Checksums
 
-Release assets and their SHA-256 manifest are pending. Verify each downloaded package against the published
-manifest before running it. Candidate source identity alone does not verify a downloaded package.
+Compare each download with `AtlasSOC-v0.9.0-SHA256SUMS.txt` on the release page before
+running it.
 
 ## Credits
 
@@ -42,16 +44,10 @@ Provider availability and freshness vary. Third-party notices and font licences 
 "Keep the screen on" prevents the screensaver and the lock associated with it. A company policy that locks
 the computer after a period without input may still lock it. This company-policy case is **not tested**.
 
-Checked on Windows: install, upgrade, globe view, remembered settings, "Keep the screen on" and a one-hour run without memory growth. On macOS, the screensaver in full screen used a median 35.5 % of one core over about two hours, against about 44 % recorded for 0.8.1. Still open: the one-hour AtlasSOC run on macOS, Windows checks on a second display, and an uninstall leftover seen on one Windows PC (see known bugs).
-Final package signing, notarization, checksums and install/upgrade acceptance remain pending.
-See [known bugs](KNOWN-BUGS.md#090-candidate).
+Checked on Windows: install, upgrade, globe view, remembered settings, "Keep the screen on" and a one-hour run without memory growth. On macOS, the screensaver in full screen used a median 35.5 % of one core over about two hours, against about 44 % recorded for 0.8.1. AtlasSOC on macOS ran for one hour without memory growth. **Not tested:** Windows with a second display, and Intel Mac hardware.
+See [known bugs](KNOWN-BUGS.md#090).
 
-## Release checks (delete before publishing)
-
-- [ ] Verify final version, build, assets and signing state.
-- [ ] Complete platform acceptance and record remaining limits.
-- [ ] Attach and verify package checksums.
-- [ ] Obtain release approval and synchronize the README release table.
+## Sources
 
 Cloudflare Radar supplies past-day aggregates, separate from GreyNoise live observations.
 Optional OSINT providers retain their [attributions](OSINT-ATTRIBUTION.md).
