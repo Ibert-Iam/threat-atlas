@@ -159,7 +159,7 @@ fn anchor(polygons: &[Vec<Vec<[f64; 2]>>]) -> Option<(f64, f64)> {
     let mut crossings: Vec<f64> = (0..ring.len())
         .filter_map(|i| {
             let ([x0, y0], [x1, y1]) = (ring[i], ring[(i + 1) % ring.len()]);
-            ((y0 > y) != (y1 > y)).then(|| x0 + (y - y0) * (x1 - x0) / (y1 - y0))
+            ((y0 > y) != (y1 > y)).then_some(x0 + (y - y0) * (x1 - x0) / (y1 - y0))
         })
         .collect();
     crossings.sort_by(f64::total_cmp);
