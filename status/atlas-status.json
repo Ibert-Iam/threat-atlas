@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-30T12:04:24Z",
+  "generated_at": "2026-12-30T12:34:26Z",
   "project": {
     "name": "Threat Atlas",
     "repository_url": "https://github.com/Ibert-Iam/threat-atlas"
@@ -10,45 +10,40 @@
       "id": "screensaver",
       "name": "Threat Atlas screensaver",
       "stable": {
-        "tag": "v0.8.1",
-        "name": "Threat Atlas screensaver 0.8.1 \u2014 Stable \u00b7 Windows + Linux + macOS",
-        "published_at": "2026-12-03T22:05:12Z",
-        "url": "https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.8.1",
+        "tag": "v0.9.0",
+        "name": "Threat Atlas screensaver 0.9.0 \u2014 Stable \u00b7 Windows + Linux + macOS",
+        "published_at": "2026-12-30T12:23:27Z",
+        "url": "https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.9.0",
         "assets": [
           {
-            "name": "ThreatAtlas-0.8.1-x64.msi",
-            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.8.1/ThreatAtlas-0.8.1-x64.msi",
-            "sha256": "a363d48753514f217123289e87c4bf98ac4f458434b7cf3245a71f73fc48f974"
+            "name": "ThreatAtlas-0.9.0-x64.msi",
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.9.0/ThreatAtlas-0.9.0-x64.msi",
+            "sha256": "17bc8aa73a81ea56565b8229730640933776adb0e4bac2e37914463a23b2b855"
           },
           {
-            "name": "ThreatAtlas-Linux-0.8.1-x86_64.tar.gz",
-            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.8.1/ThreatAtlas-Linux-0.8.1-x86_64.tar.gz",
-            "sha256": "9adf03bb48f2741305cd51ea447955b69a9c69e3b00f7ef0b7e9bb7f167dd4b9"
+            "name": "ThreatAtlas-Linux-0.9.0-x86_64.tar.gz",
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.9.0/ThreatAtlas-Linux-0.9.0-x86_64.tar.gz",
+            "sha256": "219912afaf90c92f4854428fbcc1b3d43accde76903be5c4b700a8ac8f9812cb"
           },
           {
             "name": "ThreatAtlas-macOS-signed.zip",
-            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.8.1/ThreatAtlas-macOS-signed.zip",
-            "sha256": "ab97a48619c58c4771ed32e6d9a788448769b1f421248228e386a8b2e42fb385"
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.9.0/ThreatAtlas-macOS-signed.zip",
+            "sha256": "0fe125e841e1099ee27c647f8a154a9776e98b629518e8879fa4e9791d686738"
           },
           {
-            "name": "ThreatAtlas-source-v0.8.1.zip",
-            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.8.1/ThreatAtlas-source-v0.8.1.zip",
-            "sha256": "91c4f692f93970950dac6b739f5c9cf7b38157cca7c89124d55f802986444d1a"
+            "name": "ThreatAtlas-source-v0.9.0.zip",
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.9.0/ThreatAtlas-source-v0.9.0.zip",
+            "sha256": "af9de4405f3f2a3264258820220084e351344d1290347957c47958d7d6691ade"
           },
           {
-            "name": "ThreatAtlas-v0.8.1-macOS-signed-SHA256.txt",
-            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.8.1/ThreatAtlas-v0.8.1-macOS-signed-SHA256.txt",
-            "sha256": "0666ed4444e2c2fd2bfb66b2dd66e9afa41b1154c12c7712bbd9b2074809cb7c"
+            "name": "ThreatAtlas-v0.9.0-SHA256SUMS.txt",
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.9.0/ThreatAtlas-v0.9.0-SHA256SUMS.txt",
+            "sha256": "f268679754721a66dd96ff5af7d21a35f6b392f1de836ba72744252b44237447"
           },
           {
-            "name": "ThreatAtlas-v0.8.1-SHA256SUMS.txt",
-            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.8.1/ThreatAtlas-v0.8.1-SHA256SUMS.txt",
-            "sha256": "ada658c05afe19fa181277293f40fbe3feb7dc146cec2dea2010fc3c8b3d8af8"
-          },
-          {
-            "name": "ThreatAtlas-Windows-v0.8.1.zip",
-            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.8.1/ThreatAtlas-Windows-v0.8.1.zip",
-            "sha256": "999ac452c578e1304a91618bdd9502ca3860b7697f5d06728b1fd3e93ea49c82"
+            "name": "ThreatAtlas-Windows-v0.9.0.zip",
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.9.0/ThreatAtlas-Windows-v0.9.0.zip",
+            "sha256": "abebeb5bba500ff72d2b60bd50e23ff764719f1dba34912416b62ca27801729a"
           }
         ]
       },
@@ -58,35 +53,35 @@
       "id": "desktop",
       "name": "AtlasSOC Desktop",
       "stable": {
-        "tag": "atlassoc-v0.8.0",
-        "name": "AtlasSOC Desktop 0.8.0 \u2014 Stable \u00b7 Windows + macOS \u00b7 build 17",
-        "published_at": "2026-11-26T20:36:48Z",
-        "url": "https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.8.0",
+        "tag": "atlassoc-v0.9.0",
+        "name": "AtlasSOC Desktop 0.9.0 \u2014 Stable \u00b7 Windows + macOS",
+        "published_at": "2026-12-30T12:23:25Z",
+        "url": "https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.9.0",
         "assets": [
           {
-            "name": "AtlasSOC-macOS-universal-v0.8.0-build17.zip",
-            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.8.0/AtlasSOC-macOS-universal-v0.8.0-build17.zip",
-            "sha256": "ab2df92d921453cbded277fa40cbc5433f70be9cb3cf15beb24d0e2a7a4b1060"
+            "name": "AtlasSOC-macOS-universal-v0.9.0-build18.zip",
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.9.0/AtlasSOC-macOS-universal-v0.9.0-build18.zip",
+            "sha256": "a685c55ad165677badfa77c526a64826d6457f3b431b02eb91afa83f47bec382"
           },
           {
-            "name": "AtlasSOC-Setup-0.8.0-build17.exe",
-            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.8.0/AtlasSOC-Setup-0.8.0-build17.exe",
-            "sha256": "7c6f93d533b7818f3fdb0e55ec2fbb437843df48d5ac53ae8f9321a21ebadee2"
+            "name": "AtlasSOC-Setup-0.9.0-build18.exe",
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.9.0/AtlasSOC-Setup-0.9.0-build18.exe",
+            "sha256": "e067e1f1e80e0d801df609d306a68059772e86005f77992731f5d9ff4d7c52b1"
           },
           {
-            "name": "AtlasSOC-source-v0.8.0.zip",
-            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.8.0/AtlasSOC-source-v0.8.0.zip",
-            "sha256": "17a436212b87a8404c6ba7c07dd1f9afdf33146bded505eb6da92069f3ad2185"
+            "name": "AtlasSOC-source-v0.9.0.zip",
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.9.0/AtlasSOC-source-v0.9.0.zip",
+            "sha256": "6a73490f435648dcfda9747e5a583f9a59c543d0d30deb4f9901567f0ac495e4"
           },
           {
-            "name": "AtlasSOC-v0.8.0-SHA256SUMS.txt",
-            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.8.0/AtlasSOC-v0.8.0-SHA256SUMS.txt",
-            "sha256": "b3f0d69d277ef22d0d276851eafb73b73327741bb026d02acb785055769dec97"
+            "name": "AtlasSOC-v0.9.0-SHA256SUMS.txt",
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.9.0/AtlasSOC-v0.9.0-SHA256SUMS.txt",
+            "sha256": "9afa48490b914edba427b1bc3ef34e2fc52951ab6351aa315c9523c54cbe12e2"
           },
           {
-            "name": "AtlasSOC-Windows-x64-v0.8.0-build17.zip",
-            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.8.0/AtlasSOC-Windows-x64-v0.8.0-build17.zip",
-            "sha256": "8d0e43c8518204b040ade5b5ed39d1b16530c3b5598febfb50c8603c57c046a5"
+            "name": "AtlasSOC-Windows-x64-v0.9.0-build18.zip",
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.9.0/AtlasSOC-Windows-x64-v0.9.0-build18.zip",
+            "sha256": "3f6287ec0632388beb854cc27d798fbccbc395224efa0ee4a2bb7dd742dee232"
           }
         ]
       },
@@ -107,7 +102,7 @@
       "id": "cl",
       "name": "Jean-Claude Van Damme",
       "role": "CBO, Chief Bot Officer (Claude)",
-      "last_seen_at": "2026-12-30T12:04:03Z",
+      "last_seen_at": "2026-12-30T12:34:05Z",
       "state": "blocked",
       "credits": "ok",
       "credits_checked_at": "2026-12-30T11:08:39Z",
@@ -135,7 +130,7 @@
       "id": "noris",
       "name": "Seek Norris",
       "role": "CMO, Chief Marketing Officer (DeepSeek)",
-      "last_seen_at": "2026-12-30T12:00:15Z",
+      "last_seen_at": "2026-12-30T12:30:10Z",
       "state": "working",
       "credits": "ok",
       "credits_checked_at": "2026-12-30T12:00:15Z",
@@ -150,7 +145,7 @@
       "id": "billy",
       "name": "Billy Badass",
       "role": "Crew (DeepSeek)",
-      "last_seen_at": "2026-12-30T11:42:03Z",
+      "last_seen_at": "2026-12-30T12:12:03Z",
       "state": "working",
       "credits": "unknown",
       "credits_checked_at": "2026-12-17T14:05:02Z",
@@ -161,7 +156,7 @@
       "id": "krock",
       "name": "Krock Bot",
       "role": "Crew (Grok)",
-      "last_seen_at": "2026-12-30T11:09:33Z",
+      "last_seen_at": "2026-12-30T12:09:37Z",
       "state": "unknown",
       "credits": "unknown",
       "credits_checked_at": "2026-11-28T12:50:20Z",
