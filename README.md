@@ -13,6 +13,12 @@ GreyNoise public threat-map feed. The header shows both UTC and the computer's l
 
 <p align="center"><a href="https://ibert.se/AtlasSOC/globe/"><img src="assets/readme/web-globe-live.jpg" alt="AtlasSOC web globe: a rotating globe and its far side with live GreyNoise observations" width="720"></a><br><sub>Live capture of the <a href="https://ibert.se/AtlasSOC/globe/">web globe preview</a> (11 December 2026): received observations from the GreyNoise public feed, not confirmed attacks.</sub></p>
 
+<p align="center"><img src="docs/images/screensaver-0.9.0.gif" alt="Threat Atlas screensaver: world map with moving routes, receipt counters, top countries and the latest records" width="720"><br><sub>Screensaver 0.9.0 on macOS, 15 seconds of live GreyNoise observations (30 December 2026). The source cards are optional and off by default.</sub></p>
+
+<p align="center"><img src="docs/images/atlassoc-desktop-0.9.0.png" alt="AtlasSOC Desktop: world map with routes from all countries, and the top countries of the last five minutes" width="720"><br><sub>AtlasSOC Desktop 0.9.0 on macOS: the map and the top countries (part of the window).</sub></p>
+
+<p align="center"><img src="docs/images/atlassoc-desktop-0.9.0-country.png" alt="AtlasSOC Desktop with Sweden selected: only routes to and from Sweden are drawn" width="720"><br><sub>The same view with one country selected, here Sweden.</sub></p>
+
 ## 0.9.0 candidate
 
 Screensaver 0.9.0 build 21 and AtlasSOC Desktop 0.9.0 build 18 are in preparation.
