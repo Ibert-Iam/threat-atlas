@@ -13,7 +13,12 @@ tracking. Received telemetry is kept in bounded memory
 for display and is discarded when the process ends. It does not visit, probe or
 connect to observed IP addresses. OS crash reports are subject to your OS settings.
 
-A viewer position, when you type a city name in settings, is stored in the local settings file and resolved from a bundled table on this machine. It is not logged or uploaded. No position means no marker.
+A viewer position, when you type a city name in Settings, is stored in the local settings file and resolved offline
+from a bundled city table. The city is not logged or uploaded. No position means no marker.
+The screensaver reads the local `saver_focus` choice from AtlasSOC Settings to show all arcs or one country;
+this choice stays in the local settings file and is not sent to providers.
+MaxMind GeoLite2 is an optional local database file supplied by the user; it is not bundled.
+The current source contains GeoLite2 validation helpers; database lookup integration remains pending.
 
 The optional developer audit tool writes received country/coordinate records,
 receipt times, counters, payload fingerprints and rendered frames to a local

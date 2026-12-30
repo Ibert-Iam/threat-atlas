@@ -1,4 +1,4 @@
-> **AtlasSOC Desktop:** Windows x64 and universal macOS 14+ packages are documented in [docs/ATLAS-SOC-BETA.md](docs/ATLAS-SOC-BETA.md); the stable 0.8.0 release is described below. This is separate from the screensaver; Windows is unsigned and both platforms have hardware limits. A separate [Linux x86_64 preview](docs/ATLAS-SOC-LINUX.md) (0.7.0) is available without Cloudflare Radar.
+> **AtlasSOC Desktop:** Windows x64 and universal macOS 14+ packages are documented in [docs/ATLAS-SOC-BETA.md](docs/ATLAS-SOC-BETA.md); the stable 0.9.0 release is described below. This is separate from the screensaver; Windows is unsigned and both platforms have hardware limits. A separate [Linux x86_64 preview](docs/ATLAS-SOC-LINUX.md) (0.7.0) is available without Cloudflare Radar.
 
 # Threat Atlas SOC
 
@@ -13,15 +13,35 @@ GreyNoise public threat-map feed. The header shows both UTC and the computer's l
 
 <p align="center"><a href="https://ibert.se/AtlasSOC/globe/"><img src="assets/readme/web-globe-live.jpg" alt="AtlasSOC web globe: a rotating globe and its far side with live GreyNoise observations" width="720"></a><br><sub>Live capture of the <a href="https://ibert.se/AtlasSOC/globe/">web globe preview</a> (11 December 2026): received observations from the GreyNoise public feed, not confirmed attacks.</sub></p>
 
+<p align="center"><img src="docs/images/screensaver-0.9.0.gif" alt="Threat Atlas screensaver: world map with moving routes, receipt counters, top countries and the latest records" width="720"><br><sub>Screensaver 0.9.0 on macOS, 15 seconds of live GreyNoise observations (30 December 2026). The source cards are optional; choose them in AtlasSOC Settings.</sub></p>
+
+<p align="center"><img src="docs/images/atlassoc-desktop-0.9.0.png" alt="AtlasSOC Desktop: world map with routes from all countries, and the top countries of the last five minutes" width="720"><br><sub>AtlasSOC Desktop 0.9.0 on macOS: the map and the top countries (part of the window).</sub></p>
+
+<p align="center"><img src="docs/images/atlassoc-desktop-0.9.0-country.png" alt="AtlasSOC Desktop with Sweden selected: only routes to and from Sweden are drawn" width="720"><br><sub>The same view with one country selected, here Sweden.</sub></p>
+
+## New in 0.9.0
+
+Screensaver 0.9.0 (build 21) and AtlasSOC Desktop 0.9.0 (build 18) were released on 30 December 2026.
+Notes: [screensaver](docs/RELEASE-0.9.0-saver.md), [AtlasSOC Desktop](docs/RELEASE-0.9.0-atlassoc.md).
+
+Desktop adds an optional rotating globe with its far side beside it, day/night shading and a locally resolved city marker.
+Globe view is off by default and its setting is remembered between starts. Click, hover and country focus work on the flat map only.
+AtlasSOC Settings also lets the Windows and macOS saver show all arcs or one country.
+Windows two-screen panorama, small preview and classic saver view show all arcs.
+The macOS saver sends sRGB frames to the graphics chip for colour conversion.
+Desktop can remember its view settings and offers "Keep the screen on" (off by default).
+Company inactivity-lock policies may still apply; that case is not tested. Checked on Windows: install, upgrade, globe view, remembered settings, "Keep the screen on" and a one-hour run without memory growth. On macOS, the screensaver in full screen used a median 35.5 % of one core over about two hours, against about 44 % recorded for 0.8.1. AtlasSOC on macOS ran for one hour without memory growth. **Not tested:** Windows with a second display, and Intel Mac hardware.
+See [known limits](docs/KNOWN-BUGS.md#090).
+
 ## Quick start
 
-Download from the [v0.8.1 release](https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.8.1) (checksums: `ThreatAtlas-v0.8.1-SHA256SUMS.txt`).
+Download from the [v0.9.0 release](https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.9.0) (checksums: `ThreatAtlas-v0.9.0-SHA256SUMS.txt`).
 
 | OS | Get | Then |
 |---|---|---|
-| Windows 10/11 x64 | `ThreatAtlas-0.8.1-x64.msi` (unsigned; SmartScreen may warn) | Run it, open **Set up Threat Atlas**, choose the saver, Apply |
+| Windows 10/11 x64 | `ThreatAtlas-0.9.0-x64.msi` (unsigned; SmartScreen may warn) | Run it, open **Set up Threat Atlas**, choose the saver, Apply |
 | macOS 12+ | `ThreatAtlas-macOS-signed.zip` (Developer ID signed, notarised) | Extract, double-click `ThreatAtlasSOC.saver`, then pick it in System Settings → Screen Saver |
-| Linux x86_64 | `ThreatAtlas-Linux-0.8.1-x86_64.tar.gz` | Extract and start `AppRun` in the AppDir; windowed preview, no idle or lock integration ([Linux notes](https://github.com/Ibert-Iam/threat-atlas-saver/blob/main/docs/LINUX.md)) |
+| Linux x86_64 | `ThreatAtlas-Linux-0.9.0-x86_64.tar.gz` | Extract and start `AppRun` in the AppDir; windowed preview, no idle or lock integration ([Linux notes](https://github.com/Ibert-Iam/threat-atlas-saver/blob/main/docs/LINUX.md)) |
 
 Nothing to sign up for: no account, cookies or API key. Short answers: [FAQ](docs/FAQ.md). Full steps and older versions: [Install](#install).
 
@@ -41,11 +61,11 @@ Releases and the feed stay in this repository; the other two build artifacts onl
 
 | Product | Latest stable | Released | Downloads |
 |---|---|---|---|
-| **Threat Atlas screensaver** | **0.8.1**, build **20**: Windows 10/11 x64 (MSI + ZIP, unsigned), macOS 12+ (Developer ID signed and notarised), Linux x86_64 windowed preview | 3 Dec 2026 | [v0.8.1](https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.8.1) |
-| **AtlasSOC Desktop** | **0.8.0**, build **17**: Windows x64 (unsigned), macOS 14+ (signed and notarised) | 26 Nov 2026 | [atlassoc-v0.8.0](https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.8.0) |
+| **Threat Atlas screensaver** | **0.9.0**, build **21**: Windows 10/11 x64 (MSI + ZIP, unsigned), macOS 12+ (Developer ID signed and notarised), Linux x86_64 windowed preview | 30 Dec 2026 | [v0.9.0](https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.9.0) |
+| **AtlasSOC Desktop** | **0.9.0**, build **18**: Windows x64 (unsigned), macOS 14+ (signed and notarised) | 30 Dec 2026 | [atlassoc-v0.9.0](https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.9.0) |
 | AtlasSOC Desktop Linux | 0.7.0 preview, build 13 (no Radar, saved settings or update check) | 12 Nov 2026 | [atlassoc-v0.7.0-linux](https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.7.0-linux) |
 
-**Screensaver 0.8.x** runs on the shared AtlasSOC saver core with the same SOC view on Windows and macOS. Optional OSINT
+**The screensaver (0.8.0 and later)** runs on the shared AtlasSOC saver core with the same SOC view on Windows and macOS. Optional OSINT
 cards are available when enabled in AtlasSOC; the macOS saver never reads the Keychain, so keyed sources stay off there,
 while Windows can use keys already saved in Credential Manager. Cloudflare Radar and click-only lookups are not part of
 the saver. 0.8.1 cuts macOS CPU use in full screen (about 44 % of one M1 core instead of 64–74 %) and adds two small input limits from the security review. Users of 0.4.x need one
@@ -56,12 +76,12 @@ Stable is the maintainer's release decision, not a claim that every hardware/man
 notes for test limits. Windows packages are unsigned: SmartScreen or policy may warn; do not disable OS protections.
 
 Earlier releases stay available on the [releases page](https://github.com/Ibert-Iam/threat-atlas/releases): screensaver
-0.8.0, 0.4.8, 0.4.5 and 0.4.0 (the first, unsigned release), and AtlasSOC Desktop 0.7.0. Release and version handling:
+0.8.1, 0.8.0, 0.4.8, 0.4.5 and 0.4.0 (the first, unsigned release), and AtlasSOC Desktop 0.8.0 and 0.7.0. Release and version handling:
 [docs/RELEASING.md](docs/RELEASING.md); change history: [CHANGELOG.md](CHANGELOG.md); limits: [docs/QUALITY.md](docs/QUALITY.md).
 
-## AtlasSOC Desktop 0.8.0 (stable)
+## AtlasSOC Desktop 0.8.0 (previous stable)
 
-**AtlasSOC Desktop 0.8.0** (build 17) is the current stable release for Windows x64 (unsigned) and macOS 14+ (Developer ID signed and notarised). It
+**AtlasSOC Desktop 0.8.0** (build 17) was the stable release before 0.9.0, for Windows x64 (unsigned) and macOS 14+ (Developer ID signed and notarised). It
 keeps the 13 optional OSINT sources and adds a real **Settings → Updates** view: a daily check of the signed update
 feed (Ed25519, offline recovery key with a delegated signer), channels Stable / Release Candidates / Betas, and a
 clear result for every outcome. A failed check is never shown as "up to date".
@@ -133,8 +153,8 @@ OS security protections to run an untrusted download.
 
 ## Screensaver 0.4.x users: one-time manual upgrade
 
-The 0.4.x screensaver updaters pin the old release URLs and cannot follow the signed feed. Install the 0.8.0
-screensaver **manually once** (0.8.0 is not yet published). Keep a working 0.4.x copy until the new saver has been
+The 0.4.x screensaver updaters pin the old release URLs and cannot follow the signed feed. Install the current
+screensaver **manually once**. Keep a working 0.4.x copy until the new saver has been
 previewed and tested.
 
 After that, on Windows the screensaver's settings window checks the signed feed when you open it and offers **Update**;
@@ -143,7 +163,7 @@ downloads the file, verifies it against the signed feed and shows it in Finder, 
 
 ## Automatic updates
 
-AtlasSOC Desktop 0.8.0 checks the signed update feed from **Settings → Updates** on Windows and macOS. The feed is a
+AtlasSOC Desktop 0.8.0 and later checks the signed update feed from **Settings → Updates** on Windows and macOS. The feed is a
 pointer, not an authorisation: the app verifies its detached Ed25519 signature (offline recovery key with an expiring
 delegated signing key), then the channel (Stable, Release Candidates or Betas), then the exact size and SHA-256 of the
 download. On macOS it also requires Developer ID, notarization and Gatekeeper. A failed check keeps the installed

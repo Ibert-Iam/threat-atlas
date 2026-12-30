@@ -1,5 +1,10 @@
 # Plan: lift the screensaver to AtlasSOC's feature level without a rewrite
 
+Historical planning document. In the 0.9.0 candidate, automatic country rotation is replaced by the
+all-arcs or selected-country choice in AtlasSOC Settings. Windows panorama, small preview and classic
+view show all arcs. See [candidate notes](RELEASE-0.9.0-saver.md).
+
+
 Status: **plan approved by the owner on 16 November 2026 (D1-D4 and the Linux to-do); implementation not started.** Requested by the owner on 16 November 2026. Reference `ATLAS-SAVER-PARITY-001`.
 
 ## 1. Why this is mostly composition, not new code

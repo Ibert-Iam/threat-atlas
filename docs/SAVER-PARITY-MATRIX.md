@@ -1,5 +1,10 @@
 # Screensaver parity matrix (SP0)
 
+Historical planning document. In the 0.9.0 candidate, automatic country rotation is replaced by the
+all-arcs or selected-country choice in AtlasSOC Settings. Windows panorama, small preview and classic
+view show all arcs. See [candidate notes](RELEASE-0.9.0-saver.md).
+
+
 Reference `ATLAS-SAVER-PARITY-001`, package SP0, decisions D1-D4 of 16 November 2026 applied. **Port** = same data and drawing, no input; **Rotate** = replaces a click with a timed rotation; **SOC only** = stays in AtlasSOC.
 
 | AtlasSOC feature | Saver today | Class | First saver beta (D1) | Work |
