@@ -274,7 +274,9 @@ pub unsafe extern "C" fn ta_soc_set_intel(
     osint: *mut osint_ffi::OsintHandle,
 ) {
     if let (Some(s), Some(o)) = (session.as_mut(), osint.as_ref()) {
-        s.view.intel = osint_text::cards(&o.osint().view(), &o.osint().enabled(), feed::now_ms());
+        let (view, enabled, now) = (o.osint().view(), o.osint().enabled(), feed::now_ms());
+        s.view.intel = osint_text::cards(&view, &enabled, now);
+        s.view.insight = osint_text::insight(&view, &enabled, now);
     }
 }
 #[no_mangle]
@@ -374,7 +376,7 @@ pub unsafe extern "C" fn ta_soc_set_viewer_city(
     };
     session.set_viewer_city(text);
 }
-/// Layout theme: 0 classic (default), 1 dashboard; anything else is classic.
+/// Layout theme: 0 classic (default), 1 dashboard, 2 overview, 3 threats; anything else is classic.
 /// # Safety
 /// `session` must be null or a live pointer from ta_soc_new.
 #[no_mangle]
@@ -382,6 +384,8 @@ pub unsafe extern "C" fn ta_soc_set_theme(session: *mut SocSession, theme: u32) 
     if let Some(session) = session.as_mut() {
         session.view.options.theme = match theme {
             1 => render::soc::Theme::Dashboard,
+            2 => render::soc::Theme::Overview,
+            3 => render::soc::Theme::Threats,
             _ => render::soc::Theme::Classic,
         };
     }

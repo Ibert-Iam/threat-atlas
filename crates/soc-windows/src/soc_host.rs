@@ -211,7 +211,7 @@ fn keep_screen_on(on: bool) -> bool {
 }
 
 fn help(window: &Window) {
-    let text = "Right-click anywhere for settings.\n\nF11: fullscreen/windowed\nSpace: freeze/resume display (the shared feed continues)\nR / C / S: Realtime / Calm / Still animation\nL: Classic / Dashboard layout\n1 / 2 / 3: malicious / suspicious / benign visibility\nM: mirror all detected displays (one shared feed)\nT: always on top\nF1: this help\nEscape: leave fullscreen/mirroring, otherwise close\n\nLeft-click a country to focus; hover shows country details in the title.\n\nScreensaver focus: right-click, then Screensaver focus. Leave it blank for every arc, or type one country name or code. An unknown name shows every arc. It stays on this PC.\n\nSettings save under LocalAppData/ThreatAtlasSOC. Reset settings never resets licence acceptance.\n\nOSINT: right-click > Known exploited (KEV + EPSS), Tor exit nodes, SANS ISC top ports, Refresh OSINT, OSINT sources / licences, or Look up IP from clipboard (Shodan InternetDB; click-only, asks first).
+    let text = "Right-click anywhere for settings.\n\nF11: fullscreen/windowed\nSpace: freeze/resume display (the shared feed continues)\nR / C / S: Realtime / Calm / Still animation\nL: Classic / Dashboard / Overview / Threats layout\n1 / 2 / 3: malicious / suspicious / benign visibility\nM: mirror all detected displays (one shared feed)\nT: always on top\nF1: this help\nEscape: leave fullscreen/mirroring, otherwise close\n\nLeft-click a country to focus; hover shows country details in the title.\n\nScreensaver focus: right-click, then Screensaver focus. Leave it blank for every arc, or type one country name or code. An unknown name shows every arc. It stays on this PC.\n\nSettings save under LocalAppData/ThreatAtlasSOC. Reset settings never resets licence acceptance.\n\nOSINT: right-click > Known exploited (KEV + EPSS), Tor exit nodes, SANS ISC top ports, Refresh OSINT, OSINT sources / licences, or Look up IP from clipboard (Shodan InternetDB; click-only, asks first).
 
 Cloudflare Radar (optional): right-click > Set Cloudflare Radar token (collection starts when it is saved); Collect Cloudflare Radar data pauses or resumes it. Past-day aggregate shares, at most one request every 15 minutes; the token stays in Windows Credential Manager. Right-click > How to get a Cloudflare token opens the step-by-step guide.\n\nGreyNoise live receipts, not unique attacks.\nMirroring is implemented; independent display roles/spanning and physical multimonitor acceptance remain pending. No Windows sleep or lock settings are changed.\n\nKeep the screen on: right-click, then Keep the screen on. For a SOC screen that someone watches: while a window is open and not minimized, even behind other windows, the screensaver does not start and the PC does not lock by itself. Off by default.
 
@@ -564,8 +564,8 @@ fn show_ransomware(window: &Window, view: Option<&OsintView>) {
         }
     };
     let mut text = format!(
-        "Disclosed ransomware incidents, last {} days: {}\nUpdated: {}\n\nCountries: {}\nGroups: {}\nSectors: {}\n",
-        sum.window_days, sum.total, age(view.ransom_updated_ms),
+        "Disclosed ransomware incidents, {}: {}\nUpdated: {}\n\nCountries: {}\nGroups: {}\nSectors: {}\n",
+        threat_atlas_core::osint_text::ransom_period(sum, threat_atlas_core::feed::now_ms()), sum.total, age(view.ransom_updated_ms),
         list(&sum.by_country), list(&sum.by_group), list(&sum.by_sector)
     );
     if !view.note.is_empty() {
@@ -846,6 +846,8 @@ fn menu(
                 "Dashboard layout (L)",
                 settings.theme == Theme::Dashboard,
             ),
+            (70, "Overview layout (L)", settings.theme == Theme::Overview),
+            (71, "Threats layout (L)", settings.theme == Theme::Threats),
             (27, "How to get a Cloudflare token...", false),
             (28, "Viewer city...", false),
             (29, "Screensaver focus...", false),
@@ -1331,7 +1333,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                             KeyCode::F11 => 1, KeyCode::KeyG => 68, KeyCode::KeyM => 2, KeyCode::KeyT => 3, KeyCode::Space => 4,
                             KeyCode::KeyR => 5, KeyCode::KeyC => 6, KeyCode::KeyS => 7,
                             KeyCode::Digit1 => 8, KeyCode::Digit2 => 9, KeyCode::Digit3 => 10, KeyCode::F1 => 15,
-                            KeyCode::KeyL => if settings.theme == Theme::Dashboard { 25 } else { 26 },
+                            KeyCode::KeyL => match settings.theme.next() { Theme::Classic => 25, Theme::Dashboard => 26, Theme::Overview => 70, Theme::Threats => 71 },
                             KeyCode::Escape if settings.fullscreen || settings.mirror_all_displays => { settings.fullscreen = false; settings.mirror_all_displays = false; rebuild = true; dirty = true; 0 }
                             KeyCode::Escape => 16, _ => 0,
                         };
@@ -1363,7 +1365,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     5 => settings.motion = Motion::Realtime, 6 => settings.motion = Motion::Calm, 7 => settings.motion = Motion::Still,
                     8..=10 => settings.severities[(action - 8) as usize] = !settings.severities[(action - 8) as usize],
                     11 => settings.fps = 5, 12 => settings.fps = 10, 13 => settings.fps = 20,
-                    25 => settings.theme = Theme::Classic, 26 => settings.theme = Theme::Dashboard,
+                    25 => settings.theme = Theme::Classic, 26 => settings.theme = Theme::Dashboard, 70 => settings.theme = Theme::Overview, 71 => settings.theme = Theme::Threats,
                     27 => open_token_guide(&display.window),
                     28 => {
                         if let Some(text) = crate::soc_radar::osint_keys::prompt_text(
@@ -1515,7 +1517,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     if !paused || rgba.is_empty() {
                         view.options.motion = match settings.motion { Motion::Calm => CoreMotion::Calm, Motion::Still => CoreMotion::Still, Motion::Realtime => CoreMotion::Realtime };
                         view.options.severities = settings.severities;
-                        view.options.theme = match settings.theme { Theme::Classic => CoreTheme::Classic, Theme::Dashboard => CoreTheme::Dashboard };
+                        view.options.theme = match settings.theme { Theme::Classic => CoreTheme::Classic, Theme::Dashboard => CoreTheme::Dashboard, Theme::Overview => CoreTheme::Overview, Theme::Threats => CoreTheme::Threats };
                         let snapshot = feed.as_ref().map_or_else(|| offline.snapshot(feed::now_ms()), |f| f.snapshot());
                         let counts = feed.as_ref().map_or_else(|| offline.counts(feed::now_ms()), |f| f.counts());
                         // Frame shape follows the first window (mirrors of another shape letterbox).
@@ -1530,7 +1532,10 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                         let now = feed::now_ms();
                         if now.saturating_sub(intel_ms) >= 1000 {
                             intel_ms = now;
-                            view.intel = osint.as_ref().map_or_else(Vec::new, |o| threat_atlas_core::osint_text::cards(&o.view(), &o.enabled(), now));
+                            (view.intel, view.insight) = osint.as_ref().map_or_else(Default::default, |o| {
+                                let (data, enabled) = (o.view(), o.enabled());
+                                (threat_atlas_core::osint_text::cards(&data, &enabled, now), threat_atlas_core::osint_text::insight(&data, &enabled, now))
+                            });
                         }
                         rgba = if let Some(g) = globe.as_mut() {
                             if let Some(first) = windows.first() {

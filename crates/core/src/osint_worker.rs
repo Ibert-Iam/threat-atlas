@@ -126,7 +126,7 @@ pub struct View {
     pub note: String,
     /// Last problem per source, keyed by the source label used in the worker ("KEV", "Tor", ...).
     pub notes: std::collections::BTreeMap<String, String>,
-    /// Ransomware incidents of the last 30 days as counts only (no victim data).
+    /// The latest listed ransomware incidents, at most 30 days back, as counts only (no victim data).
     pub ransom: Option<RansomSummary>,
     pub ransom_updated_ms: u64,
     pub otx: Option<OtxSummary>,
@@ -169,6 +169,13 @@ pub struct OtxSummary {
     pub countries: Vec<(String, u32)>,
     /// Names of the three newest pulses.
     pub newest: Vec<String>,
+    /// MITRE ATT&CK technique ids (without sub-technique) and the number of pulses that name them;
+    /// `None` in a summary saved by a version that did not collect them.
+    #[serde(default)]
+    pub techniques: Option<Vec<(String, u32)>>,
+    /// More pulses were waiting than one poll reads, so the counts cover only part of the 24 hours.
+    #[serde(default)]
+    pub partial: bool,
 }
 
 /// What is kept per watched domain from the CT log polls.
@@ -449,6 +456,16 @@ fn kev_scores(epss_file: &Path, entries: &[osint::KevEntry]) -> Vec<EpssScore> {
         .ok()
         .and_then(|bytes| osint::epss_for(&bytes, &wanted).ok())
         .unwrap_or_default()
+}
+
+/// Puts newly downloaded scores on the KEV list we already hold: CISA often leaves its list unchanged for days while
+/// the scores change daily. Without readable scores the list stays as it is.
+fn rescore(kev: &mut Vec<KevWithEpss>, epss_file: &Path) {
+    let entries: Vec<osint::KevEntry> = kev.iter().map(|k| k.kev.clone()).collect();
+    let scores = kev_scores(epss_file, &entries);
+    if !scores.is_empty() {
+        *kev = osint::join_kev_epss(entries, scores, KEV_LIMIT);
+    }
 }
 
 /// Older cache files carried the EPSS list inline. Move it to its own file once, so it is never loaded with the cache.
@@ -745,6 +762,7 @@ fn poll_otx(key: &str, since_ms: u64) -> Result<OtxSummary, (OtxError, Option<u6
     );
     let mut path = osint_otx::first_page_path(since_ms);
     let mut pulses = Vec::new();
+    let mut partial = true;
     for _ in 0..osint_otx::MAX_PAGES {
         let reply = fetch_public(osint_otx::HOST, &path, &headers, osint_otx::MAX_BODY_BYTES)
             .ok_or((OtxError::Api("no connection".into()), None))?;
@@ -758,7 +776,10 @@ fn poll_otx(key: &str, since_ms: u64) -> Result<OtxSummary, (OtxError, Option<u6
         pulses.extend(page.pulses);
         match page.next {
             Some(next) => path = next,
-            None => break,
+            None => {
+                partial = false;
+                break;
+            }
         }
     }
     let mut countries: BTreeMap<&str, u32> = BTreeMap::new();
@@ -779,6 +800,8 @@ fn poll_otx(key: &str, since_ms: u64) -> Result<OtxSummary, (OtxError, Option<u6
         families: osint_otx::top_malware_families(&pulses, 8),
         countries,
         newest: pulses.iter().take(3).map(|p| p.name.clone()).collect(),
+        techniques: Some(osint_otx::top_techniques(&pulses, 8)),
+        partial,
     })
 }
 
@@ -861,6 +884,7 @@ fn worker(
                         Ok((json, _count)) => {
                             let _ = write_atomic(&directory.join(EPSS_FILE), &json);
                             drop(json);
+                            rescore(&mut cache.kev, &directory.join(EPSS_FILE));
                             cache.epss_updated_ms = now;
                             remember(&mut gates, Source::Epss, &fetched);
                             gate(&mut gates, Source::Epss).success(now, epss_spec.min_interval_ms);
@@ -873,6 +897,11 @@ fn worker(
                     }
                 }
                 Ok(None) => {
+                    // Not modified: the scores we hold were just confirmed to be the latest ones.
+                    if cache.epss_updated_ms != 0 {
+                        cache.epss_updated_ms = now;
+                    }
+                    notes.remove("EPSS");
                     gate(&mut gates, Source::Epss).success(now, epss_spec.min_interval_ms);
                 }
                 Err((status, retry)) => {
@@ -907,6 +936,11 @@ fn worker(
                     }
                 },
                 Ok(None) => {
+                    // Not modified: the list we hold was just confirmed to be the latest one.
+                    if cache.kev_updated_ms != 0 {
+                        cache.kev_updated_ms = now;
+                    }
+                    notes.remove("KEV");
                     gate(&mut gates, Source::CisaKev).success(now, kev_spec.min_interval_ms);
                 }
                 Err((status, retry)) => {
@@ -1214,8 +1248,7 @@ fn worker(
                     dirty = true;
                 }
                 Some(key) => {
-                    let last = (cache.otx_updated_ms != 0).then_some(cache.otx_updated_ms);
-                    match poll_otx(&key, osint_otx::since_ms(last, now)) {
+                    match poll_otx(&key, osint_otx::since_ms(now)) {
                         Ok(summary) => {
                             cache.otx = Some(summary);
                             cache.otx_updated_ms = now;
@@ -1640,6 +1673,20 @@ mod tests {
         let joined = osint::join_kev_epss(kev.clone(), scores, KEV_LIMIT);
         assert_eq!(joined[0].kev.cve, "CVE-2026-0001");
         assert!(joined[2].epss.is_none());
+        // New scores reach the list already held, also without a new list from CISA; an unusable file changes nothing.
+        let mut held = joined.clone();
+        save(&epss_file, &vec![score("CVE-2026-0003", 0.7)]);
+        rescore(&mut held, &epss_file);
+        assert_eq!(held.len(), 3);
+        assert_eq!(held[0].kev.cve, "CVE-2026-0003");
+        assert!(
+            held[1].epss.is_none(),
+            "no old score is kept beside new ones"
+        );
+        fs::write(&epss_file, b"broken").unwrap();
+        let before = held.clone();
+        rescore(&mut held, &epss_file);
+        assert_eq!(held, before);
         // A second start does not overwrite the file, and no file means no scores.
         fs::write(&epss_file, b"[]").unwrap();
         migrate_epss(&cache_path, &epss_file);

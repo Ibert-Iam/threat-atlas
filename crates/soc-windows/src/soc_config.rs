@@ -49,8 +49,19 @@ pub enum Theme {
     #[default]
     Classic,
     Dashboard,
+    Overview,
+    Threats,
 }
 impl Theme {
+    /// The next layout for the L key: Classic, Dashboard, Overview, Threats, Classic.
+    pub fn next(self) -> Self {
+        match self {
+            Theme::Classic => Theme::Dashboard,
+            Theme::Dashboard => Theme::Overview,
+            Theme::Overview => Theme::Threats,
+            Theme::Threats => Theme::Classic,
+        }
+    }
     pub fn is_classic(&self) -> bool {
         *self == Theme::Classic
     }
@@ -529,6 +540,23 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), invalid);
         fs::write(&path, vec![b'x'; MAX_STATE_BYTES as usize + 1]).unwrap();
         assert!(Settings::load(&path).1.is_some());
+        fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn overview_persists_and_the_l_key_visits_every_layout() {
+        let path = scratch("overview.json");
+        let overview = Settings {
+            theme: Theme::Classic.next().next(),
+            ..Settings::default()
+        };
+        assert_eq!(overview.theme, Theme::Overview);
+        assert_eq!(overview.theme.next(), Theme::Threats);
+        assert_eq!(overview.theme.next().next(), Theme::Classic);
+        overview.save(&path).unwrap();
+        assert!(fs::read_to_string(&path)
+            .unwrap()
+            .contains(r#""theme": "overview""#));
+        assert_eq!(Settings::load(&path), (overview, None));
         fs::remove_file(path).unwrap();
     }
     #[test]

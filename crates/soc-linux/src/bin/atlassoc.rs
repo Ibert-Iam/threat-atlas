@@ -133,7 +133,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 Key::L => {
                     view.options.theme = match view.options.theme {
                         Theme::Classic => Theme::Dashboard,
-                        Theme::Dashboard => Theme::Classic,
+                        // Overview and Threats need the OSINT sources, which this preview does not have.
+                        Theme::Dashboard | Theme::Overview | Theme::Threats => Theme::Classic,
                     }
                 }
                 Key::Key1 => view.options.severities[0] ^= true,
