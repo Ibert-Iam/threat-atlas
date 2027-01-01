@@ -1,3 +1,9 @@
+## Unreleased
+
+AtlasSOC Desktop:
+
+- Globe view: the text above the globes no longer runs into the arcs.
+
 ## Screensaver 0.10.0 — 1 January 2027
 
 Build 22, on the same shared code as AtlasSOC Desktop 0.10.0. Windows is unsigned; macOS is Developer ID signed and notarised.
