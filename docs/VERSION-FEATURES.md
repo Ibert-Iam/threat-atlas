@@ -107,6 +107,12 @@ Globe view, day and night shading, the viewer's city marker, screensaver focus (
 realtime arcs, the macOS full-screen fix and sRGB colours in the macOS screensaver. The full list is in
 `CHANGELOG.md`. Windows x64 (unsigned), macOS (Developer ID signed and notarised), Linux preview of the screensaver.
 
+## AtlasSOC Desktop 0.10.0 (build 19), 1 January 2027
+
+Two new layouts, Threats and Overview, with visual widgets from the optional sources; corrected periods for the
+ransomware and OTX figures; daily EPSS scores. The screensaver stays at 0.9.0, build 21. The full list is in
+`CHANGELOG.md`. Windows x64 (unsigned), macOS (Developer ID signed and notarised).
+
 ## Next version (not yet assigned a number, not released)
 
 The numeric version must advance when the Windows installer payload changes (see `RELEASING.md`). Planned, not built:

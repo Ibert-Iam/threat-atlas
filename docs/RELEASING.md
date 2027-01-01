@@ -3,7 +3,8 @@
 `version.json` is the authoritative release manifest. The official unsigned
 release is 0.4.0, build 8. Stable status does not imply trusted signatures.
 The current manifest is the screensaver 0.9.0, build 21 (30 December 2026), for Windows x64, the Linux preview and macOS.
-Historical assets remain unchanged.
+Historical assets remain unchanged. AtlasSOC Desktop has its own version, 0.10.0, build 19 (1 January 2027), in
+`atlassoc-beta-version.json` and `windows-soc-version.json`.
 
 Feature-by-version history, the current planned release and the two public-release gates are in
 [VERSION-FEATURES.md](VERSION-FEATURES.md). Those gates apply to every public release, not only the first

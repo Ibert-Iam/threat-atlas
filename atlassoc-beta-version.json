@@ -1,8 +1,8 @@
 {
   "product": "AtlasSOC",
-  "version": "0.9.0",
-  "build": 18,
+  "version": "0.10.0",
+  "build": 19,
   "prerelease": null,
-  "tag": "atlassoc-v0.9.0",
-  "screensaver_version_unchanged": false
+  "tag": "atlassoc-v0.10.0",
+  "screensaver_version_unchanged": true
 }
