@@ -19,12 +19,15 @@ GreyNoise public threat-map feed. The header shows both UTC and the computer's l
 
 <p align="center"><img src="docs/images/atlassoc-desktop-0.9.0-country.png" alt="AtlasSOC Desktop with Sweden selected: only routes to and from Sweden are drawn" width="720"><br><sub>The same view with one country selected, here Sweden.</sub></p>
 
-## New in AtlasSOC Desktop 0.10.0
+## New in 0.10.0
 
-Build 19, 1 January 2027. Two new layouts beside Classic and Dashboard: **Threats**, a wall of widgets with the highest
+AtlasSOC Desktop, build 19, 1 January 2027: two new layouts beside Classic and Dashboard: **Threats**, a wall of widgets with the highest
 threats largest and the live map as one of them, and **Overview**, the large map with a row of widgets. The widgets use
 the optional sources you turn on yourself. Notes, corrections and test limits:
 [AtlasSOC Desktop 0.10.0](docs/RELEASE-0.10.0-atlassoc.md).
+
+Screensaver, build 22, 1 January 2027: the same shared code, with corrected figures on the optional source cards. The
+picture is unchanged. Notes: [screensaver 0.10.0](docs/RELEASE-0.10.0-saver.md).
 
 <p align="center"><img src="docs/images/atlassoc-desktop-0.10.0-threats.png" alt="AtlasSOC Desktop, Threats layout: the highest risks as large figures, the live map, and widgets for exploited software, attacked ports and malicious records by country" width="720"><br><sub>The Threats layout with three sources on.</sub></p>
 
@@ -44,13 +47,13 @@ See [known limits](docs/KNOWN-BUGS.md#090).
 
 ## Quick start
 
-Download from the [v0.9.0 release](https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.9.0) (checksums: `ThreatAtlas-v0.9.0-SHA256SUMS.txt`).
+Download from the [v0.10.0 release](https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.10.0) (checksums: `ThreatAtlas-v0.10.0-SHA256SUMS.txt`).
 
 | OS | Get | Then |
 |---|---|---|
-| Windows 10/11 x64 | `ThreatAtlas-0.9.0-x64.msi` (unsigned; SmartScreen may warn) | Run it, open **Set up Threat Atlas**, choose the saver, Apply |
+| Windows 10/11 x64 | `ThreatAtlas-0.10.0-x64.msi` (unsigned; SmartScreen may warn) | Run it, open **Set up Threat Atlas**, choose the saver, Apply |
 | macOS 12+ | `ThreatAtlas-macOS-signed.zip` (Developer ID signed, notarised) | Extract, double-click `ThreatAtlasSOC.saver`, then pick it in System Settings → Screen Saver |
-| Linux x86_64 | `ThreatAtlas-Linux-0.9.0-x86_64.tar.gz` | Extract and start `AppRun` in the AppDir; windowed preview, no idle or lock integration ([Linux notes](https://github.com/Ibert-Iam/threat-atlas-saver/blob/main/docs/LINUX.md)) |
+| Linux x86_64 | `ThreatAtlas-Linux-0.10.0-x86_64.tar.gz` | Extract and start `AppRun` in the AppDir; windowed preview, no idle or lock integration ([Linux notes](https://github.com/Ibert-Iam/threat-atlas-saver/blob/main/docs/LINUX.md)) |
 
 Nothing to sign up for: no account, cookies or API key. Short answers: [FAQ](docs/FAQ.md). Full steps and older versions: [Install](#install).
 
@@ -70,7 +73,7 @@ Releases and the feed stay in this repository; the other two build artifacts onl
 
 | Product | Latest stable | Released | Downloads |
 |---|---|---|---|
-| **Threat Atlas screensaver** | **0.9.0**, build **21**: Windows 10/11 x64 (MSI + ZIP, unsigned), macOS 12+ (Developer ID signed and notarised), Linux x86_64 windowed preview | 30 Dec 2026 | [v0.9.0](https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.9.0) |
+| **Threat Atlas screensaver** | **0.10.0**, build **22**: Windows 10/11 x64 (MSI + ZIP, unsigned), macOS 12+ (Developer ID signed and notarised), Linux x86_64 windowed preview | 1 Jan 2027 | [v0.10.0](https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.10.0) |
 | **AtlasSOC Desktop** | **0.10.0**, build **19**: Windows x64 (unsigned), macOS 14+ (signed and notarised) | 1 Jan 2027 | [atlassoc-v0.10.0](https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.10.0) |
 | AtlasSOC Desktop Linux | 0.10.0 preview, build 19 (no Radar, optional sources, saved settings or update check) | 1 Jan 2027 | [atlassoc-v0.10.0-linux](https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.10.0-linux) |
 
@@ -85,7 +88,7 @@ Stable is the maintainer's release decision, not a claim that every hardware/man
 notes for test limits. Windows packages are unsigned: SmartScreen or policy may warn; do not disable OS protections.
 
 Earlier releases stay available on the [releases page](https://github.com/Ibert-Iam/threat-atlas/releases): screensaver
-0.8.1, 0.8.0, 0.4.8, 0.4.5 and 0.4.0 (the first, unsigned release), and AtlasSOC Desktop 0.9.0, 0.8.0 and 0.7.0. Release and version handling:
+0.9.0, 0.8.1, 0.8.0, 0.4.8, 0.4.5 and 0.4.0 (the first, unsigned release), and AtlasSOC Desktop 0.9.0, 0.8.0 and 0.7.0. Release and version handling:
 [docs/RELEASING.md](docs/RELEASING.md); change history: [CHANGELOG.md](CHANGELOG.md); limits: [docs/QUALITY.md](docs/QUALITY.md).
 
 ## AtlasSOC Desktop 0.8.0 (earlier stable)
