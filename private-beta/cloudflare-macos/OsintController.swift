@@ -48,7 +48,13 @@ enum OsintKeys {
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         return SecItemCopyMatching(q as CFDictionary, nil) == errSecSuccess
     }
+    /// The shared core's rule for a key, without the whitespace around it.
+    static func usable(_ key: String) -> Bool {
+        let bytes = Array(key.trimmingCharacters(in: .whitespacesAndNewlines).utf8)
+        return ta_osint_key_ok(bytes, bytes.count) == 1
+    }
     @discardableResult static func save(_ id: String, key: String) -> Bool {
+        guard usable(key) else { return false }
         let data = Data(key.trimmingCharacters(in: .whitespacesAndNewlines).utf8)
         let status = SecItemUpdate(query(id) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
         if status == errSecItemNotFound {
@@ -258,7 +264,8 @@ final class OsintController: ObservableObject {
     func pushKeys() {
         var have: Set<String> = []
         for source in sources where source.requires_key {
-            guard let key = OsintKeys.read(source.id) else { continue }
+            // An older version could save a key that the core refuses; show it as missing so the user can add it again.
+            guard let key = OsintKeys.read(source.id), OsintKeys.usable(key) else { continue }
             have.insert(source.id)
             if let handle { _ = ta_osint_set_key(handle, source.id, key) }
         }
