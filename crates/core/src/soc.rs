@@ -318,6 +318,8 @@ pub struct SocView {
     batch_intervals: VecDeque<u64>,
     list: Vec<Line>,
     list_ms: u64,
+    /// What `list` was built for; a change rebuilds it in the same frame.
+    list_scope: (Option<usize>, [bool; 3], Theme),
     overlay_ms: u64,
     overlay_key: Option<OverlayKey>,
     /// Map + tints + outlines + rings, rebuilt with the overlay. Only the rows where it differs from the
@@ -553,6 +555,7 @@ impl SocView {
             batch_intervals: VecDeque::new(),
             list: Vec::new(),
             list_ms: 0,
+            list_scope: (None, [true; 3], Theme::Classic),
             overlay_ms: 0,
             overlay_key: None,
             composed_rows: Vec::new(),
@@ -1068,8 +1071,17 @@ impl SocView {
         } else {
             LIST_REFRESH_MS
         };
-        if now.saturating_sub(self.list_ms) >= list_refresh || self.list.is_empty() {
+        let scope = (
+            self.options.focus,
+            self.options.severities,
+            self.options.theme,
+        );
+        if now.saturating_sub(self.list_ms) >= list_refresh
+            || self.list.is_empty()
+            || self.list_scope != scope
+        {
             self.list_ms = now;
+            self.list_scope = scope;
             let focus = self.options.focus;
             let severities = self.options.severities;
             let countries = &r.countries;
@@ -1122,15 +1134,16 @@ impl SocView {
         }
 
         if matches!(self.options.theme, Theme::Overview | Theme::Threats) {
-            let panel = Overview {
+            let panel = Overview::new(
+                r,
                 s,
-                options: &self.options,
-                list: &self.list,
-                counts: &self.counts,
+                &self.options,
+                &self.list,
+                &self.counts,
                 radar_label,
-                intel: &self.intel,
-                insight: &self.insight,
-            };
+                &self.intel,
+                &self.insight,
+            );
             if self.options.theme == Theme::Threats {
                 self.map_at = Some(panel.draw_wall(r));
                 if self.tor_layer.is_some() {
@@ -1244,7 +1257,7 @@ impl SocView {
             }
             top_countries(r, &self.counts.0, selected, area, 252, TEXT);
             if let Some(card) = ports.filter(|_| column.3 > 420.) {
-                draw_port_block(r, card, column);
+                draw_port_block(r, card, column, false);
             }
         }
         r.wide_raw = false;
@@ -1980,6 +1993,11 @@ fn port_block_title(room: f32) -> &'static str {
         .unwrap_or("PORTS")
 }
 
+/// Room for the word GLOBAL beside the title of the ports block.
+const GLOBAL_TAG: f32 = 56.;
+/// The other side of records with a place that is not on the bundled map.
+pub(super) const OTHER_PLACE: &str = "OTHER PLACES";
+
 /// Credit offsets, first row offset, row step and how many rows fit, measured from the block title.
 /// With a credit line the title, the lines and the rows stay apart, and the block stays as short
 /// as the five-row block it replaces. Two credit lines are used when one line cannot name every source.
@@ -2031,12 +2049,25 @@ fn port_block_drawn(card: &IntelCard, room: f32) -> Vec<DrawnLine> {
 
 /// The standing ports block at the foot of the wide column: up to five rows, or four when the
 /// source line is shown.
-pub(super) fn draw_port_block(r: &mut Renderer, card: &IntelCard, area: (f32, f32, f32, f32)) {
+/// With `global` it is dimmed and marked as worldwide, beside a country that is marked on the map.
+pub(super) fn draw_port_block(
+    r: &mut Renderer,
+    card: &IntelCard,
+    area: (f32, f32, f32, f32),
+    global: bool,
+) {
     let (x, y, w, h) = area;
     let room = w - 38.;
-    let lines = port_block_drawn(card, room);
+    let mut lines = port_block_drawn(card, room);
     if lines.is_empty() {
         return;
+    }
+    if global {
+        for line in &mut lines {
+            if line.role == LineRole::Title {
+                line.text = port_block_title(room - GLOBAL_TAG).to_string();
+            }
+        }
     }
     let left = x as i32 + 19;
     let top = (y + h) as i32 - 138;
@@ -2071,6 +2102,10 @@ pub(super) fn draw_port_block(r: &mut Renderer, card: &IntelCard, area: (f32, f3
             );
         }
         r.text(left + layout.value_x as i32, yy, 11, &v, TEXT);
+    }
+    if global {
+        r.rect(x, y + h - 145., w, 145., CLASSIC_PANEL, 150);
+        r.right_text(x + w - 19., top, 11, "GLOBAL", INFO);
     }
 }
 
@@ -2157,7 +2192,7 @@ pub(super) fn top_countries(
         let name = r
             .countries
             .label(*index)
-            .map_or(String::from("?"), |(code, name)| {
+            .map_or(OTHER_PLACE.to_string(), |(code, name)| {
                 if chars >= 20 {
                     format!("{code} {}", short_name(name))
                 } else {
@@ -3626,6 +3661,60 @@ mod tests {
             );
         }
         state
+    }
+    #[test]
+    fn a_marked_country_counts_only_its_own_records_and_a_second_click_restores_the_frame() {
+        let state = busy_state();
+        let now = 5_000;
+        let snapshot = state.snapshot(now);
+        let mut view = SocView::new();
+        view.options.motion = Motion::Still;
+        let index = |view: &SocView, code: &str| view.renderer.countries.index(code).unwrap();
+        let (nl, us, fr) = (index(&view, "NL"), index(&view, "US"), index(&view, "FR"));
+        let with_nl: Vec<_> = snapshot
+            .pairs
+            .iter()
+            .filter(|p| p.0 == nl || p.1 == nl)
+            .collect();
+        assert_eq!(with_nl.len(), 2);
+        for (a, b, c) in with_nl {
+            assert!([us, fr].contains(if *a == nl { b } else { a }));
+            assert_eq!(c.iter().sum::<u64>(), 10);
+        }
+        for theme in [Theme::Overview, Theme::Threats] {
+            view.options.theme = theme;
+            view.options.focus = None;
+            let world = still_frame(&mut view, &state, now);
+            let rows = |view: &SocView| {
+                view.list
+                    .iter()
+                    .map(|l| l.route.clone())
+                    .collect::<Vec<_>>()
+            };
+            let world_rows = rows(&view);
+            // Mark, mark another, clear: all within the same moment, without touching the list by hand.
+            view.options.focus = Some(nl);
+            assert!(still_frame(&mut view, &state, now) != world);
+            let nl_rows = rows(&view);
+            assert!(
+                !nl_rows.is_empty() && nl_rows.iter().all(|r| r.contains("NL")),
+                "{nl_rows:?}"
+            );
+            view.options.focus = Some(us);
+            still_frame(&mut view, &state, now);
+            assert!(rows(&view).iter().all(|r| r.contains("US")) && rows(&view) != nl_rows);
+            view.options.focus = None;
+            assert!(still_frame(&mut view, &state, now) == world);
+            assert_eq!(rows(&view), world_rows);
+        }
+        // A place that is not on the map still counts as the other side, so the list agrees with the total.
+        let mut far = State::default();
+        far.ingest(&row("NL", "Singapore", "malicious"), 1000);
+        far.ingest(&row("Singapore", "Hong Kong", "malicious"), 1000);
+        let off_map = crate::countries::OFF_MAP;
+        assert_eq!(*far.snapshot(now).pairs, vec![(nl, off_map, [1, 0, 0])]);
+        // Records leave the window after COUNT_MINUTES.
+        assert!(state.snapshot(now + 6 * 60_000).pairs.is_empty());
     }
     #[test]
     fn wide_frames_keep_the_map_and_move_the_right_panels() {

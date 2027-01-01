@@ -10,12 +10,13 @@ Extract the archive and start `AppRun` in the extracted folder (or `usr/bin/atla
 |---|---|
 | R / C / S | Realtime / Calm / Still animation |
 | L | Classic / Dashboard layout |
+| G | Flat map / globe (off at every start) |
 | 1 / 2 / 3 | Show or hide malicious / suspicious / benign |
 | Space | Freeze or resume the display (the feed continues) |
 | F1 or H | Print the help in the terminal |
 | Esc | Quit |
 
-Left-click a country to focus it; click it again to clear. Hovering a country shows its counts in the window title. Make the window wider (up to 2.4:1) to get the Top countries column.
+Left-click a country to focus it; click it again to clear. In Overview and Threats the widgets then show that country; figures marked GLOBAL cannot be split by country. Hovering a country shows its counts in the window title. Make the window wider (up to 2.4:1) to get the Top countries column.
 
 ## Not included in the preview
 

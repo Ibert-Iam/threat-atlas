@@ -55,6 +55,18 @@ impl Incident {
     }
 }
 
+/// Below this number of incidents a country gets a total only: group and sector of a single incident could point to one
+/// victim.
+pub const MIN_FOR_DETAIL: u32 = 3;
+
+/// Counts for the incidents of one victim country; no groups or sectors below `MIN_FOR_DETAIL`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CountryClaims {
+    pub total: u32,
+    pub by_group: Vec<(String, u32)>,
+    pub by_sector: Vec<(String, u32)>,
+}
+
 /// Counts over a time window.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Summary {
@@ -72,6 +84,10 @@ pub struct Summary {
     /// Incidents listed during the last 24 hours; `None` when the answer does not reach back that far.
     #[serde(default)]
     pub listed_24h: Option<u32>,
+    /// The same counts per victim country (two-letter code), for the country filter; `None` in a summary saved by a
+    /// version that did not collect them.
+    #[serde(default)]
+    pub per_country: Option<std::collections::BTreeMap<String, CountryClaims>>,
 }
 
 impl Summary {
@@ -200,6 +216,10 @@ pub fn summarize(incidents: &[Incident], now_ms: u64, window_days: u32, top_n: u
         std::collections::BTreeMap::new(),
         std::collections::BTreeMap::new(),
     );
+    type Tally<'a> = std::collections::BTreeMap<&'a str, u32>;
+    // By bundled country, because "UK" and "GB" are the same one; countries that are not on the map cannot be marked.
+    let mut local: std::collections::BTreeMap<usize, (&str, u32, Tally, Tally)> =
+        Default::default();
     for i in incidents {
         let Some(t) = i.when_ms().filter(|t| *t >= from) else {
             continue;
@@ -208,6 +228,16 @@ pub fn summarize(incidents: &[Incident], now_ms: u64, window_days: u32, top_n: u
         s.newest_ms = Some(s.newest_ms.map_or(t, |n| n.max(t)));
         if let Some(c) = &i.country {
             *countries.entry(c.as_str()).or_insert(0u32) += 1;
+            if let Some(index) = crate::countries::index_of(c) {
+                let (_, total, groups, sectors) = local
+                    .entry(index)
+                    .or_insert_with(|| (c, 0, Tally::new(), Tally::new()));
+                *total += 1;
+                *groups.entry(i.group.as_str()).or_insert(0) += 1;
+                if let Some(sector) = &i.sector {
+                    *sectors.entry(sector.as_str()).or_insert(0) += 1;
+                }
+            }
         }
         *groups.entry(i.group.as_str()).or_insert(0u32) += 1;
         if let Some(sec) = &i.sector {
@@ -217,6 +247,20 @@ pub fn summarize(incidents: &[Incident], now_ms: u64, window_days: u32, top_n: u
     s.by_country = top(countries, top_n);
     s.by_group = top(groups, top_n);
     s.by_sector = top(sectors, top_n);
+    s.per_country = Some(
+        local
+            .into_values()
+            .map(|(country, total, groups, sectors)| {
+                let keep = if total < MIN_FOR_DETAIL { 0 } else { top_n };
+                let claims = CountryClaims {
+                    total,
+                    by_group: top(groups, keep),
+                    by_sector: top(sectors, keep),
+                };
+                (country.to_string(), claims)
+            })
+            .collect(),
+    );
     s
 }
 
@@ -249,6 +293,40 @@ mod tests {
         assert_eq!(v[4].country, None, "an empty country is none");
         assert!(v[0].attack_ms.unwrap() > v[0].attack_ms.unwrap() - 1);
         assert_eq!(v[0].when_ms(), v[0].attack_ms);
+    }
+
+    #[test]
+    fn claims_are_also_counted_per_country_and_old_summaries_still_load() {
+        let v = parse_recent(OK.as_bytes(), NOW).unwrap();
+        let s = summarize(&v, NOW, 30, 8);
+        let per = s.per_country.as_ref().unwrap();
+        for (country, claims) in per {
+            let n = s.by_country.iter().find(|c| c.0 == *country).unwrap().1;
+            assert_eq!(claims.total, n, "{country}");
+        }
+        // "UK" and "GB" are one country; two claims give a total only, the third also groups and sectors.
+        let claim = |country: &str, group: &str| Incident {
+            country: Some(country.into()),
+            group: group.into(),
+            sector: Some("Education".into()),
+            attack_ms: Some(NOW),
+            ..v[0].clone()
+        };
+        let mut few = vec![claim("GB", "akira"), claim("UK", "qilin")];
+        let only = |few: &[Incident]| summarize(few, NOW, 30, 8).per_country.unwrap();
+        let (two, n) = (only(&few), only(&few).len());
+        let two = two.values().next().unwrap();
+        assert_eq!((n, two.total), (1, 2));
+        assert!(two.by_group.is_empty() && two.by_sector.is_empty());
+        few.push(claim("GB", "akira"));
+        let three = only(&few);
+        let three = three.values().next().unwrap();
+        assert_eq!(three.by_group, [("akira".into(), 2), ("qilin".into(), 1)]);
+        assert_eq!(three.by_sector, [("Education".into(), 3)]);
+        let mut saved = serde_json::to_value(&s).unwrap();
+        saved.as_object_mut().unwrap().remove("per_country");
+        let old: Summary = serde_json::from_value(saved).unwrap();
+        assert_eq!((old.total, old.per_country), (s.total, None));
     }
 
     #[test]
