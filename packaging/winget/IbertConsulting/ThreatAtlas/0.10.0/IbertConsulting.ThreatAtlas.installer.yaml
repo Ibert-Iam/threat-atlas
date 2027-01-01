@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+PackageIdentifier: IbertConsulting.ThreatAtlas
+PackageVersion: 0.10.0
+MinimumOSVersion: 10.0.0.0
+InstallerType: wix
+Scope: machine
+InstallModes:
+  - interactive
+  - silent
+  - silentWithProgress
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.10.0/ThreatAtlas-0.10.0-x64.msi
+    InstallerSha256: E3B8F530C34BFBAF001CC506A423EAEF9A051237AEE584CAE3F26D2596B5824C
+    AppsAndFeaturesEntries:
+      - DisplayName: Threat Atlas SOC
+        Publisher: Ibert Consulting
+        DisplayVersion: 0.10.0
+        InstallerType: wix
+ManifestType: installer
+ManifestVersion: 1.6.0
