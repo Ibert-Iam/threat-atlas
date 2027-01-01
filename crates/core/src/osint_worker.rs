@@ -305,6 +305,13 @@ pub struct Osint {
     watch: Arc<Mutex<Vec<String>>>,
 }
 
+/// The key without surrounding whitespace, or `None` if it cannot be a provider key. Every key reaches the worker through
+/// here, so no request can carry one that was not checked.
+fn usable_key(key: &str) -> Option<String> {
+    let key = key.trim();
+    osint::valid_key(key).then(|| key.to_owned())
+}
+
 /// Whether a source may make requests, given the ids the user turned on.
 pub fn is_enabled(enabled: &[String], source: Source) -> bool {
     let id = osint::source_spec(source).id;
@@ -348,14 +355,14 @@ impl Osint {
         let _ = self.wake.send(Command::Refresh);
     }
 
-    /// Gives a source its API key, or removes it with `None`. Held in memory only; the host keeps the
+    /// Gives a source its API key, or removes it with `None` or a key that cannot be one. Held in memory only; the host keeps the
     /// key in the system's credential store.
     pub fn set_key(&self, source: Source, key: Option<String>) {
         let id = osint::source_spec(source).id.to_string();
         {
             let mut keys = self.keys.lock().unwrap();
-            match key.filter(|k| !k.trim().is_empty()) {
-                Some(k) => keys.insert(id, k.trim().to_owned()),
+            match key.as_deref().and_then(usable_key) {
+                Some(k) => keys.insert(id, k),
                 None => keys.remove(&id),
             };
         }
@@ -395,8 +402,8 @@ impl Osint {
         let wanted: BTreeMap<String, String> = keys
             .into_iter()
             .filter_map(|(source, key)| {
-                let key = key?.trim().to_owned();
-                (!key.is_empty()).then(|| (osint::source_spec(source).id.to_owned(), key))
+                let key = usable_key(&key?)?;
+                Some((osint::source_spec(source).id.to_owned(), key))
             })
             .collect();
         {
@@ -1841,6 +1848,50 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_key_that_could_add_a_header_never_reaches_a_keyed_source() {
+        let good = "0123456789abcdef";
+        assert!(osint::valid_key(good) && osint::valid_key(&"k".repeat(512)));
+        let worker = Osint::start(
+            std::env::temp_dir().join("atlas-key-shape"),
+            Vec::new(),
+            |_, _, _, _| None,
+        );
+        let long = "k".repeat(513);
+        let keyed = || {
+            osint::SOURCES
+                .iter()
+                .filter(|s| osint::source_spec(**s).requires_key)
+        };
+        assert!(keyed().count() >= 4);
+        for source in keyed() {
+            let id = osint::source_spec(*source).id.to_string();
+            let held = || snapshot_key(&worker.enabled, &worker.keys, *source);
+            worker.set_enabled(vec![id.clone()]);
+            for bad in [
+                "0123456789abcdef\r\nX-Added: 1",
+                "0123456789abcdef\nX-Added: 1",
+                "0123456789\0abcdef",
+                "0123456789 abcdef",
+                "0123456789abcdé\u{7f}",
+                "short",
+                "",
+                &long,
+            ] {
+                worker.set_key(*source, Some(good.into()));
+                assert_eq!(held().as_deref(), Some(good), "{id}");
+                worker.set_key(*source, Some(bad.into()));
+                assert_eq!(held(), None, "{id} {bad:?}");
+                let keys = vec![(*source, Some(bad.to_string()))];
+                worker.apply_config(vec![id.clone()], keys, Vec::new());
+                assert_eq!(held(), None, "{id} {bad:?}");
+            }
+            // Whitespace around a pasted key is removed, as before.
+            worker.set_key(*source, Some(format!(" {good}\n")));
+            assert_eq!(held().as_deref(), Some(good), "{id}");
+        }
+    }
 
     #[test]
     fn a_source_that_is_not_listed_is_off() {

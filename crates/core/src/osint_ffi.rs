@@ -63,6 +63,19 @@ unsafe fn copy_out(s: &str, out: *mut u8, cap: usize) -> usize {
     s.len()
 }
 
+/// Whether the `len` bytes at `key` can be a provider key; ask before saving one. 1 = yes. Takes a length rather than a
+/// C string so that a NUL inside the text is seen and refused.
+/// # Safety
+/// `key` must point to `len` readable bytes, or be null.
+#[no_mangle]
+pub unsafe extern "C" fn ta_osint_key_ok(key: *const u8, len: usize) -> i32 {
+    if key.is_null() {
+        return 0;
+    }
+    let bytes = std::slice::from_raw_parts(key, len);
+    i32::from(std::str::from_utf8(bytes).is_ok_and(osint::valid_key))
+}
+
 /// Gives one source its API key (memory only), or removes it when `key` is null or empty. The host
 /// reads the key from the system credential store; it is never logged, stored or shown by the core.
 /// # Safety

@@ -9,6 +9,8 @@ AtlasSOC Desktop:
   groups, sectors and claims, and attack techniques. Sources without countries stay dimmed and are marked GLOBAL. Click
   the country again, or the sea, to see the world. It needs no extra downloads; only counts per country are kept.
 - Windows: nothing is drawn while every AtlasSOC window is minimized. The feed keeps running.
+- Also in the screensaver: provider keys are checked by one shared rule before they are saved and before any request: at least 16 printable
+  characters, no spaces or line breaks.
 
 ## Screensaver 0.10.0 — 1 January 2027
 
