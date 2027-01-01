@@ -1,6 +1,6 @@
 # AtlasSOC Desktop 0.10.0 — user guide
 
-AtlasSOC Desktop 0.10.0 (build 19) is the standalone SOC view for Windows x64 and macOS 14+ (Apple silicon and Intel). It is separate from the Threat Atlas screensaver. The screensaver stays at 0.9.0; the Linux Desktop preview stays at 0.7.0.
+AtlasSOC Desktop 0.10.0 (build 19) is the standalone SOC view for Windows x64 and macOS 14+ (Apple silicon and Intel). It is separate from the Threat Atlas screensaver. The screensaver has its own 0.10.0 release, and there is a separate [Linux preview](ATLAS-SOC-LINUX.md) of AtlasSOC 0.10.0.
 
 ## What it does
 
@@ -36,6 +36,15 @@ Optional OSINT sources use their own switches. A source that is off makes no req
 
 AtlasSOC stores settings, consent and source cache locally (`%LOCALAPPDATA%\ThreatAtlasSOC` on Windows or Application Support on macOS). They are not uploaded. Removing the app does not necessarily remove the data folder; removing the folder clears it. The full data flow is in [PRIVACY.md](../PRIVACY.md).
 
+## Look up an address (Shodan InternetDB, Windows)
+
+1. Switch on Shodan InternetDB in the sources menu, and copy one public IPv4 or IPv6 address.
+2. Right-click in AtlasSOC and choose **Look up IP from clipboard (Shodan InternetDB)...**.
+3. Check the address and select **Yes**. Shodan then receives that address and your own public IP address. **No** cancels.
+4. After a few seconds, choose **Show last InternetDB result**.
+
+An empty result only means that Shodan has no information about the address. Answers can be old and are kept locally for up to 24 hours. The free lookup is for non-commercial use and needs no account.
+
 ## What changed in 0.10.0
 
 - New **Threats** and **Overview** layouts; Classic remains the default.
@@ -57,9 +66,9 @@ On Windows and macOS, **Settings → Updates** checks the signed update feed onc
 
 To roll back, keep a copy of the previous working package and replace only the app folder or bundle. Settings and credential-store data may remain; remove them separately only if you intend to. The screensaver's signed updater is a separate product and does not install AtlasSOC.
 
-## Linux 0.7.0 preview
+## Linux 0.10.0 preview
 
-The separate Linux x86_64 preview remains at 0.7.0. It has no Cloudflare Radar, saved settings, update check or the new 0.10.0 layouts. Its windowed preview is not an idle or lock-screen integration. See [ATLAS-SOC-LINUX.md](ATLAS-SOC-LINUX.md).
+The separate Linux x86_64 preview is also version 0.10.0 (build 19). It has the Classic and Dashboard layouts and the globe (G key), but not Overview or Threats, Cloudflare Radar, the optional sources, saved settings or an update check. It is a window, not a screensaver or lock screen. See [ATLAS-SOC-LINUX.md](ATLAS-SOC-LINUX.md).
 
 ## More information
 
