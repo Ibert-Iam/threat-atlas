@@ -1,6 +1,6 @@
 # Known bugs and limitations
 
-Documentation checked against the 0.9.0 source. Current stable releases are
+Entries for 0.9.0 and earlier were checked against the 0.9.0 source. Current stable releases are
 [screensaver 0.9.0 / build 21](https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.9.0) and
 [AtlasSOC Desktop 0.10.0 / build 19](https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.10.0).
 The separate [Linux Desktop 0.7.0 preview](https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.7.0-linux)

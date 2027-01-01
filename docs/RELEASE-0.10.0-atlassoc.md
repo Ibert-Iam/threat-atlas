@@ -28,7 +28,7 @@ how many are off. No source is turned on by this update.
 - **Ransomware period:** the card said "last 30 days", but the provider's free list holds only its latest incidents,
   often a few days. It now names the real period, for example "since 28 Dec". The counts are the groups' own claims.
 - **AlienVault OTX:** the card said "24 H", but after the first request it counted only the time since the previous one.
-  It now looks back 24 hours.
+  It now looks back 24 hours. On very busy days the new widget says that it covers only part of them.
 - New EPSS scores are used every day, also when CISA does not change its list.
 - In the new layouts, figures that have not been updated for a while say "old data".
 
