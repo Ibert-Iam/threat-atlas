@@ -19,6 +19,15 @@ GreyNoise public threat-map feed. The header shows both UTC and the computer's l
 
 <p align="center"><img src="docs/images/atlassoc-desktop-0.9.0-country.png" alt="AtlasSOC Desktop with Sweden selected: only routes to and from Sweden are drawn" width="720"><br><sub>The same view with one country selected, here Sweden.</sub></p>
 
+## New in AtlasSOC Desktop 0.10.0
+
+Build 19, 1 January 2027. Two new layouts beside Classic and Dashboard: **Threats**, a wall of widgets with the highest
+threats largest and the live map as one of them, and **Overview**, the large map with a row of widgets. The widgets use
+the optional sources you turn on yourself. Notes, corrections and test limits:
+[AtlasSOC Desktop 0.10.0](docs/RELEASE-0.10.0-atlassoc.md).
+
+<p align="center"><img src="docs/images/atlassoc-desktop-0.10.0-threats.png" alt="AtlasSOC Desktop, Threats layout: the highest risks as large figures, the live map, and widgets for exploited software, attacked ports and malicious records by country" width="720"><br><sub>The Threats layout with three sources on.</sub></p>
+
 ## New in 0.9.0
 
 Screensaver 0.9.0 (build 21) and AtlasSOC Desktop 0.9.0 (build 18) were released on 30 December 2026.
@@ -62,7 +71,7 @@ Releases and the feed stay in this repository; the other two build artifacts onl
 | Product | Latest stable | Released | Downloads |
 |---|---|---|---|
 | **Threat Atlas screensaver** | **0.9.0**, build **21**: Windows 10/11 x64 (MSI + ZIP, unsigned), macOS 12+ (Developer ID signed and notarised), Linux x86_64 windowed preview | 30 Dec 2026 | [v0.9.0](https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.9.0) |
-| **AtlasSOC Desktop** | **0.9.0**, build **18**: Windows x64 (unsigned), macOS 14+ (signed and notarised) | 30 Dec 2026 | [atlassoc-v0.9.0](https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.9.0) |
+| **AtlasSOC Desktop** | **0.10.0**, build **19**: Windows x64 (unsigned), macOS 14+ (signed and notarised) | 1 Jan 2027 | [atlassoc-v0.10.0](https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.10.0) |
 | AtlasSOC Desktop Linux | 0.7.0 preview, build 13 (no Radar, saved settings or update check) | 12 Nov 2026 | [atlassoc-v0.7.0-linux](https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.7.0-linux) |
 
 **The screensaver (0.8.0 and later)** runs on the shared AtlasSOC saver core with the same SOC view on Windows and macOS. Optional OSINT
@@ -76,10 +85,10 @@ Stable is the maintainer's release decision, not a claim that every hardware/man
 notes for test limits. Windows packages are unsigned: SmartScreen or policy may warn; do not disable OS protections.
 
 Earlier releases stay available on the [releases page](https://github.com/Ibert-Iam/threat-atlas/releases): screensaver
-0.8.1, 0.8.0, 0.4.8, 0.4.5 and 0.4.0 (the first, unsigned release), and AtlasSOC Desktop 0.8.0 and 0.7.0. Release and version handling:
+0.8.1, 0.8.0, 0.4.8, 0.4.5 and 0.4.0 (the first, unsigned release), and AtlasSOC Desktop 0.9.0, 0.8.0 and 0.7.0. Release and version handling:
 [docs/RELEASING.md](docs/RELEASING.md); change history: [CHANGELOG.md](CHANGELOG.md); limits: [docs/QUALITY.md](docs/QUALITY.md).
 
-## AtlasSOC Desktop 0.8.0 (previous stable)
+## AtlasSOC Desktop 0.8.0 (earlier stable)
 
 **AtlasSOC Desktop 0.8.0** (build 17) was the stable release before 0.9.0, for Windows x64 (unsigned) and macOS 14+ (Developer ID signed and notarised). It
 keeps the 13 optional OSINT sources and adds a real **Settings → Updates** view: a daily check of the signed update

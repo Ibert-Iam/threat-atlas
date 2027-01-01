@@ -1,4 +1,6 @@
-## Unreleased
+## AtlasSOC Desktop 0.10.0 — 1 January 2027
+
+Build 19. The screensaver stays at 0.9.0. Windows is unsigned; macOS is Developer ID signed and notarised.
 
 AtlasSOC Desktop:
 

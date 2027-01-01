@@ -1,10 +1,18 @@
 # Known bugs and limitations
 
-Documentation checked against the 0.9.0 source. Current stable releases are
+Entries for 0.9.0 and earlier were checked against the 0.9.0 source. Current stable releases are
 [screensaver 0.9.0 / build 21](https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.9.0) and
-[AtlasSOC Desktop 0.9.0 / build 18](https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.9.0).
+[AtlasSOC Desktop 0.10.0 / build 19](https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.10.0).
 The separate [Linux Desktop 0.7.0 preview](https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.7.0-linux)
 remains a preview.
+
+## AtlasSOC Desktop 0.10.0
+
+**Fixed in 0.10.0:** the ransomware card said "last 30 days" although it covered only a few days, and the AlienVault OTX
+card said "24 H" although it counted only the time since the previous request. Both are in 0.9.0 and earlier versions.
+
+**Not tested:** the new layouts on a physical Windows PC, a long run with them, and real ThreatFox and OTX keys in the
+new widgets.
 
 ## 0.9.0
 
