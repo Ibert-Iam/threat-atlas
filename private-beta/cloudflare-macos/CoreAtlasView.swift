@@ -32,8 +32,8 @@ enum Motion: UInt32, CaseIterable {
 /// Layout theme around the shared map (ATLAS-SOC-LAYOUT-001). Classic stays the default;
 /// the choice is remembered in user defaults.
 enum LayoutTheme: Int, CaseIterable {
-    case classic = 0, dashboard = 1
-    var name: String { ["Classic", "Dashboard"][rawValue] }
+    case classic = 0, dashboard = 1, overview = 2, threats = 3
+    var name: String { ["Classic", "Dashboard", "Overview", "Threats"][rawValue] }
 }
 let infoColor = Color(red: 116 / 255, green: 151 / 255, blue: 189 / 255)
 
@@ -53,16 +53,34 @@ final class CoreAtlas {
     /// Frame size: 900 high; as wide as the view's shape needs (at least the standard 1440).
     private(set) var size = CGSize(width: 1440, height: 900)
     private let session = ta_soc_new()
+    /// Globe view session (Task 1033); nil while the flat map is shown.
+    private var globe: UnsafeMutableRawPointer?
+    private var lastMask: UInt32 = 7, lastMotion: UInt32 = 2   // the controls' current choice, also handed to a new globe
     private var lastIntel = Date.distantPast
     private var handed: Date?            // receipt time of the Radar snapshot last given to the core
     private(set) var accepted = true     // false when the core rejected that snapshot
     private(set) var last: CGImage?
     private(set) var focused: Int32 = -1
-    deinit { ta_soc_drop(session) }
+    deinit { ta_soc_drop(session); if let globe { ta_globe_drop(globe) } }
+    var globeOn: Bool { globe != nil }
+    /// Switches between the flat map (the default) and the globe. The view remembers the choice.
+    func setGlobe(_ on: Bool) {
+        if on, globe == nil {
+            globe = ta_globe_new()
+            if let globe { ta_globe_set_options(globe, lastMask, lastMotion) }
+            focused = ta_soc_focus_at(session, -1, -1)   // drop any country focus while the globe shows
+        } else if !on, let g = globe {
+            ta_globe_drop(g); globe = nil
+            size.width = CGFloat(ta_soc_width(session))
+        }
+        last = nil
+    }
 
     func setOptions(severities: [Bool], motion: Motion) {
         let mask = severities.enumerated().reduce(UInt32(0)) { $0 | ($1.element ? 1 << UInt32($1.offset) : 0) }
         ta_soc_set_options(session, mask, motion.rawValue)
+        lastMask = mask; lastMotion = motion.rawValue
+        if let globe { ta_globe_set_options(globe, mask, motion.rawValue) }
     }
     func setTheme(_ theme: LayoutTheme) { ta_soc_set_theme(session, UInt32(theme.rawValue)) }
     /// A city name from settings. Empty or unknown clears the marker. The text is not logged.
@@ -78,15 +96,20 @@ final class CoreAtlas {
     /// size, the right-hand panels sit at the right edge and a top-countries column fills the rest.
     func fit(_ view: CGSize) {
         guard let session, view.width > 0, view.height > 0 else { return }
+        if let globe {
+            size.width = CGFloat(ta_globe_set_size(globe, UInt32(min(view.width, 16384)), UInt32(min(view.height, 16384))))
+            return
+        }
         // Steps of 8 px; at most 2160 (2.4:1, covers 21:9 ultrawide). Wider windows keep side margins
         // rather than an oversized countries column.
         let wanted = min(2160, UInt32((900 * view.width / view.height / 8).rounded() * 8))
         guard wanted != UInt32(size.width) else { return }
         size.width = CGFloat(ta_soc_set_width(session, max(1440, wanted)))
     }
-    func toggleFocus(at point: CGPoint) { focused = ta_soc_focus_at(session, Float(point.x), Float(point.y)) }
+    func toggleFocus(at point: CGPoint) { if globe == nil { focused = ta_soc_focus_at(session, Float(point.x), Float(point.y)) } }
     func clearFocus() { focused = ta_soc_focus_at(session, -1, -1) }
     func inspect(at point: CGPoint) -> CountryInfo? {
+        if globe != nil { return nil }   // hover details are flat-map only
         var buffer = [UInt8](repeating: 0, count: 8192)
         let count = ta_soc_inspect(session, Float(point.x), Float(point.y), &buffer, buffer.count)
         guard count > 0 else { return nil }
@@ -109,8 +132,11 @@ final class CoreAtlas {
             lastIntel = Date()
             ta_soc_set_intel(session, OsintController.shared.rawHandle)
         }
-        guard let pixels = ta_soc_frame(session) else { return nil }
-        let width = Int(ta_soc_width(session)), height = Int(ta_height())
+        let pixels: UnsafePointer<UInt8>?, width: Int
+        if let globe { pixels = ta_globe_frame(globe); width = Int(ta_globe_width(globe)) }
+        else { pixels = ta_soc_frame(session); width = Int(ta_soc_width(session)) }
+        let height = Int(ta_height())
+        guard let pixels else { return nil }
         // Copy now: the core reuses its buffer on the next frame.
         guard let provider = CGDataProvider(data: Data(bytes: pixels, count: width * height * 4) as CFData)
         else { return nil }
@@ -177,15 +203,16 @@ struct CoreAtlasView: View {
     var leading: AnyView? = nil
     var trailing: AnyView? = nil
     @State private var atlas = CoreAtlas()
-    @State private var severities = [true, true, true]
-    @State private var motion = Motion.realtime
+    @State private var severities = MapSettings().severities
+    @State private var motion = MapSettings().motion.flatMap(Motion.init) ?? .realtime
     @AppStorage("atlasSOC.layoutTheme") private var theme = LayoutTheme.classic
     @State private var paused = false
+    @State private var globeOn = MapSettings().globe
     @State private var focused = false
     @State private var hover: CountryInfo?
     @State private var hoverAt = CGPoint.zero
-    @State private var radarOn = true
-    @State private var hidden = Set<String>()
+    @State private var radarOn = MapSettings().radarOn
+    @State private var hidden = MapSettings().hidden
 
     /// Cloudflare origins in provider order: code, name and the value of its largest row (never summed).
     private var origins: [(code: String, name: String, value: String)] {
@@ -263,12 +290,14 @@ struct CoreAtlasView: View {
             atlas.setOptions(severities: severities, motion: motion)
             atlas.setTheme(theme)
             atlas.setRadarLayer(on: radarOn, hidden: hidden)
+            atlas.setGlobe(globeOn)
         }
         .onChange(of: theme) { _, value in atlas.setTheme(value) }
-        .onChange(of: radarOn) { _, value in atlas.setRadarLayer(on: value, hidden: hidden) }
-        .onChange(of: hidden) { _, value in atlas.setRadarLayer(on: radarOn, hidden: value) }
-        .onChange(of: severities) { _, value in atlas.setOptions(severities: value, motion: motion) }
-        .onChange(of: motion) { _, value in atlas.setOptions(severities: severities, motion: value) }
+        .onChange(of: globeOn) { _, value in MapSettings().globe = value }
+        .onChange(of: radarOn) { _, value in MapSettings().radarOn = value; atlas.setRadarLayer(on: value, hidden: hidden) }
+        .onChange(of: hidden) { _, value in MapSettings().hidden = value; atlas.setRadarLayer(on: radarOn, hidden: value) }
+        .onChange(of: severities) { _, value in MapSettings().severities = value; atlas.setOptions(severities: value, motion: motion) }
+        .onChange(of: motion) { _, value in MapSettings().motion = value.rawValue; atlas.setOptions(severities: severities, motion: value) }
     }
 
     /// One row when it fits; on narrower windows (e.g. a 1440-point laptop screen) the same controls
@@ -318,6 +347,10 @@ struct CoreAtlasView: View {
         .pickerStyle(.segmented).frame(width: 230).labelsHidden()
         .help("Realtime (default): up to 40 arcs/s as records arrive. Calm: few slow arcs. Still: no arcs.")
         Button(paused ? "Resume" : "Pause") { paused.toggle() }.fixedSize()
+        Button(globeOn ? "Flat map" : "Globe") { globeOn.toggle(); atlas.setGlobe(globeOn); hover = nil; focused = false }
+            .keyboardShortcut("g", modifiers: [])
+            .fixedSize()
+            .help("Switch between the flat map and the rotating globe (G). The flat map is the default; severity and motion settings apply to both; hover and click work on the flat map only.")
     }
 
     /// Layout, Cloudflare layer, countries, focus and fullscreen.
@@ -325,8 +358,8 @@ struct CoreAtlasView: View {
         Picker("Layout", selection: $theme) {
             ForEach(LayoutTheme.allCases, id: \.rawValue) { Text($0.name).tag($0) }
         }
-        .pickerStyle(.segmented).frame(width: 170).labelsHidden()
-        .help("Classic (default) or Dashboard layout. Same map and data; remembered between launches.")
+        .pickerStyle(.segmented).frame(width: 320).labelsHidden()
+        .help("Classic (default), Dashboard, Overview or Threats layout. Overview and Threats show widgets from the optional OSINT sources; Threats puts the highest threats first, with the map as a widget. Same map and data; remembered between launches.")
         Divider().frame(height: 18)
         Toggle(isOn: $radarOn) {
             HStack(spacing: 5) {

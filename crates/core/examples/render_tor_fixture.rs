@@ -12,7 +12,12 @@ fn main() {
     fs::create_dir_all(&output).unwrap();
     let now = 1_767_225_600_000;
     let state = State::default();
-    for (name, theme) in [("classic", Theme::Classic), ("dashboard", Theme::Dashboard)] {
+    for (name, theme) in [
+        ("classic", Theme::Classic),
+        ("dashboard", Theme::Dashboard),
+        ("overview", Theme::Overview),
+        ("threats", Theme::Threats),
+    ] {
         for width in [1440, 2160] {
             let mut view = SocView::new();
             view.set_width(width);

@@ -47,7 +47,7 @@ impl Dismiss {
 }
 
 /// What the saver took from the file.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SaverSettings {
     /// Ids of the sources that may make requests. Unknown ids are dropped.
     pub enabled_sources: Vec<String>,
@@ -58,6 +58,45 @@ pub struct SaverSettings {
     /// City name for the map marker. Empty, missing or not a string means no marker. A bad value never
     /// turns sources off. The text is not logged.
     pub viewer_city: String,
+    /// Screensaver focus. `"all"` (the default) shows every arc. A known country name or code shows only
+    /// that country's arcs. Missing, blank, unknown or not a string is `"all"`. A bad value never turns
+    /// sources off. The text is not logged.
+    pub saver_focus: String,
+}
+
+/// Stored focus that means every arc.
+pub const FOCUS_ALL: &str = "all";
+/// A typed country longer than this is treated as all arcs.
+pub const MAX_FOCUS_CHARS: usize = 64;
+
+/// True when the saver should show every arc.
+pub fn focus_is_all(value: &str) -> bool {
+    let trimmed = value.trim();
+    trimmed.is_empty() || trimmed.eq_ignore_ascii_case(FOCUS_ALL)
+}
+
+/// `"all"`, or the trimmed name when it is a bundled country. Anything else is `"all"`.
+pub fn normalize_focus(value: &str) -> String {
+    let trimmed = value.trim();
+    if focus_is_all(trimmed) || trimmed.chars().count() > MAX_FOCUS_CHARS {
+        return FOCUS_ALL.to_owned();
+    }
+    if crate::countries::index_of(trimmed).is_none() {
+        return FOCUS_ALL.to_owned();
+    }
+    trimmed.to_owned()
+}
+
+impl Default for SaverSettings {
+    fn default() -> Self {
+        Self {
+            enabled_sources: Vec::new(),
+            watch_domains: Vec::new(),
+            dismiss: Dismiss::default(),
+            viewer_city: String::new(),
+            saver_focus: FOCUS_ALL.to_owned(),
+        }
+    }
 }
 
 /// Read-only credential lookup, implemented by the host (Windows Credential Manager, macOS Keychain, ...).
@@ -139,6 +178,12 @@ impl SaverSettings {
             watch_domains: watch,
             dismiss: Dismiss::from_value(value.get("saver_dismiss")),
             viewer_city: viewer_city(value.get("viewer_city")),
+            saver_focus: normalize_focus(
+                value
+                    .get("saver_focus")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or(FOCUS_ALL),
+            ),
         }
     }
 
@@ -292,6 +337,37 @@ mod tests {
     }
 
     #[test]
+    fn saver_focus_defaults_to_all_and_a_bad_value_does_not_turn_sources_off() {
+        assert_eq!(SaverSettings::off().saver_focus, FOCUS_ALL);
+        let plain = SaverSettings::parse(br#"{"enabled_sources":["cisa-kev"]}"#);
+        assert_eq!(plain.saver_focus, FOCUS_ALL);
+        assert_eq!(plain.enabled_sources, vec!["cisa-kev"]);
+        let country =
+            SaverSettings::parse(br#"{"enabled_sources":["cisa-kev"],"saver_focus":" Sweden "}"#);
+        assert_eq!(country.saver_focus, "Sweden");
+        assert_eq!(country.enabled_sources, vec!["cisa-kev"]);
+        assert_eq!(
+            SaverSettings::parse(br#"{"enabled_sources":["cisa-kev"],"saver_focus":"se"}"#)
+                .saver_focus,
+            "se"
+        );
+        assert_eq!(
+            SaverSettings::parse(br#"{"enabled_sources":["cisa-kev"],"saver_focus":" ALL "}"#)
+                .saver_focus,
+            FOCUS_ALL
+        );
+        for bad in [r#""Narnia""#, "1", "true", "null", r#"["SE"]"#] {
+            let json = format!(r#"{{"enabled_sources":["cisa-kev"],"saver_focus":{bad}}}"#);
+            let parsed = SaverSettings::parse(json.as_bytes());
+            assert_eq!(parsed.saver_focus, FOCUS_ALL, "{bad}");
+            assert_eq!(parsed.enabled_sources, vec!["cisa-kev"], "{bad}");
+        }
+        let long = "S".repeat(MAX_FOCUS_CHARS + 1);
+        let json = format!(r#"{{"enabled_sources":["cisa-kev"],"saver_focus":"{long}"}}"#);
+        assert_eq!(SaverSettings::parse(json.as_bytes()).saver_focus, FOCUS_ALL);
+    }
+
+    #[test]
     fn keys_only_ignores_movement_and_clicks_but_not_keys() {
         // Any input: movement, a click or a key each end the saver.
         assert!(Dismiss::AnyInput.ends_saver(true, false, false));
@@ -342,6 +418,7 @@ mod tests {
             watch_domains: Vec::new(),
             dismiss: Dismiss::AnyInput,
             viewer_city: String::new(),
+            saver_focus: FOCUS_ALL.to_owned(),
         };
         let mut applier = Applier::default();
         assert!(applier.apply(&worker, s.clone(), &spy));
@@ -360,6 +437,7 @@ mod tests {
             watch_domains: Vec::new(),
             dismiss: Dismiss::AnyInput,
             viewer_city: String::new(),
+            saver_focus: FOCUS_ALL.to_owned(),
         };
         assert!(applier.apply(&worker, s2, &Other));
     }
@@ -375,6 +453,7 @@ mod tests {
             watch_domains: vec!["example.org".into(), "example.net".into()],
             dismiss: Dismiss::AnyInput,
             viewer_city: String::new(),
+            saver_focus: FOCUS_ALL.to_owned(),
         };
         assert!(applier.apply(&worker, on.clone(), &NoKeys));
         assert_eq!(worker.enabled(), on.enabled_sources);
@@ -384,6 +463,7 @@ mod tests {
             watch_domains: vec!["example.org".into()],
             dismiss: Dismiss::AnyInput,
             viewer_city: String::new(),
+            saver_focus: FOCUS_ALL.to_owned(),
         };
         assert!(applier.apply(&worker, off, &NoKeys));
         assert_eq!(worker.enabled(), vec!["cisa-kev".to_string()]);

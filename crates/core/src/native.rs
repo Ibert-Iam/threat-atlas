@@ -274,10 +274,10 @@ pub unsafe extern "C" fn ta_soc_set_intel(
     osint: *mut osint_ffi::OsintHandle,
 ) {
     if let (Some(s), Some(o)) = (session.as_mut(), osint.as_ref()) {
-        let data = o.osint().view();
-        let enabled = o.osint().enabled();
-        s.view.set_tor_layer(data.tor_layer(&enabled));
-        s.view.intel = osint_text::cards(&data, &enabled, feed::now_ms());
+        let (view, enabled, now) = (o.osint().view(), o.osint().enabled(), feed::now_ms());
+        s.view.set_tor_layer(view.tor_layer(&enabled));
+        s.view.intel = osint_text::cards(&view, &enabled, now);
+        s.view.insight = osint_text::insight(&view, &enabled, now);
     }
 }
 #[no_mangle]
@@ -377,7 +377,7 @@ pub unsafe extern "C" fn ta_soc_set_viewer_city(
     };
     session.set_viewer_city(text);
 }
-/// Layout theme: 0 classic (default), 1 dashboard; anything else is classic.
+/// Layout theme: 0 classic (default), 1 dashboard, 2 overview, 3 threats; anything else is classic.
 /// # Safety
 /// `session` must be null or a live pointer from ta_soc_new.
 #[no_mangle]
@@ -385,6 +385,8 @@ pub unsafe extern "C" fn ta_soc_set_theme(session: *mut SocSession, theme: u32) 
     if let Some(session) = session.as_mut() {
         session.view.options.theme = match theme {
             1 => render::soc::Theme::Dashboard,
+            2 => render::soc::Theme::Overview,
+            3 => render::soc::Theme::Threats,
             _ => render::soc::Theme::Classic,
         };
     }
@@ -476,6 +478,131 @@ pub unsafe extern "C" fn ta_soc_frame(session: *mut SocSession) -> *const u8 {
 pub unsafe extern "C" fn ta_soc_drop(session: *mut SocSession) {
     if !session.is_null() {
         drop(Box::from_raw(session));
+    }
+}
+
+/// Globe view session (Task 1033) for the AtlasSOC Desktop View toggle (flat map stays the default): the same shared GreyNoise feed as the SOC map, drawn
+/// as a rotating globe with its far side. Separate from `SocSession`, so the flat map is untouched.
+pub struct GlobeSession {
+    feed: Arc<Feed>,
+    view: render::globe::GlobeView,
+}
+impl Default for GlobeSession {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+impl GlobeSession {
+    pub fn new() -> Self {
+        Self {
+            feed: Feed::shared(),
+            view: render::globe::GlobeView::new(),
+        }
+    }
+    pub fn frame(&mut self) -> &[u8] {
+        let snapshot = self.feed.snapshot();
+        let viewer = crate::timezones::viewer_longitude(None, crate::clock::local_offset_seconds());
+        self.view.draw(&snapshot, viewer)
+    }
+}
+#[no_mangle]
+pub extern "C" fn ta_globe_new() -> *mut GlobeSession {
+    std::panic::catch_unwind(|| Box::into_raw(Box::new(GlobeSession::new())))
+        .unwrap_or(std::ptr::null_mut())
+}
+/// Frame width for the window's shape (same rule as `ta_soc_set_width`: 1440 up to 2160, height 900).
+/// Returns the width in use (0 for null).
+/// # Safety
+/// `session` must be null or a live pointer from ta_globe_new, used only on its owning UI thread.
+#[no_mangle]
+pub unsafe extern "C" fn ta_globe_set_size(
+    session: *mut GlobeSession,
+    width: u32,
+    height: u32,
+) -> u32 {
+    session.as_mut().map_or(0, |session| {
+        session
+            .view
+            .set_width(render::soc::layout_width(width, height, 2160));
+        session.view.width()
+    })
+}
+/// Same severity mask and motion code as `ta_soc_set_options` (bit 0 malicious, 1 suspicious, 2 benign;
+/// motion 1 still, 2 realtime, anything else calm): the globe honours the viewer's filter and motion choice.
+/// # Safety
+/// `session` must be null or a live pointer from ta_globe_new, used only on its owning UI thread.
+#[no_mangle]
+pub unsafe extern "C" fn ta_globe_set_options(
+    session: *mut GlobeSession,
+    severities: u32,
+    motion: u32,
+) {
+    if let Some(session) = session.as_mut() {
+        session.view.options = render::globe::GlobeOptions {
+            severities: [
+                severities & 1 != 0,
+                severities & 2 != 0,
+                severities & 4 != 0,
+            ],
+            motion: match motion {
+                1 => render::soc::Motion::Still,
+                2 => render::soc::Motion::Realtime,
+                _ => render::soc::Motion::Calm,
+            },
+        };
+    }
+}
+/// Current frame width (0 for null); the height is always ta_height().
+/// # Safety
+/// `session` must be null or a live pointer from ta_globe_new.
+#[no_mangle]
+pub unsafe extern "C" fn ta_globe_width(session: *const GlobeSession) -> u32 {
+    session.as_ref().map_or(0, |session| session.view.width())
+}
+/// # Safety
+/// `session` must be a live pointer from ta_globe_new, used only on its owning UI thread.
+/// The returned RGBA buffer (ta_globe_width x ta_height) remains valid until the next frame, size change or drop.
+#[no_mangle]
+pub unsafe extern "C" fn ta_globe_frame(session: *mut GlobeSession) -> *const u8 {
+    if session.is_null() {
+        return std::ptr::null();
+    }
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        (&mut *session).frame().as_ptr()
+    }))
+    .unwrap_or(std::ptr::null())
+}
+/// # Safety
+/// `session` must be null or a pointer returned by ta_globe_new, dropped exactly once.
+#[no_mangle]
+pub unsafe extern "C" fn ta_globe_drop(session: *mut GlobeSession) {
+    if !session.is_null() {
+        drop(Box::from_raw(session));
+    }
+}
+#[cfg(test)]
+mod globe_session_tests {
+    use super::*;
+
+    #[test]
+    fn a_globe_session_draws_and_follows_the_window_shape() {
+        let session = ta_globe_new();
+        assert!(!session.is_null());
+        unsafe {
+            assert_eq!(ta_globe_width(session), 1440);
+            assert!(!ta_globe_frame(session).is_null());
+            assert_eq!(ta_globe_set_size(session, 1920, 900), 1920);
+            assert_eq!(ta_globe_width(session), 1920);
+            assert!(!ta_globe_frame(session).is_null());
+            ta_globe_set_options(session, 0b101, 1);
+            let options = session.as_ref().expect("live session").view.options;
+            assert_eq!(options.severities, [true, false, true]);
+            assert_eq!(options.motion, render::soc::Motion::Still);
+            assert_eq!(ta_globe_set_size(session, 100, 900), 1440);
+            ta_globe_drop(session);
+            assert_eq!(ta_globe_width(std::ptr::null()), 0);
+            assert!(ta_globe_frame(std::ptr::null_mut()).is_null());
+        }
     }
 }
 

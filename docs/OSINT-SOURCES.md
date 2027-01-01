@@ -50,7 +50,9 @@ The bulk exit-IP list remains a separate source: `https://check.torproject.org/t
 It is not replaced or narrowed by the map metadata.
 
 Turn on **Tor exit relays (map)** in Settings → Sources to show neutral hollow purple squares
-at the bundled country anchors. The setting is off by default and uses the existing OSINT
+at the bundled country anchors in Classic and Dashboard. Overview and Threats leave out
+the relay overlay and show an explicit notice when its source is on; their widgets do not
+include Tor infrastructure counts. The setting is off by default and uses the existing OSINT
 worker, persisted gate and cache; no new thread or timer is created. Turning it off hides
 cached markers and prevents future metadata requests (an already running request may finish).
 

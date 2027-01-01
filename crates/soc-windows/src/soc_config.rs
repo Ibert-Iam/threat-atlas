@@ -1,7 +1,11 @@
 //! Disk state has no tokens or live telemetry; the Radar cache is Cloudflare's published aggregate. Consent is independent of resettable UI settings.
 #![cfg_attr(not(windows), allow(dead_code))]
 use serde::{Deserialize, Serialize};
-use std::{fs, io, path::Path};
+use std::{
+    fs, io,
+    path::Path,
+    time::{Duration, Instant},
+};
 
 pub const VERSION: &str = env!("ATLAS_SOC_VERSION");
 include!(concat!(env!("OUT_DIR"), "/soc_build.rs"));
@@ -45,8 +49,19 @@ pub enum Theme {
     #[default]
     Classic,
     Dashboard,
+    Overview,
+    Threats,
 }
 impl Theme {
+    /// The next layout for the L key: Classic, Dashboard, Overview, Threats, Classic.
+    pub fn next(self) -> Self {
+        match self {
+            Theme::Classic => Theme::Dashboard,
+            Theme::Dashboard => Theme::Overview,
+            Theme::Overview => Theme::Threats,
+            Theme::Threats => Theme::Classic,
+        }
+    }
     pub fn is_classic(&self) -> bool {
         *self == Theme::Classic
     }
@@ -99,6 +114,25 @@ pub struct Settings {
     /// The text is not logged.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub viewer_city: String,
+    /// Screensaver focus. `"all"` shows every arc. A country name or code shows only that country's arcs.
+    /// Omitted while it is all arcs, so earlier builds still read the file. The text is not logged.
+    #[serde(skip_serializing_if = "saver_focus_is_default")]
+    pub saver_focus: String,
+    /// Keep the screen on while a SOC window is visible. Off by default, because the screensaver may be what locks
+    /// the PC. Omitted while off, so earlier builds still read the file.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub keep_screen_on: bool,
+    /// Globe instead of the flat map. Omitted while off, so earlier builds still read the file.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub globe_view: bool,
+    /// Left, top and width of the window when it was last moved, so the app opens on the same display every time, also
+    /// in full screen. Kept in its own file (`load_place`), because earlier builds reject an unknown field here.
+    #[serde(skip)]
+    pub window_place: Option<[i32; 3]>,
+}
+
+fn saver_focus_is_default(value: &str) -> bool {
+    threat_atlas_core::saver_config::focus_is_all(value)
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -119,10 +153,30 @@ impl Default for Settings {
             saver_dismiss: SaverDismiss::Any,
             update_channel: crate::soc_updates::UpdateChannel::Build,
             viewer_city: String::new(),
+            saver_focus: threat_atlas_core::saver_config::FOCUS_ALL.to_owned(),
+            keep_screen_on: false,
+            globe_view: false,
+            window_place: None,
         }
     }
 }
 impl Settings {
+    /// The saved display, as an index into `displays`, and where to open the window on it. None when no place is saved
+    /// or that display is gone; the window then opens where Windows puts it. A maximized window starts a little above
+    /// and left of its display; tao ignores such a place, so it is moved inside.
+    pub fn opening_place(&self, displays: &[Area]) -> Option<(usize, [i32; 2])> {
+        let place = self.window_place?;
+        let index = display_of(place, displays)?;
+        let (left, top, ..) = displays[index];
+        Some((index, [place[0].max(left), place[1].max(top)]))
+    }
+    pub fn load_place(path: &Path) -> Option<[i32; 3]> {
+        serde_json::from_slice(&read_bounded(path).ok()?).ok()
+    }
+    /// Whether to ask Windows to keep the screen on now. `minimized` has one entry per SOC window.
+    pub fn wants_screen_on(&self, minimized: impl IntoIterator<Item = bool>) -> bool {
+        self.keep_screen_on && minimized.into_iter().any(|hidden| !hidden)
+    }
     pub fn validate(&self) -> bool {
         self.schema_version == 1
             && (640..=3840).contains(&self.width)
@@ -132,7 +186,11 @@ impl Settings {
     pub fn load(path: &Path) -> (Self, Option<String>) {
         match read_bounded(path) {
             Ok(bytes) => match serde_json::from_slice::<Self>(&bytes) {
-                Ok(value) if value.validate() => (value, None),
+                Ok(mut value) if value.validate() => {
+                    value.saver_focus =
+                        threat_atlas_core::saver_config::normalize_focus(&value.saver_focus);
+                    (value, None)
+                }
                 _ => (Self::default(), Some("Invalid settings; using defaults. Original file preserved until you save a change.".into())),
             },
             Err(error) if error.kind() == io::ErrorKind::NotFound => (Self::default(), None),
@@ -147,6 +205,66 @@ impl Settings {
             ));
         }
         write_atomic(path, &serde_json::to_vec_pretty(self)?)
+    }
+
+    /// Write the settings file. On failure, `saver_focus` is put back to the last committed
+    /// value and that committed value is left as it was. Other fields stay in memory.
+    pub fn save_keeping_committed_focus(
+        &mut self,
+        path: &Path,
+        committed_focus: &mut String,
+    ) -> io::Result<()> {
+        match self.save(path) {
+            Ok(()) => {
+                *committed_focus = self.saver_focus.clone();
+                Ok(())
+            }
+            Err(error) => {
+                self.saver_focus = committed_focus.clone();
+                Err(error)
+            }
+        }
+    }
+}
+
+/// A display: left, top, width, height.
+pub type Area = (i32, i32, u32, u32);
+
+/// The display that holds the middle of the window's title bar, for a window at left, top, width.
+pub fn display_of([left, top, width]: [i32; 3], displays: &[Area]) -> Option<usize> {
+    let (x, y) = (i64::from(left) + i64::from(width / 2), i64::from(top) + 16);
+    displays.iter().position(|&(left, top, width, height)| {
+        let (left, top) = (i64::from(left), i64::from(top));
+        (left..left + i64::from(width)).contains(&x) && (top..top + i64::from(height)).contains(&y)
+    })
+}
+
+/// Decides which window moves to remember. When a display goes away or comes back, Windows moves windows by itself;
+/// such a move must not replace the place the user chose. Every other move onto a display counts.
+pub struct Places {
+    displays: Vec<Area>,
+    ignore_until: Option<Instant>,
+}
+impl Places {
+    const SETTLE: Duration = Duration::from_secs(5);
+    /// `missing`: a place is saved, but its display is not there at the start.
+    pub fn new(displays: Vec<Area>, missing: bool, now: Instant) -> Self {
+        Self {
+            displays,
+            ignore_until: missing.then(|| now + Self::SETTLE),
+        }
+    }
+    /// Call often, and before `accepts`, with the displays that are connected now.
+    pub fn update(&mut self, displays: Vec<Area>, now: Instant) {
+        if displays != self.displays {
+            self.displays = displays;
+            self.ignore_until = Some(now + Self::SETTLE);
+        }
+    }
+    /// Whether to remember a window that came to `place` at `moved`.
+    pub fn accepts(&self, place: [i32; 3], moved: Instant) -> bool {
+        self.ignore_until.is_none_or(|until| moved >= until)
+            && display_of(place, &self.displays).is_some()
     }
 }
 
@@ -302,6 +420,100 @@ mod tests {
         std::env::temp_dir().join(format!("atlas-soc-{}-{name}", std::process::id()))
     }
     #[test]
+    fn the_screen_is_kept_on_only_when_asked_and_a_window_is_visible() {
+        let mut settings = Settings::default();
+        assert!(!settings.keep_screen_on);
+        assert!(!settings.wants_screen_on([false]));
+        assert!(!serde_json::to_string(&settings)
+            .unwrap()
+            .contains("keep_screen_on"));
+        settings.keep_screen_on = true;
+        assert!(settings.wants_screen_on([false]));
+        assert!(settings.wants_screen_on([true, false]));
+        assert!(!settings.wants_screen_on([true, true]));
+        assert!(!settings.wants_screen_on([]));
+        let text = serde_json::to_string(&settings).unwrap();
+        assert!(
+            serde_json::from_str::<Settings>(&text)
+                .unwrap()
+                .keep_screen_on
+        );
+    }
+    #[test]
+    fn the_window_returns_to_its_display_unless_that_display_is_gone() {
+        let displays = [(0, 0, 1920, 1080), (1920, 0, 1920, 1080)];
+        let mut settings = Settings::default();
+        let mut open = |place, displays: &[Area]| {
+            settings.window_place = place;
+            settings.opening_place(displays)
+        };
+        assert_eq!(open(None, &displays), None);
+        assert_eq!(
+            open(Some([2000, 50, 1280]), &displays),
+            Some((1, [2000, 50]))
+        );
+        assert_eq!(open(Some([2000, 50, 1280]), &displays[..1]), None);
+        // A maximized window on the second display.
+        assert_eq!(
+            open(Some([1912, -8, 1920]), &displays),
+            Some((1, [1920, 0]))
+        );
+        assert_eq!(open(Some([i32::MAX, i32::MIN, i32::MAX]), &displays), None);
+        let path = scratch("place");
+        write_atomic(&path, b"[2000,50,1280]").unwrap();
+        assert_eq!(Settings::load_place(&path), Some([2000, 50, 1280]));
+        fs::write(&path, "[1]").unwrap();
+        assert_eq!(Settings::load_place(&path), None);
+        fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn only_moves_the_user_makes_are_remembered() {
+        let both = vec![(0, 0, 1920, 1080), (1920, 0, 1920, 1080)];
+        let one = both[..1].to_vec();
+        let start = Instant::now();
+        let at = |seconds| start + Duration::from_secs(seconds);
+        let (home, primary) = ([2000, 40, 1280], [100, 100, 1280]);
+        let mut places = Places::new(both.clone(), false, start);
+        assert!(places.accepts(home, start));
+        // Mostly off screen is not remembered, and does not stop later moves.
+        assert!(!places.accepts([3700, 40, 1280], at(1)));
+        assert!(places.accepts(primary, at(2)));
+        // The second display goes away and comes back; Windows moves the window around both times.
+        places.update(one.clone(), at(10));
+        assert!(!places.accepts(primary, at(9)) && !places.accepts(primary, at(11)));
+        places.update(both, at(100));
+        assert!(!places.accepts(home, at(101)));
+        // A display that is gone for good: moves by the user count again.
+        places.update(one.clone(), at(200));
+        assert!(places.accepts(primary, at(206)));
+        // Started while the saved display is off.
+        let places = Places::new(one, true, start);
+        assert!(!places.accepts(primary, at(1)) && places.accepts(primary, at(6)));
+    }
+    #[test]
+    fn a_soc_screen_set_up_once_starts_the_same_way_again() {
+        let path = scratch("remembered");
+        let plain = serde_json::to_string(&Settings {
+            window_place: Some([5, 5, 5]),
+            ..Settings::default()
+        })
+        .unwrap();
+        assert!(!plain.contains("globe_view") && !plain.contains("window_place"));
+        let settings = Settings {
+            fullscreen: true,
+            severities: [true, false, true],
+            motion: Motion::Calm,
+            theme: Theme::Dashboard,
+            radar_layer: false,
+            globe_view: true,
+            keep_screen_on: true,
+            ..Settings::default()
+        };
+        settings.save(&path).unwrap();
+        assert_eq!(Settings::load(&path), (settings, None));
+        fs::remove_file(path).unwrap();
+    }
+    #[test]
     fn licence_identity_invalidates_every_changed_component() {
         let mut terms = Terms::reviewed();
         let key = terms.key(VERSION, BUILD);
@@ -364,6 +576,23 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), invalid);
         fs::write(&path, vec![b'x'; MAX_STATE_BYTES as usize + 1]).unwrap();
         assert!(Settings::load(&path).1.is_some());
+        fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn overview_persists_and_the_l_key_visits_every_layout() {
+        let path = scratch("overview.json");
+        let overview = Settings {
+            theme: Theme::Classic.next().next(),
+            ..Settings::default()
+        };
+        assert_eq!(overview.theme, Theme::Overview);
+        assert_eq!(overview.theme.next(), Theme::Threats);
+        assert_eq!(overview.theme.next().next(), Theme::Classic);
+        overview.save(&path).unwrap();
+        assert!(fs::read_to_string(&path)
+            .unwrap()
+            .contains(r#""theme": "overview""#));
+        assert_eq!(Settings::load(&path), (overview, None));
         fs::remove_file(path).unwrap();
     }
     #[test]
@@ -462,6 +691,77 @@ mod tests {
         assert_eq!(Settings::load(&path).0.viewer_city, "Stockholm");
         assert_eq!(SaverSettings::load(&path).viewer_city, "Stockholm");
         fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn saver_focus_is_omitted_until_a_country_is_set() {
+        use threat_atlas_core::saver_config::{SaverSettings, FOCUS_ALL};
+        let path = scratch("saver-focus.json");
+        Settings::default().save(&path).unwrap();
+        let saved = fs::read_to_string(&path).unwrap();
+        assert!(!saved.contains("saver_focus"));
+        assert_eq!(SaverSettings::load(&path).saver_focus, FOCUS_ALL);
+        let sweden = Settings {
+            saver_focus: "Sweden".into(),
+            ..Settings::default()
+        };
+        sweden.save(&path).unwrap();
+        assert!(fs::read_to_string(&path)
+            .unwrap()
+            .contains(r#""saver_focus": "Sweden""#));
+        assert_eq!(Settings::load(&path).0.saver_focus, "Sweden");
+        assert_eq!(SaverSettings::load(&path).saver_focus, "Sweden");
+        let code = Settings {
+            saver_focus: "SE".into(),
+            ..Settings::default()
+        };
+        code.save(&path).unwrap();
+        assert_eq!(Settings::load(&path).0.saver_focus, "SE");
+        let mut unknown: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        unknown["saver_focus"] = serde_json::json!("Narnia");
+        fs::write(&path, serde_json::to_vec_pretty(&unknown).unwrap()).unwrap();
+        let (loaded, warning) = Settings::load(&path);
+        assert_eq!(warning, None);
+        assert_eq!(loaded.saver_focus, FOCUS_ALL);
+        assert_eq!(SaverSettings::load(&path).saver_focus, FOCUS_ALL);
+        assert_eq!(loaded.enabled_sources, Settings::default().enabled_sources);
+        fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn failed_focus_save_keeps_the_committed_focus_and_other_fields() {
+        let path = scratch("saver-focus-ok.json");
+        let mut settings = Settings {
+            saver_focus: "Sweden".into(),
+            viewer_city: "Stockholm".into(),
+            ..Settings::default()
+        };
+        let mut committed = settings.saver_focus.clone();
+        settings
+            .save_keeping_committed_focus(&path, &mut committed)
+            .unwrap();
+        assert_eq!(committed, "Sweden");
+        assert!(fs::read_to_string(&path)
+            .unwrap()
+            .contains(r#""saver_focus": "Sweden""#));
+        // A later edit that cannot be written must not replace the committed focus.
+        // The destination is a directory, so the rename fails. The scratch file above stays.
+        settings.saver_focus = "Norway".into();
+        settings.viewer_city = "Oslo".into();
+        let blocked = scratch("saver-focus-blocked.json");
+        fs::create_dir_all(&blocked).unwrap();
+        let error = settings
+            .save_keeping_committed_focus(&blocked, &mut committed)
+            .unwrap_err();
+        assert!(!error.to_string().is_empty());
+        assert_eq!(settings.saver_focus, "Sweden");
+        assert_eq!(committed, "Sweden");
+        assert_eq!(settings.viewer_city, "Oslo");
+        assert!(fs::read_to_string(&path)
+            .unwrap()
+            .contains(r#""saver_focus": "Sweden""#));
+        assert!(!fs::read_to_string(&path).unwrap().contains("Norway"));
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_dir_all(&blocked);
     }
     #[test]
     fn scaled_laptop_frames_stay_inside_the_window() {

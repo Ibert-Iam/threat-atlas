@@ -20,14 +20,24 @@ extension Notification.Name {
 struct RadarView: View {
     @ObservedObject private var model = RadarModel.shared
     @State private var token = ""
-    @State private var showAtlas = true
+    @State private var showAtlas = MapSettings().showMap
     @State private var showTokenSheet = false
     /// True while the window is in macOS fullscreen: SOC mode shows only the map, edge to edge.
     @State private var fullScreen = false
     @State private var showExitHint = false
+    /// The window this view lives in. Fullscreen state is read from it, not only from notifications.
+    @State private var hostWindow: NSWindow?
+    /// True from willExitFullScreen until the window is out of fullscreen; resizes during the exit animation are ignored.
+    @State private var exitingFullScreen = false
     /// Clamped to the current screen so a 1000×760 floor cannot extend past the work area.
     @State private var minimum = CGSize(width: WindowMinimum.preferredWidth, height: WindowMinimum.preferredHeight)
     private let timer = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
+
+    /// True only for notifications from this view's own window. Until that window is known, none count.
+    private func isHostWindow(_ note: Notification) -> Bool {
+        guard let host = hostWindow else { return false }
+        return (note.object as? NSWindow) === host
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: fullScreen ? 0 : 14) {
@@ -81,20 +91,78 @@ struct RadarView: View {
         .background {
             // Esc leaves SOC fullscreen (macOS has no default Esc for app fullscreen).
             if fullScreen {
-                Button("") { NSApp.keyWindow?.toggleFullScreen(nil) }
+                Button("") { (hostWindow ?? NSApp.keyWindow)?.toggleFullScreen(nil) }
                     .keyboardShortcut(.escape, modifiers: []).opacity(0)
             }
+            // ⌃⌘F, named in the hint, enters and leaves. macOS does not always provide it for this window.
+            Button("") { (hostWindow ?? NSApp.keyWindow)?.toggleFullScreen(nil) }
+                .keyboardShortcut("f", modifiers: [.control, .command]).opacity(0).accessibilityHidden(true)
         }
         .sheet(isPresented: $showTokenSheet) { TokenSettings(model: model) }
         .onReceive(timer) { _ in Task { await model.refresh() } }
         .onReceive(NotificationCenter.default.publisher(for: .showTokenSettings)) { _ in showTokenSheet = true }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in
-            fullScreen = true
+        .background(WindowReader(window: $hostWindow))
+        // The window may already be fullscreen (state restore) before it is known here.
+        .onChange(of: hostWindow) { old, window in
+            if let old { KeepScreenOn.shared.windowClosed(old) }
+            guard let window else { return }
+            KeepScreenOn.shared.windowChanged(window)
+            fullScreen = window.styleMask.contains(.fullScreen); exitingFullScreen = false
+            // A SOC screen that was left in full screen starts in full screen again.
+            let restore = MapSettings().takeFullScreenRestore()   // always taken, also when macOS restored it already
+            if restore && !fullScreen {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    // macOS may have restored full screen already, for this window or another one.
+                    if !NSApp.windows.contains(where: { $0.styleMask.contains(.fullScreen) }) { window.toggleFullScreen(nil) }
+                }
+            } else if !fullScreen {
+                MapSettings().openedNormally()
+            }
+        }
+        .onChange(of: fullScreen) { _, value in
+            if let window = hostWindow { MapSettings().window(ObjectIdentifier(window), isFullScreen: value) }
+        }
+        .onChange(of: showAtlas) { _, value in MapSettings().showMap = value }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { note in
+            guard isHostWindow(note), let window = hostWindow else { return }
+            KeepScreenOn.shared.windowChanged(window)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
+            guard isHostWindow(note), let window = hostWindow else { return }
+            KeepScreenOn.shared.windowClosed(window)
+            MapSettings().windowClosed(ObjectIdentifier(window))
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
+            guard isHostWindow(note) else { return }
+            fullScreen = true; exitingFullScreen = false
             withAnimation { showExitHint = true }
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { withAnimation { showExitHint = false } }
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { _ in
-            fullScreen = false; showExitHint = false
+        // Controls come back as soon as the exit starts; didExit is not always posted when Esc
+        // lands during the transition, which left the toolbar hidden until a second Esc.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
+            guard isHostWindow(note) else { return }
+            fullScreen = false; showExitHint = false; exitingFullScreen = true
+            // AppKit has no failed-exit notification: once the animation is over, trust the window itself.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                guard exitingFullScreen, let window = hostWindow else { return }
+                exitingFullScreen = false
+                fullScreen = window.styleMask.contains(.fullScreen)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
+            guard isHostWindow(note) else { return }
+            fullScreen = false; showExitHint = false; exitingFullScreen = false
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResizeNotification)) { note in
+            guard isHostWindow(note), let window = note.object as? NSWindow else { return }
+            if window.styleMask.contains(.fullScreen) {
+                // Still fullscreen: only correct a missed enter, never undo an exit that is under way.
+                if !fullScreen && !exitingFullScreen { fullScreen = true }
+            } else {
+                exitingFullScreen = false
+                if fullScreen { fullScreen = false; showExitHint = false }
+            }
         }
         // Only reachable after the licence gate; the check is repeated so the worker can never start without it.
         .onAppear {
@@ -295,5 +363,25 @@ struct TokenSettings: View {
             }
         // One Settings window (⌘,): data sources on/off, key guide, updates, Radar token.
         Settings { OsintSettingsView() }
+    }
+}
+
+/// Hands the hosting NSWindow to SwiftUI so fullscreen state follows the real window.
+private struct WindowReader: NSViewRepresentable {
+    @Binding var window: NSWindow?
+    func makeNSView(context: Context) -> NSView {
+        let view = ReaderView()
+        view.onWindow = { found in DispatchQueue.main.async { window = found } }
+        return view
+    }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    /// Reports its window whenever it is attached to or moved between windows.
+    final class ReaderView: NSView {
+        var onWindow: ((NSWindow?) -> Void)?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            onWindow?(window)
+        }
     }
 }

@@ -19,7 +19,7 @@ void *ta_soc_new(void);
 int32_t ta_soc_set_radar(void *session, const uint8_t *body, size_t len, uint64_t received_ms);
 // severities: bit 0 malicious, bit 1 suspicious, bit 2 benign. motion: 0 calm, 1 still, 2 realtime.
 void ta_soc_set_options(void *session, uint32_t severities, uint32_t motion);
-// Layout theme: 0 classic (default), 1 dashboard.
+// Layout theme: 0 classic (default), 1 dashboard, 2 overview, 3 threats.
 void ta_soc_set_theme(void *session, uint32_t theme);
 // City name for the map marker. NULL, empty or unknown clears it. The text is not logged.
 void ta_soc_set_viewer_city(void *session, const char *city);
@@ -33,6 +33,16 @@ int32_t ta_soc_focus_at(void *session, float x, float y);
 size_t ta_soc_inspect(void *session, float x, float y, uint8_t *out, size_t capacity);
 const uint8_t *ta_soc_frame(void *session);
 void ta_soc_drop(void *session);
+
+// Globe view (Task 1033): the same shared feed as the SOC session, drawn as a rotating globe with its far side.
+// Frame width follows the view's shape (1440 to 2160, 900 high); returns the width in use (0 for NULL).
+void *ta_globe_new(void);
+uint32_t ta_globe_set_size(void *session, uint32_t width, uint32_t height);
+// Same severity mask and motion code as ta_soc_set_options (motion: 0 calm, 1 still, 2 realtime).
+void ta_globe_set_options(void *session, uint32_t severities, uint32_t motion);
+uint32_t ta_globe_width(const void *session);
+const uint8_t *ta_globe_frame(void *session);
+void ta_globe_drop(void *session);
 
 // Shared OSINT worker (crates/core/src/osint_ffi.rs). Strings are NUL-terminated UTF-8.
 void *ta_osint_start(const char *directory, const char *enabled_json);

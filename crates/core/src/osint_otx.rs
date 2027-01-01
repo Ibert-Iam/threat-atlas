@@ -27,9 +27,8 @@ pub const PAGE_SIZE: u32 = 50;
 pub const MAX_PAGES: u32 = 5;
 /// Our floor between two polls: 15 minutes.
 pub const MIN_INTERVAL_MS: u64 = 15 * 60 * 1000;
-/// First poll looks back this far; later polls start at the last success minus the overlap.
-pub const FIRST_LOOKBACK_MS: u64 = 24 * 60 * 60 * 1000;
-pub const OVERLAP_MS: u64 = 5 * 60 * 1000;
+/// Every poll looks back this far.
+pub const LOOKBACK_MS: u64 = 24 * 60 * 60 * 1000;
 // Polling bounds the registry and the terms note rely on.
 const _: () = assert!(MIN_INTERVAL_MS >= 15 * 60 * 1000 && MAX_PAGES <= 10);
 /// Largest response body accepted for one page.
@@ -106,13 +105,10 @@ pub fn looks_like_key(key: &str) -> bool {
     (32..=128).contains(&key.len()) && key.bytes().all(|b| b.is_ascii_alphanumeric())
 }
 
-/// Start of the look-back window for a poll: the last success minus a small overlap, or 24 hours before
-/// `now_ms` on the first poll. A last success in the future (bad clock) counts as a first poll.
-pub fn since_ms(last_success_ms: Option<u64>, now_ms: u64) -> u64 {
-    match last_success_ms {
-        Some(t) if t <= now_ms => t.saturating_sub(OVERLAP_MS),
-        _ => now_ms.saturating_sub(FIRST_LOOKBACK_MS),
-    }
+/// Start of the look-back window for a poll: always 24 hours, because each poll replaces the shown counts and
+/// they are labelled "24 H".
+pub fn since_ms(now_ms: u64) -> u64 {
+    now_ms.saturating_sub(LOOKBACK_MS)
 }
 
 fn iso_utc(ms: u64) -> String {
@@ -380,6 +376,34 @@ pub fn top_malware_families(pulses: &[Pulse], n: usize) -> Vec<(String, u32)> {
     v
 }
 
+/// The `n` ATT&CK techniques named by most pulses, most frequent first (ties by id). Sub-techniques count as their
+/// technique, and each pulse counts a technique once. Anything that is not a technique id is ignored.
+pub fn top_techniques(pulses: &[Pulse], n: usize) -> Vec<(String, u32)> {
+    let mut counts: std::collections::BTreeMap<&str, u32> = std::collections::BTreeMap::new();
+    for p in pulses {
+        let ids: std::collections::BTreeSet<&str> = p
+            .attack_ids
+            .iter()
+            .filter_map(|id| id.split('.').next())
+            .filter(|id| {
+                id.len() == 5
+                    && id.starts_with('T')
+                    && id.bytes().skip(1).all(|b| b.is_ascii_digit())
+            })
+            .collect();
+        for id in ids {
+            *counts.entry(id).or_insert(0) += 1;
+        }
+    }
+    let mut v: Vec<(String, u32)> = counts
+        .into_iter()
+        .map(|(k, c)| (k.to_string(), c))
+        .collect();
+    v.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    v.truncate(n);
+    v
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -387,6 +411,22 @@ mod tests {
     const OK: &str = include_str!("../tests/fixtures/osint/otx/pulses-ok.json");
     const EMPTY: &str = include_str!("../tests/fixtures/osint/otx/pulses-empty.json");
     const MESSY: &str = include_str!("../tests/fixtures/osint/otx/pulses-messy.json");
+    #[test]
+    fn techniques_count_once_per_pulse_and_without_sub_techniques() {
+        let mut page = parse_pulses(OK.as_bytes()).unwrap();
+        let mut a = page.pulses.remove(0);
+        let mut b = a.clone();
+        a.attack_ids = ["T1059", "T1059.001", "T1566.002", "TA0001", "x"]
+            .map(String::from)
+            .to_vec();
+        b.attack_ids = vec!["T1059.003".into()];
+        assert_eq!(
+            top_techniques(&[a, b], 5),
+            vec![("T1059".to_string(), 2), ("T1566".to_string(), 1)]
+        );
+        assert!(top_techniques(&[], 5).is_empty());
+    }
+
     const DETAIL: &str = include_str!("../tests/fixtures/osint/otx/error-detail.json");
     const THROTTLED: &str = include_str!("../tests/fixtures/osint/otx/error-throttled.json");
     const MALFORMED: &str = include_str!("../tests/fixtures/osint/otx/malformed.json");
@@ -552,17 +592,12 @@ mod tests {
     #[test]
     fn request_window_and_path() {
         let now = 1_794_650_000_000u64;
-        assert_eq!(since_ms(None, now), now - FIRST_LOOKBACK_MS);
         assert_eq!(
-            since_ms(Some(now - 1_000_000), now),
-            now - 1_000_000 - OVERLAP_MS
+            since_ms(now),
+            now - LOOKBACK_MS,
+            "every poll covers 24 hours"
         );
-        assert_eq!(
-            since_ms(Some(now + 5), now),
-            now - FIRST_LOOKBACK_MS,
-            "future success = first poll"
-        );
-        assert_eq!(since_ms(Some(10), now), 0, "no underflow");
+        assert_eq!(since_ms(10), 0, "no underflow");
         assert_eq!(
             first_page_path(1_794_643_200_000),
             "/api/v1/pulses/subscribed?limit=50&modified_since=2026-11-14T08:00:00"

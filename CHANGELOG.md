@@ -1,3 +1,57 @@
+## AtlasSOC Desktop 0.10.0 — 1 January 2027
+
+Build 19. The screensaver stays at 0.9.0. Windows is unsigned; macOS is Developer ID signed and notarised.
+
+AtlasSOC Desktop:
+
+- Two new layouts beside Classic and Dashboard (toolbar on macOS, right-click menu or the L key on Windows). Classic
+  stays the default.
+  - Overview: six number tiles, the map with countries and the latest records, and a row of widgets.
+  - Threats: the highest item of each source large on top, and a wall of widgets underneath, the live map being one.
+- The widgets show exploited software, ransomware groups, targeted sectors, malware families and attack techniques as
+  rings, tiles, bubbles and bars: the larger the number, the larger and brighter the shape. They come from optional
+  sources that you turn on yourself (malware families and attack techniques need your own free keys); a widget whose
+  source is off is left out. Figures that have not been updated for a while say "old data".
+- Ransomware counts now name the period they cover. The provider's free list holds only the latest incidents, often a
+  few days, but the card said "last 30 days".
+- The AlienVault OTX card now looks back 24 hours, as its title says, or says that it covers part of them. After the
+  first request it counted only the time since the previous one.
+- New EPSS scores are used every day, also on days when CISA does not change its list.
+
+## Screensaver 0.9.0 and AtlasSOC Desktop 0.9.0 — 30 December 2026
+
+Screensaver build 21, AtlasSOC Desktop build 18. Windows is unsigned; macOS is Developer ID signed and notarised.
+
+AtlasSOC Desktop:
+
+- Globe view (G key, Globe button or View menu): a slowly rotating globe with the far side beside it. Off by default; the selected view is remembered between starts. Click, hover and country focus stay on the flat map.
+- Day and night shading on the map, and an optional gold marker at a city you type in Settings. The city is looked up
+  offline and stays on your computer.
+- Screensaver focus in Settings: let the screensaver show every arc or only the arcs of one country.
+- New setting, off by default: keep the screen on while AtlasSOC is open and visible, for a SOC screen that someone
+  watches. The screensaver does not start and the computer does not lock by itself; locking by hand still works. On
+  Windows a window behind other windows also counts; minimize or close it to end this.
+- Set up a SOC screen once: AtlasSOC now starts the way it was left. macOS also remembers the severity filters, motion,
+  Cloudflare layer, hidden countries, globe, table view and full screen; Windows also remembers the globe and which
+  display the window was on. Pause and a clicked country are still cleared on start.
+- macOS: one Esc leaves full screen and brings the toolbar back; Control-Command-F also toggles full screen.
+- Realtime arcs are spread over the measured time between batches, so they flow instead of pulsing.
+- The window's minimum size fits small screens, and a waiting state replaces zeroed counters before the first records.
+- New app mark: the Threat Atlas globe.
+
+Screensaver:
+
+- Replaces the automatic country change (every 20 seconds in 0.8.1) with all arcs or one country chosen in
+  AtlasSOC Settings (Windows and macOS). Windows two-screen panorama, small preview and classic view show all arcs.
+- The screensaver legend reads "FOCUS: ATLAS SETTINGS".
+- Day and night shading, and the gold city marker when a city is set in AtlasSOC.
+- macOS: sRGB frames carry their colour profile to the graphics chip for conversion to the display colour space.
+
+Security and dependencies:
+
+- A request that carries a provider key never follows a redirect, so a key cannot be forwarded to another address.
+- serde_json 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650), rustls 0.23.49 and other dependency updates.
+
 ## Screensaver 0.8.0 — shared saver core
 
 - macOS screensaver moves to the shared AtlasSOC saver core and the same SOC view as Windows.

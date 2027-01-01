@@ -13,6 +13,7 @@ Usage: atlassoc [--smoke-test]
 Keys (window must have focus):
   R / C / S   Realtime / Calm / Still animation
   L           Classic / Dashboard layout
+  G           flat map / globe view (off at every start; severity and motion apply to both, click and hover to the flat map)
   1 / 2 / 3   show or hide malicious / suspicious / benign
   Space       freeze or resume the display (the feed continues)
   F1 or H     print this help in the terminal
@@ -79,7 +80,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     use minifb::{Key, KeyRepeat, MouseButton, MouseMode, ScaleMode, Window, WindowOptions};
     use threat_atlas_core::{
         feed::{self, Feed, State},
-        render::soc::{Motion, SocView, Theme},
+        render::{
+            globe::GlobeView,
+            soc::{Motion, SocView, Theme},
+        },
         HEIGHT, WIDTH,
     };
     let args: Vec<_> = std::env::args().skip(1).collect();
@@ -113,6 +117,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     if !smoke {
         println!("{HELP}");
     }
+    // Globe view (Task 1033): a toggle, off at every start; the flat map stays the default.
+    let mut globe: Option<GlobeView> = None;
     let mut buffer: Vec<u32> = Vec::new();
     let mut frozen = false;
     let mut was_down = false;
@@ -127,12 +133,20 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 Key::L => {
                     view.options.theme = match view.options.theme {
                         Theme::Classic => Theme::Dashboard,
-                        Theme::Dashboard => Theme::Classic,
+                        // Overview and Threats need the OSINT sources, which this preview does not have.
+                        Theme::Dashboard | Theme::Overview | Theme::Threats => Theme::Classic,
                     }
                 }
                 Key::Key1 => view.options.severities[0] ^= true,
                 Key::Key2 => view.options.severities[1] ^= true,
                 Key::Key3 => view.options.severities[2] ^= true,
+                Key::G => {
+                    globe = if globe.is_some() {
+                        None
+                    } else {
+                        Some(GlobeView::new())
+                    }
+                }
                 Key::Space => frozen = !frozen,
                 Key::F1 | Key::H => println!("{HELP}"),
                 _ => {}
@@ -145,9 +159,21 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         } else {
             view.set_width(frame_width(size.0, size.1))
         };
+        // The smoke test also draws one globe frame (second frame, wide layout).
+        if smoke && frames == 1 {
+            globe = Some(GlobeView::new());
+        }
+        let width = match globe.as_mut() {
+            Some(g) => {
+                g.set_width(frame_width(size.0, size.1));
+                g.width()
+            }
+            None => width,
+        };
         let point = window
             .get_mouse_pos(MouseMode::Discard)
-            .and_then(|at| frame_point(size, (width, HEIGHT), at));
+            .and_then(|at| frame_point(size, (width, HEIGHT), at))
+            .filter(|_| globe.is_none());
         let down = window.get_mouse_down(MouseButton::Left);
         if down && !was_down {
             if let Some((x, y)) = point {
@@ -175,7 +201,20 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     (offline.snapshot(now), offline.counts(now))
                 }
             };
-            let rgba = view.draw(&snapshot, counts, None, 0);
+            let rgba = match globe.as_mut() {
+                Some(g) => {
+                    g.options = threat_atlas_core::render::globe::GlobeOptions {
+                        severities: view.options.severities,
+                        motion: view.options.motion,
+                    };
+                    let viewer = threat_atlas_core::timezones::viewer_longitude(
+                        None,
+                        threat_atlas_core::clock::local_offset_seconds(),
+                    );
+                    g.draw(&snapshot, viewer)
+                }
+                None => view.draw(&snapshot, counts, None, 0),
+            };
             buffer.clear();
             buffer.extend(
                 rgba.as_chunks::<4>()

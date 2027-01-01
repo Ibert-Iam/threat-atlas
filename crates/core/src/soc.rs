@@ -2,6 +2,7 @@
 //! aggregates. Built for long viewing: no travelling dots, flashing or pulsing; a few slow,
 //! fading arcs; country tints that change over minutes, not seconds.
 //! Severity is red/yellow/green only; information uses subtle slate blue and grey.
+use super::overview::{wall_to_map, Insight, Overview};
 use super::{xy, Renderer, MUTED};
 use crate::feed::{Received, Snapshot};
 use crate::radar::{self, Aggregate, Freshness};
@@ -84,7 +85,7 @@ pub fn counter_text(waiting: bool, value: u64) -> String {
 
 /// Informational layers (Radar aggregates, status) must never read as severity.
 pub const INFO: [u8; 3] = [116, 151, 189];
-const TEXT: [u8; 3] = [203, 222, 235];
+pub(super) const TEXT: [u8; 3] = [203, 222, 235];
 const FOCUS: [u8; 3] = [168, 214, 230];
 pub fn severity(class: usize) -> [u8; 3] {
     match class {
@@ -94,7 +95,7 @@ pub fn severity(class: usize) -> [u8; 3] {
         _ => MUTED,
     }
 }
-const CLASS_NAMES: [&str; 3] = ["MALICIOUS", "SUSPICIOUS", "BENIGN"];
+pub(super) const CLASS_NAMES: [&str; 3] = ["MALICIOUS", "SUSPICIOUS", "BENIGN"];
 
 pub const ARC_LIFE_MS: u64 = 8000;
 const ARC_FADE_IN_MS: u64 = 1000;
@@ -158,6 +159,12 @@ pub enum Theme {
     /// Robert, 9 November 2026 (ATLAS-SOC-LAYOUT-001): optional dense dashboard. Black background,
     /// one cyan accent, numbered tiles, a callout on the focused country and a status line.
     Dashboard,
+    /// Robert, 1 January 2027: number tiles, the map with countries and records beside it, and five "top 5"
+    /// cards from the optional OSINT sources. Desktop only; the screensaver and the web page do not offer it.
+    Overview,
+    /// Robert, 1 January 2027: a wall of widgets, the map being one of them. The highest
+    /// item of each source is the largest thing on it.
+    Threats,
 }
 #[derive(Clone, Debug)]
 pub struct Options {
@@ -215,7 +222,7 @@ const DASH_TILES: [(f32, f32, f32, f32, &str); 11] = [
 /// between the map and the right-hand panels; less is added to the map and legend panels.
 const WIDE_COLUMN_MIN: f32 = 150.;
 /// Panel colour of the classic layout.
-const CLASSIC_PANEL: [u8; 3] = [10, 23, 36];
+pub(super) const CLASSIC_PANEL: [u8; 3] = [10, 23, 36];
 /// The five header tiles across the frame width: (x, w). Identical to the 1440 layout at dx = 0.
 fn header_tiles(dx: f32) -> [(f32, f32); 5] {
     if dx <= 0. {
@@ -289,10 +296,10 @@ struct PendingArc {
     /// Spread this arc was given. Ageing uses this, not a later longer window.
     play_ms: u64,
 }
-struct Line {
-    route: String,
-    class: usize,
-    received_ms: u64,
+pub(super) struct Line {
+    pub(super) route: String,
+    pub(super) class: usize,
+    pub(super) received_ms: u64,
 }
 pub struct SocView {
     renderer: Renderer,
@@ -323,9 +330,14 @@ pub struct SocView {
     counts: (Vec<(usize, [u64; 3])>, [u64; 3]),
     /// Theme the renderer's static base was painted for; repainted when `options.theme` changes.
     base_theme: Theme,
+    /// Where the last drawn frame shows the map, when that is not its usual place. Taken from the frame and not
+    /// from the options, because a paused display keeps showing the old layout.
+    map_at: Option<(f32, f32, f32, f32)>,
     /// Live OSINT cards; empty keeps the original layout exactly.
     pub intel: Vec<IntelCard>,
     tor_layer: Option<crate::tor_relays::Layer>,
+    /// Figures for the Overview layout; the other layouts ignore them.
+    pub insight: Insight,
 }
 impl Default for SocView {
     fn default() -> Self {
@@ -394,6 +406,8 @@ impl Renderer {
                 self.dashboard_base();
                 self.draw_compass(120.0, 570.0, 55.0);
             }
+            Theme::Overview => self.overview_base(),
+            Theme::Threats => self.threats_base(),
         }
         self.text(
             35,
@@ -403,6 +417,8 @@ impl Renderer {
                 "GREYNOISE: RECEIVED RECORDS, NOT UNIQUE ATTACKS | OPTIONAL OSINT: SOURCE CARDS | TIMES UTC"
             } else if self.web_mode {
                 "GREYNOISE: RECEIVED RECORDS, NOT UNIQUE ATTACKS | TIMES UTC | IBERT.SE/ATLASSOC"
+            } else if theme == Theme::Overview {
+                "GREYNOISE: RECEIVED RECORDS, NOT UNIQUE ATTACKS | RADAR: AGGREGATE SHARES | RANSOMWARE: GROUPS' CLAIMS | OSINT: NON-COMMERCIAL"
             } else {
                 "GREYNOISE: RECEIVED RECORDS, NOT UNIQUE ATTACKS | RADAR: AGGREGATE SHARES | TIMES UTC"
             },
@@ -414,7 +430,7 @@ impl Renderer {
     /// "SOC DESKTOP" after the title, so this window is never mistaken for the screensaver, and an
     /// orange BETA stamp while the host says this is a beta build.
     /// The screensaver shows only "THREAT ATLAS".
-    fn desktop_badge(&mut self, x: i32, y: i32, size: u16) {
+    pub(super) fn desktop_badge(&mut self, x: i32, y: i32, size: u16) {
         if self.saver_identity {
             return;
         }
@@ -544,11 +560,12 @@ impl SocView {
             icons: Vec::new(),
             counts: (Vec::new(), [0; 3]),
             base_theme: Theme::Classic,
+            map_at: None,
             intel: Vec::new(),
             tor_layer: None,
+            insight: Insight::default(),
         }
     }
-    /// Frame width in pixels (height is always 900).
     /// An absent layer is off; cached data cannot leak onto the map while disabled.
     pub fn set_tor_layer(&mut self, layer: Option<crate::tor_relays::Layer>) {
         if self.tor_layer != layer {
@@ -557,6 +574,7 @@ impl SocView {
         }
     }
 
+    /// Frame width in pixels (height is always 900).
     pub fn width(&self) -> u32 {
         self.renderer.size().0
     }
@@ -577,6 +595,10 @@ impl SocView {
         self.arcs.len()
     }
     pub fn country_at(&self, x: f32, y: f32) -> Option<usize> {
+        let (x, y) = match self.map_at {
+            Some(picture) => wall_to_map((x, y), picture)?,
+            None => (x, y),
+        };
         let (lon, lat) = lon_lat(x, y)?;
         self.renderer.countries.at(lon, lat)
     }
@@ -746,14 +768,20 @@ impl SocView {
             || self.options.web != self.renderer.web_mode
         {
             self.base_theme = self.options.theme;
+            self.list.clear(); // the layouts hold different numbers of records
             self.renderer.saver_identity = self.options.saver_identity;
             self.renderer.web_mode = self.options.web;
             self.renderer.paint_soc_base(self.base_theme);
             self.overlay_key = None; // recompose tints and icons on the new base
         }
         self.update_arcs(s);
+        self.map_at = None;
         let now = s.now_ms;
         let selected = self.options.severities;
+        let tor_layer = self
+            .tor_layer
+            .as_ref()
+            .filter(|_| matches!(self.options.theme, Theme::Classic | Theme::Dashboard));
         let r = &mut self.renderer;
 
         // Radar aggregates: informational icon layer (slate), never severity fills or routes.
@@ -838,7 +866,7 @@ impl SocView {
             for icon in order {
                 draw_icon(&mut composed, icon, alpha);
             }
-            if let Some(layer) = &self.tor_layer {
+            if let Some(layer) = tor_layer {
                 if let Some(snapshot) = &layer.snapshot {
                     let alpha = if snapshot.stale(now) || layer.error {
                         100
@@ -892,7 +920,9 @@ impl SocView {
         }
         // Above the base map and the country tint, under arcs and labels.
         r.draw_viewer_marker();
-        for icon in self.icons.iter().filter(|i| !i.label.is_empty()) {
+        // The map widget is drawn smaller, where these labels could not be read.
+        let labels = self.options.theme != Theme::Threats;
+        for icon in self.icons.iter().filter(|i| labels && !i.label.is_empty()) {
             let (x, y) = icon.at;
             let colour = if icon.target { TARGET } else { INFO };
             r.text(
@@ -904,7 +934,7 @@ impl SocView {
             );
         }
 
-        if let Some(layer) = &self.tor_layer {
+        if let Some(layer) = tor_layer {
             // Keep the source/status text readable over Arctic map outlines in either theme.
             let mut background = Paint::default();
             background.set_color_rgba8(5, 14, 21, 235);
@@ -1055,7 +1085,11 @@ impl SocView {
                                 || countries.index(&x.record.destination.country) == Some(f)
                         })
                 })
-                .take(7)
+                .take(if self.options.theme == Theme::Overview {
+                    12
+                } else {
+                    7
+                })
                 .map(|x| Line {
                     route: format!(
                         "{} > {}",
@@ -1083,6 +1117,45 @@ impl SocView {
                 intel: &self.intel,
             };
             panel.draw(r);
+            r.draw_hour_zones(now);
+            return r.pix.data();
+        }
+
+        if matches!(self.options.theme, Theme::Overview | Theme::Threats) {
+            let panel = Overview {
+                s,
+                options: &self.options,
+                list: &self.list,
+                counts: &self.counts,
+                radar_label,
+                intel: &self.intel,
+                insight: &self.insight,
+            };
+            if self.options.theme == Theme::Threats {
+                self.map_at = Some(panel.draw_wall(r));
+                if self.tor_layer.is_some() {
+                    r.text(
+                        35,
+                        79,
+                        11,
+                        "TOR EXIT RELAY OVERLAY NOT SHOWN HERE; CLASSIC / DASHBOARD ONLY",
+                        [184, 164, 213],
+                    );
+                }
+                r.text(35, 875, 12, WALL_FOOTER, MUTED);
+                r.desktop_version_label();
+                return r.pix.data();
+            }
+            panel.draw(r);
+            if self.tor_layer.is_some() {
+                r.text(
+                    35,
+                    79,
+                    11,
+                    "TOR EXIT RELAY OVERLAY NOT SHOWN HERE; CLASSIC / DASHBOARD ONLY",
+                    [184, 164, 213],
+                );
+            }
             r.draw_hour_zones(now);
             return r.pix.data();
         }
@@ -1346,7 +1419,7 @@ impl SocView {
                 "TARGETS ONLY IF SUPPLIED"
             },
             if self.options.saver_identity {
-                "COUNTRY FOCUS ROTATES"
+                "FOCUS: ATLAS SETTINGS"
             } else {
                 "CLICK COUNTRY TO FOCUS"
             },
@@ -1411,7 +1484,7 @@ impl SocView {
                 "suspicious": counts[1],
                 "benign": counts[2],
                 "radar_rows": radar_rows,
-                "tor_relays": self.tor_layer.as_ref().and_then(|l| l.snapshot.as_ref()).map(|s| serde_json::json!({"count": s.by_country.get(code).copied().unwrap_or(0), "published_utc": s.published_utc(), "approximate_primary_country": true, "not_attack_events": true, "stale": s.stale(self.last_ms), "error": self.tor_layer.as_ref().is_some_and(|l| l.error)})),
+                "tor_relays": self.tor_layer.as_ref().filter(|_| matches!(self.options.theme, Theme::Classic | Theme::Dashboard)).and_then(|l| l.snapshot.as_ref()).map(|s| serde_json::json!({"count": s.by_country.get(code).copied().unwrap_or(0), "published_utc": s.published_utc(), "approximate_primary_country": true, "not_attack_events": true, "stale": s.stale(self.last_ms), "error": self.tor_layer.as_ref().is_some_and(|l| l.error)})),
             })
             .to_string(),
         )
@@ -1958,7 +2031,7 @@ fn port_block_drawn(card: &IntelCard, room: f32) -> Vec<DrawnLine> {
 
 /// The standing ports block at the foot of the wide column: up to five rows, or four when the
 /// source line is shown.
-fn draw_port_block(r: &mut Renderer, card: &IntelCard, area: (f32, f32, f32, f32)) {
+pub(super) fn draw_port_block(r: &mut Renderer, card: &IntelCard, area: (f32, f32, f32, f32)) {
     let (x, y, w, h) = area;
     let room = w - 38.;
     let lines = port_block_drawn(card, room);
@@ -2032,7 +2105,7 @@ fn port_row_layout(room: f32, label: &str, value: &str) -> PortRow {
     }
 }
 
-fn short_name(name: &str) -> String {
+pub(super) fn short_name(name: &str) -> String {
     const PREFIXES: [&str; 12] = [
         "FEDERAL REPUBLIC OF ",
         "PEOPLE'S REPUBLIC OF ",
@@ -2056,7 +2129,7 @@ fn short_name(name: &str) -> String {
 }
 /// Wide frames only: countries ranked by received records of the selected classes in the count
 /// window, with a severity bar. Drawn in frame coordinates (`wide_raw`), inside `area`.
-fn top_countries(
+pub(super) fn top_countries(
     r: &mut Renderer,
     counts: &[(usize, [u64; 3])],
     selected: [bool; 3],
@@ -2116,6 +2189,7 @@ fn top_countries(
     }
 }
 
+const WALL_FOOTER: &str = "GREYNOISE: RECEIVED RECORDS, NOT UNIQUE ATTACKS | RADAR: AGGREGATE SHARES | RANSOMWARE: GROUPS' CLAIMS | OSINT: NON-COMMERCIAL";
 /// Lighter slate for target diamonds, still informational rather than severity.
 const TARGET: [u8; 3] = [170, 192, 216];
 /// Pie marker blues: brighter than the slate text so markers stand out, but never a severity colour.
@@ -2736,42 +2810,91 @@ mod tests {
         let now = 1_767_225_600_000;
         let mut state = State::default();
         state.ingest(&row("NL", "US", "malicious"), now);
-        let mut view = SocView::new();
-        let baseline = view
-            .draw(&state.snapshot(now), counts(&state, now), None, 0)
-            .to_vec();
-        let arcs = view.arc_count();
-        let threat_counts = view.counts.clone();
-        let data = crate::tor_relays::Snapshot {
-            by_country: [("DE".into(), 12)].into(),
-            total: 13,
-            unknown: 1,
-            published_ms: now,
-            received_ms: now,
-            checked_ms: now,
-        };
-        view.set_tor_layer(Some(crate::tor_relays::Layer {
-            snapshot: Some(data),
-            error: false,
-        }));
-        let enabled = view
-            .draw(&state.snapshot(now), counts(&state, now), None, 0)
-            .to_vec();
-        assert_ne!(baseline, enabled);
-        assert_eq!(view.arc_count(), arcs);
-        assert_eq!(view.counts, threat_counts);
-        let de = view.renderer.countries.index("DE").unwrap();
-        let (lon, lat) = view.renderer.countries.anchor(de).unwrap();
-        let (x, y) = xy(lon, lat);
-        let detail: serde_json::Value =
-            serde_json::from_str(&view.inspect(x, y, None).unwrap()).unwrap();
-        assert_eq!(detail["tor_relays"]["count"], 12);
-        assert_eq!(detail["tor_relays"]["not_attack_events"], true);
-        view.set_tor_layer(None);
-        assert_eq!(
-            baseline,
-            view.draw(&state.snapshot(now), counts(&state, now), None, 0)
-        );
+        for theme in [Theme::Classic, Theme::Dashboard] {
+            let mut view = SocView::new();
+            view.options.theme = theme;
+            let baseline = view
+                .draw(&state.snapshot(now), counts(&state, now), None, 0)
+                .to_vec();
+            let arcs = view.arc_count();
+            let threat_counts = view.counts.clone();
+            let data = crate::tor_relays::Snapshot {
+                by_country: [("DE".into(), 12)].into(),
+                total: 13,
+                unknown: 1,
+                published_ms: now,
+                received_ms: now,
+                checked_ms: now,
+            };
+            view.set_tor_layer(Some(crate::tor_relays::Layer {
+                snapshot: Some(data),
+                error: false,
+            }));
+            let enabled = view
+                .draw(&state.snapshot(now), counts(&state, now), None, 0)
+                .to_vec();
+            assert_ne!(baseline, enabled);
+            assert_eq!(view.arc_count(), arcs);
+            assert_eq!(view.counts, threat_counts);
+            let de = view.renderer.countries.index("DE").unwrap();
+            let (lon, lat) = view.renderer.countries.anchor(de).unwrap();
+            let (x, y) = xy(lon, lat);
+            let detail: serde_json::Value =
+                serde_json::from_str(&view.inspect(x, y, None).unwrap()).unwrap();
+            assert_eq!(detail["tor_relays"]["count"], 12);
+            assert_eq!(detail["tor_relays"]["not_attack_events"], true);
+            view.set_tor_layer(None);
+            assert_eq!(
+                baseline,
+                view.draw(&state.snapshot(now), counts(&state, now), None, 0)
+            );
+        }
+    }
+    #[test]
+    fn new_layouts_only_add_an_explicit_tor_exclusion_notice() {
+        let now = 1_767_225_600_000;
+        let mut state = State::default();
+        state.ingest(&row("NL", "US", "malicious"), now);
+        for theme in [Theme::Overview, Theme::Threats] {
+            for width in [1440, 2160] {
+                let mut view = SocView::new();
+                view.options.theme = theme;
+                view.options.motion = Motion::Still;
+                view.set_width(width);
+                let baseline = view
+                    .draw(&state.snapshot(now), counts(&state, now), None, 0)
+                    .to_vec();
+                let threat_counts = view.counts.clone();
+                view.set_tor_layer(Some(crate::tor_relays::Layer {
+                    snapshot: Some(crate::tor_relays::Snapshot {
+                        by_country: [("DE".into(), 12)].into(),
+                        total: 12,
+                        unknown: 0,
+                        published_ms: now,
+                        received_ms: now,
+                        checked_ms: now,
+                    }),
+                    error: false,
+                }));
+                let enabled = view
+                    .draw(&state.snapshot(now), counts(&state, now), None, 0)
+                    .to_vec();
+                assert_ne!(baseline, enabled, "the omission notice must be visible");
+                let below_header = width as usize * 4 * 100;
+                assert_eq!(
+                    baseline[below_header..],
+                    enabled[below_header..],
+                    "Tor must not change the new layouts' map or widgets"
+                );
+                assert_eq!(view.counts, threat_counts);
+                assert_eq!(view.arc_count(), 0);
+                view.set_tor_layer(None);
+                assert_eq!(
+                    baseline,
+                    view.draw(&state.snapshot(now), counts(&state, now), None, 0)
+                );
+            }
+        }
     }
     #[test]
     fn arcs_are_rate_limited_capped_and_fade_out() {
@@ -3632,6 +3755,64 @@ mod tests {
             "classic frame is unchanged"
         );
     }
+    #[test]
+    fn threats_shows_the_map_as_a_widget_that_still_answers_clicks() {
+        let state = busy_state();
+        let now = 100_000;
+        let mut view = SocView::new();
+        view.options.motion = Motion::Still;
+        let classic = still_frame(&mut view, &state, now);
+        let brazil = view.country_at(376., 493.).expect("Brazil on the full map");
+        view.options.theme = Theme::Threats;
+        let wall = still_frame(&mut view, &state, now);
+        assert!(wall != classic);
+        // Every widget below the heroes and every point: the widget finds Brazil, and nothing outside it does.
+        let hits: Vec<(f32, f32)> = (290..860)
+            .step_by(6)
+            .flat_map(|y| (0..1440).step_by(6).map(move |x| (x as f32, y as f32)))
+            .filter(|(x, y)| view.country_at(*x, *y) == Some(brazil))
+            .collect();
+        assert!(hits.len() > 50);
+        assert!(hits.iter().all(|(x, _)| *x < 35. + 1380. * 0.6));
+        assert_eq!(view.country_at(1300., 600.), None, "beside the map widget");
+        // Paused: the frame on screen is still the old layout until the next draw.
+        view.options.theme = Theme::Classic;
+        assert_eq!(view.country_at(hits[0].0, hits[0].1), Some(brazil));
+        assert!(still_frame(&mut view, &state, now) == classic);
+        assert_eq!(view.country_at(376., 493.), Some(brazil));
+    }
+
+    #[test]
+    fn overview_shows_its_figures_and_classic_returns_exactly() {
+        let state = busy_state();
+        let now = 100_000;
+        for width in [1440, 1600] {
+            let mut view = SocView::new();
+            view.set_width(width);
+            view.options.motion = Motion::Still;
+            let classic = still_frame(&mut view, &state, now);
+            view.options.theme = Theme::Overview;
+            let empty = still_frame(&mut view, &state, now);
+            assert_eq!(empty.len(), classic.len());
+            assert!(empty != classic);
+            view.insight.cards[0].on = true;
+            view.insight.cards[0].state = "WAITING FOR DATA".into();
+            view.insight.stats[0].value = "5".into();
+            let filled = still_frame(&mut view, &state, now);
+            assert!(filled != empty, "the figures are drawn at {width}");
+            let map_rows = 230 * width as usize * 4..700 * width as usize * 4;
+            let inside = |frame: &[u8]| -> Vec<u8> {
+                frame[map_rows.clone()]
+                    .chunks(width as usize * 4)
+                    .flat_map(|row| row[45 * 4..985 * 4].to_vec())
+                    .collect()
+            };
+            assert!(inside(&classic) == inside(&filled), "same map at {width}");
+            view.options.theme = Theme::Classic;
+            assert!(still_frame(&mut view, &state, now) == classic);
+        }
+    }
+
     #[test]
     fn dashboard_uses_black_background_and_accent_tiles() {
         let mut view = SocView::new();

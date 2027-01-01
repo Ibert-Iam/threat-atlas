@@ -27,6 +27,14 @@ fn country_aliases() -> &'static HashMap<String, usize> {
     static ALIASES: OnceLock<HashMap<String, usize>> = OnceLock::new();
     ALIASES.get_or_init(|| CountryMap::new().aliases)
 }
+/// Bundled country index for a name, ISO code or known alias. Empty and unknown names are `None`.
+pub(crate) fn index_of(name: &str) -> Option<usize> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    country_aliases().get(&key(trimmed)).copied()
+}
 /// At most three receipt timestamps per bundled country, independent of traffic volume.
 #[derive(Default)]
 pub struct Activity {
@@ -151,7 +159,7 @@ fn anchor(polygons: &[Vec<Vec<[f64; 2]>>]) -> Option<(f64, f64)> {
     let mut crossings: Vec<f64> = (0..ring.len())
         .filter_map(|i| {
             let ([x0, y0], [x1, y1]) = (ring[i], ring[(i + 1) % ring.len()]);
-            ((y0 > y) != (y1 > y)).then(|| x0 + (y - y0) * (x1 - x0) / (y1 - y0))
+            ((y0 > y) != (y1 > y)).then_some(x0 + (y - y0) * (x1 - x0) / (y1 - y0))
         })
         .collect();
     crossings.sort_by(f64::total_cmp);

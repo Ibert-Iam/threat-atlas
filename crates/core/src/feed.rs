@@ -330,6 +330,8 @@ fn resolve(host: &str, port: u16, stop: &AtomicBool) -> Result<Vec<SocketAddr>, 
 
 #[cfg(not(target_arch = "wasm32"))]
 fn connect(stop: &AtomicBool) -> Result<tungstenite::WebSocket<MaybeTlsStream<TcpStream>>, String> {
+    // rustls 0.23.48 deprecates the ring provider (no post-quantum). Kept on purpose, decision A (Robert, 15 Dec #227); revisit after launch.
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let addresses = resolve("threat-map-api.greynoise.io", 443, stop)?;
     let mut tcp = None;

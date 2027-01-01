@@ -1,4 +1,6 @@
-use crate::soc_config::{self, Motion, SaverDismiss, Settings, Terms, Theme, BUILD, VERSION};
+use crate::soc_config::{
+    self, Area, Motion, Places, SaverDismiss, Settings, Terms, Theme, BUILD, VERSION,
+};
 use crate::soc_osint::{Osint, View as OsintView};
 use crate::soc_radar::Radar;
 use crate::soc_update::{self, Download, UpdateView, Updater};
@@ -6,7 +8,7 @@ use crate::soc_updates::{self, UpdateChannel};
 use std::{
     error::Error,
     num::NonZeroU32,
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -15,12 +17,14 @@ use tao::{
     event::{ElementState, Event, MouseButton, WindowEvent},
     event_loop::{ControlFlow, EventLoop, EventLoopWindowTarget},
     keyboard::KeyCode,
+    monitor::MonitorHandle,
     platform::windows::WindowExtWindows,
     window::{Fullscreen, Window, WindowBuilder},
 };
 use threat_atlas_core::{
     feed::{self, Feed, State},
     osint_internetdb,
+    render::globe::GlobeView,
     render::soc::{Motion as CoreMotion, SocView, Theme as CoreTheme},
     HEIGHT,
 };
@@ -30,6 +34,7 @@ use windows_sys::Win32::{
         DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard},
         LibraryLoader::GetModuleHandleW,
         Memory::{GlobalLock, GlobalUnlock},
+        Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED},
     },
     UI::{Shell::ShellExecuteW, WindowsAndMessaging::*},
 };
@@ -80,6 +85,51 @@ struct Display {
     icon_loaded: bool,
 }
 
+fn areas(monitors: &[MonitorHandle]) -> Vec<Area> {
+    let area = |m: &MonitorHandle| {
+        let (place, size) = (m.position(), m.size());
+        (place.x, place.y, size.width, size.height)
+    };
+    monitors.iter().map(area).collect()
+}
+fn areas_now(target: &EventLoopWindowTarget<()>) -> Vec<Area> {
+    areas(&target.available_monitors().collect::<Vec<_>>())
+}
+
+/// A window move: when, the left, top and width of the window, and whether it was the full-screen window.
+type Move = (Instant, [i32; 3], bool);
+fn place_of(window: &Window, at: PhysicalPosition<i32>) -> [i32; 3] {
+    [at.x, at.y, window.inner_size().width.min(16384) as i32]
+}
+
+/// Remembers a finished window move. The place is a convenience: when it cannot be written, the app only opens where
+/// it did before, so there is no error message.
+fn remember_place(
+    target: &EventLoopWindowTarget<()>,
+    places: &mut Places,
+    settings: &mut Settings,
+    (moved, place, fullscreen): Move,
+    path: &Path,
+) {
+    let displays = areas_now(target);
+    // In full screen only a change of display counts; otherwise the place of the normal window is kept.
+    let display = |place| soc_config::display_of(place, &displays);
+    let keep = fullscreen
+        && settings
+            .window_place
+            .is_none_or(|normal| display(normal) == display(place));
+    places.update(displays, Instant::now());
+    if keep {
+        return;
+    }
+    if settings.window_place != Some(place) && places.accepts(place, moved) {
+        settings.window_place = Some(place);
+        if let Ok(bytes) = serde_json::to_vec(&place) {
+            let _ = soc_config::write_atomic(path, &bytes);
+        }
+    }
+}
+
 fn displays(
     target: &EventLoopWindowTarget<()>,
     settings: &Settings,
@@ -89,6 +139,9 @@ fn displays(
     } else {
         vec![None]
     };
+    let available: Vec<_> = target.available_monitors().collect();
+    let areas = areas(&available);
+    let saved = settings.opening_place(&areas);
     let mut result = Vec::new();
     for monitor in if monitors.is_empty() {
         vec![None]
@@ -100,10 +153,19 @@ fn displays(
             .with_inner_size(PhysicalSize::new(settings.width, settings.height))
             .with_min_inner_size(PhysicalSize::new(640, 400))
             .with_always_on_top(settings.always_on_top);
-        if monitor.is_some() || settings.fullscreen {
+        // Full screen opens on the display where the window was; without a saved place Windows decides.
+        let monitor = monitor.or_else(|| saved.map(|(index, _)| available[index].clone()));
+        if let Some((_, [x, y])) = saved {
+            builder = builder.with_position(PhysicalPosition::new(x, y));
+        }
+        if settings.mirror_all_displays || settings.fullscreen {
             builder = builder.with_fullscreen(Some(Fullscreen::Borderless(monitor)));
         }
         let window = Rc::new(builder.build(target)?);
+        if saved.is_some() && !settings.mirror_all_displays && !settings.fullscreen {
+            // The window was made with the main display's scale; set the size again with the scale of its own display.
+            window.set_inner_size(PhysicalSize::new(settings.width, settings.height));
+        }
         let icon_loaded = unsafe {
             // Win32 MAKEINTRESOURCE(1) is a resource identifier, never dereferenced as a pointer.
             let icon = LoadIconW(
@@ -137,10 +199,21 @@ fn displays(
     Ok(result)
 }
 
-fn help(window: &Window) {
-    let text = "Right-click anywhere for settings.\n\nF11: fullscreen/windowed\nSpace: freeze/resume display (the shared feed continues)\nR / C / S: Realtime / Calm / Still animation\nL: Classic / Dashboard layout\n1 / 2 / 3: malicious / suspicious / benign visibility\nM: mirror all detected displays (one shared feed)\nT: always on top\nF1: this help\nEscape: leave fullscreen/mirroring, otherwise close\n\nLeft-click a country to focus; hover shows country details in the title.\nSettings save under LocalAppData/ThreatAtlasSOC. Reset settings never resets licence acceptance.\n\nOSINT: right-click > Known exploited (KEV + EPSS), Tor exit nodes, SANS ISC top ports, Refresh OSINT, OSINT sources / licences, or Look up IP from clipboard (Shodan InternetDB; click-only, asks first).
+/// Ask Windows to keep the display on, or end that request. Windows also ends it when this thread exits. It belongs to
+/// the calling thread, so call it only from the event loop. Returns false when Windows refuses.
+fn keep_screen_on(on: bool) -> bool {
+    let request = if on {
+        ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED
+    } else {
+        ES_CONTINUOUS
+    };
+    unsafe { SetThreadExecutionState(request) != 0 }
+}
 
-Cloudflare Radar (optional): right-click > Set Cloudflare Radar token (collection starts when it is saved); Collect Cloudflare Radar data pauses or resumes it. Past-day aggregate shares, at most one request every 15 minutes; the token stays in Windows Credential Manager. Right-click > How to get a Cloudflare token opens the step-by-step guide.\n\nGreyNoise live receipts, not unique attacks.\nMirroring is implemented; independent display roles/spanning and physical multimonitor acceptance remain pending. No sleep or lock settings are changed.
+fn help(window: &Window) {
+    let text = "Right-click anywhere for settings.\n\nF11: fullscreen/windowed\nSpace: freeze/resume display (the shared feed continues)\nR / C / S: Realtime / Calm / Still animation\nL: Classic / Dashboard / Overview / Threats layout\n1 / 2 / 3: malicious / suspicious / benign visibility\nM: mirror all detected displays (one shared feed)\nT: always on top\nF1: this help\nEscape: leave fullscreen/mirroring, otherwise close\n\nLeft-click a country to focus; hover shows country details in the title.\n\nScreensaver focus: right-click, then Screensaver focus. Leave it blank for every arc, or type one country name or code. An unknown name shows every arc. It stays on this PC.\n\nSettings save under LocalAppData/ThreatAtlasSOC. Reset settings never resets licence acceptance.\n\nOSINT: right-click > Known exploited (KEV + EPSS), Tor exit nodes, SANS ISC top ports, Refresh OSINT, OSINT sources / licences, or Look up IP from clipboard (Shodan InternetDB; click-only, asks first).
+
+Cloudflare Radar (optional): right-click > Set Cloudflare Radar token (collection starts when it is saved); Collect Cloudflare Radar data pauses or resumes it. Past-day aggregate shares, at most one request every 15 minutes; the token stays in Windows Credential Manager. Right-click > How to get a Cloudflare token opens the step-by-step guide.\n\nGreyNoise live receipts, not unique attacks.\nMirroring is implemented; independent display roles/spanning and physical multimonitor acceptance remain pending. No Windows sleep or lock settings are changed.\n\nKeep the screen on: right-click, then Keep the screen on. For a SOC screen that someone watches: while a window is open and not minimized, even behind other windows, the screensaver does not start and the PC does not lock by itself. Off by default.
 
 Support: Threat Atlas is free. Right-click > Support the project opens a voluntary tip page (Ko-fi). Tips give no extra features, support or rights, and are not required. All money goes back into the project (details: docs/SUPPORT.md on GitHub).";
     unsafe {
@@ -491,8 +564,8 @@ fn show_ransomware(window: &Window, view: Option<&OsintView>) {
         }
     };
     let mut text = format!(
-        "Disclosed ransomware incidents, last {} days: {}\nUpdated: {}\n\nCountries: {}\nGroups: {}\nSectors: {}\n",
-        sum.window_days, sum.total, age(view.ransom_updated_ms),
+        "Disclosed ransomware incidents, {}: {}\nUpdated: {}\n\nCountries: {}\nGroups: {}\nSectors: {}\n",
+        threat_atlas_core::osint_text::ransom_period(sum, threat_atlas_core::feed::now_ms()), sum.total, age(view.ransom_updated_ms),
         list(&sum.by_country), list(&sum.by_group), list(&sum.by_sector)
     );
     if !view.note.is_empty() {
@@ -730,6 +803,7 @@ fn menu(
     window: &Window,
     settings: &Settings,
     paused: bool,
+    globe: bool,
     radar: Option<&Radar>,
     update: Option<&UpdateView>,
     _osint: Option<&OsintView>,
@@ -743,7 +817,13 @@ fn menu(
             (1, "Fullscreen / windowed (F11)", settings.fullscreen),
             (2, "Mirror all displays (M)", settings.mirror_all_displays),
             (3, "Always on top (T)", settings.always_on_top),
+            (
+                69,
+                "Keep the screen on (no screensaver or automatic lock)",
+                settings.keep_screen_on,
+            ),
             (4, "Freeze display (Space; feed continues)", paused),
+            (68, "Globe view (G)", globe),
             (5, "Realtime (R)", settings.motion == Motion::Realtime),
             (6, "Calm (C)", settings.motion == Motion::Calm),
             (7, "Still (S)", settings.motion == Motion::Still),
@@ -767,8 +847,11 @@ fn menu(
                 "Dashboard layout (L)",
                 settings.theme == Theme::Dashboard,
             ),
+            (70, "Overview layout (L)", settings.theme == Theme::Overview),
+            (71, "Threats layout (L)", settings.theme == Theme::Threats),
             (27, "How to get a Cloudflare token...", false),
             (28, "Viewer city...", false),
+            (29, "Screensaver focus...", false),
             (14, "Reset display settings", false),
             (15, "Controls and limitations (F1)", false),
             (57, "Support the project (voluntary tip on Ko-fi)...", false),
@@ -1171,6 +1254,12 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     } else {
         Settings::load(&path)
     };
+    let place_path = state_dir.join("window.json");
+    if !smoke {
+        settings.window_place = Settings::load_place(&place_path);
+    }
+    // Last focus that a save actually wrote. A failed save puts memory back to this value.
+    let mut committed_focus = settings.saver_focus.clone();
     let updater = (!smoke).then(|| Updater::start(&state_dir, settings.update_channel));
     let osint = (!smoke).then(|| {
         crate::soc_osint::set_post(crate::soc_osint::winhttp_post);
@@ -1194,6 +1283,8 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     ));
     let mut view = SocView::new();
     view.set_viewer_city(&settings.viewer_city);
+    // Globe view (Task 1033): a remembered View toggle; the flat map stays the default.
+    let mut globe: Option<GlobeView> = settings.globe_view.then(GlobeView::new);
     let mut intel_ms = 0u64;
     let offline = State::default();
     let mut paused = false;
@@ -1201,6 +1292,14 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     let mut cursor = PhysicalPosition::new(0., 0.);
     let mut rebuild = false;
     let mut dirty = false;
+    let mut screen_kept_on = false;
+    // Set while the window is being moved; the new place is saved once it has been still for a moment.
+    let mut moved: Option<Move> = None;
+    let mut places = {
+        let now = areas_now(&event_loop);
+        let missing = settings.window_place.is_some() && settings.opening_place(&now).is_none();
+        Places::new(now, missing, Instant::now())
+    };
     let started = Instant::now();
     let mut last_frame = Instant::now() - Duration::from_secs(1);
     let mut last_monitors = String::new();
@@ -1217,28 +1316,32 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     WindowEvent::CursorMoved { position, .. } => {
                         cursor = position;
                         let hover_radar = radar.as_ref().map_or((None, 0), Radar::data).0;
-                        let detail = frame_point(&display.window, position, view.width()).and_then(|(x, y)| view.inspect(x, y, hover_radar.as_deref())).and_then(|json| soc_config::inspection_label(&json));
+                        let detail = frame_point(&display.window, position, view.width()).filter(|_| globe.is_none()).and_then(|(x, y)| view.inspect(x, y, hover_radar.as_deref())).and_then(|json| soc_config::inspection_label(&json));
                         display.window.set_title(&format!("AtlasSOC {VERSION}/{BUILD} by Ibert Consulting · {} · {}", if smoke { "OFFLINE TEST - NO NETWORK" } else if paused { "DISPLAY FROZEN - FEED CONTINUES" } else { "right-click or F1: controls" }, detail.unwrap_or_default()));
                     }
                     WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Right, .. } => {
                         let osint_view = osint.as_ref().map(Osint::view);
-                        action = menu(&display.window, &settings, paused, radar.as_ref(), updater.as_ref().map(Updater::view).as_ref(), osint_view.as_ref());
+                        action = menu(&display.window, &settings, paused, globe.is_some(), radar.as_ref(), updater.as_ref().map(Updater::view).as_ref(), osint_view.as_ref());
                     }
                     WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Left, .. } => {
-                        if let Some((x, y)) = frame_point(&display.window, cursor, view.width()) {
+                        if let Some((x, y)) = frame_point(&display.window, cursor, view.width()).filter(|_| globe.is_none()) {
                             let hit = view.country_at(x, y);
                             view.options.focus = if view.options.focus == hit { None } else { hit };
                         }
                     }
                     WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !event.repeat => {
                         action = match event.physical_key {
-                            KeyCode::F11 => 1, KeyCode::KeyM => 2, KeyCode::KeyT => 3, KeyCode::Space => 4,
+                            KeyCode::F11 => 1, KeyCode::KeyG => 68, KeyCode::KeyM => 2, KeyCode::KeyT => 3, KeyCode::Space => 4,
                             KeyCode::KeyR => 5, KeyCode::KeyC => 6, KeyCode::KeyS => 7,
                             KeyCode::Digit1 => 8, KeyCode::Digit2 => 9, KeyCode::Digit3 => 10, KeyCode::F1 => 15,
-                            KeyCode::KeyL => if settings.theme == Theme::Dashboard { 25 } else { 26 },
+                            KeyCode::KeyL => match settings.theme.next() { Theme::Classic => 25, Theme::Dashboard => 26, Theme::Overview => 70, Theme::Threats => 71 },
                             KeyCode::Escape if settings.fullscreen || settings.mirror_all_displays => { settings.fullscreen = false; settings.mirror_all_displays = false; rebuild = true; dirty = true; 0 }
                             KeyCode::Escape => 16, _ => 0,
                         };
+                    }
+                    WindowEvent::Moved(place) if !settings.mirror_all_displays
+                        && !display.window.is_minimized() => {
+                        moved = Some((Instant::now(), place_of(&display.window, place), settings.fullscreen));
                     }
                     WindowEvent::Resized(size) if !settings.fullscreen && !settings.mirror_all_displays
                         && (640..=3840).contains(&size.width) && (400..=2160).contains(&size.height)
@@ -1247,15 +1350,23 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     }
                     _ => {}
                 }
+                if matches!(action, 1 | 2) && !settings.fullscreen && !settings.mirror_all_displays && settings.window_place.is_none() && moved.is_none() {
+                    // The window was never moved: note where it is, so leaving full screen brings it back there.
+                    if let Ok(at) = display.window.outer_position() {
+                        moved = Some((Instant::now(), place_of(&display.window, at), false));
+                    }
+                }
                 match action {
                     1 => { settings.fullscreen = !settings.fullscreen; settings.mirror_all_displays = false; rebuild = true; }
                     2 => { settings.mirror_all_displays = !settings.mirror_all_displays; rebuild = true; }
                     3 => { settings.always_on_top = !settings.always_on_top; for w in &windows { w.window.set_always_on_top(settings.always_on_top); } }
+                    69 => settings.keep_screen_on = !settings.keep_screen_on,
                     4 => paused = !paused,
+                    68 => { view.options.focus = None; settings.globe_view = !settings.globe_view; globe = settings.globe_view.then(GlobeView::new); }
                     5 => settings.motion = Motion::Realtime, 6 => settings.motion = Motion::Calm, 7 => settings.motion = Motion::Still,
                     8..=10 => settings.severities[(action - 8) as usize] = !settings.severities[(action - 8) as usize],
                     11 => settings.fps = 5, 12 => settings.fps = 10, 13 => settings.fps = 20,
-                    25 => settings.theme = Theme::Classic, 26 => settings.theme = Theme::Dashboard,
+                    25 => settings.theme = Theme::Classic, 26 => settings.theme = Theme::Dashboard, 70 => settings.theme = Theme::Overview, 71 => settings.theme = Theme::Threats,
                     27 => open_token_guide(&display.window),
                     28 => {
                         if let Some(text) = crate::soc_radar::osint_keys::prompt_text(
@@ -1270,6 +1381,30 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                             dirty = true;
                             if !settings.viewer_city.is_empty() && !known {
                                 info_box(&display.window, "Threat Atlas SOC", "No matching city, so the map has no marker.");
+                            }
+                        }
+                    }
+                    29 => {
+                        let shown = if threat_atlas_core::saver_config::focus_is_all(&settings.saver_focus) {
+                            String::new()
+                        } else {
+                            settings.saver_focus.clone()
+                        };
+                        if let Some(text) = crate::soc_radar::osint_keys::prompt_text(
+                            display.window.hwnd() as HWND,
+                            "Screensaver focus",
+                            "Type a country name or code in the User name box, for example Sweden or SE. Leave it blank for every arc. An unknown name shows every arc. It stays on this PC and is not sent anywhere. Leave the password empty.",
+                            &shown,
+                        ) {
+                            let focus = threat_atlas_core::saver_config::normalize_focus(&text);
+                            if focus != settings.saver_focus {
+                                let unknown = !threat_atlas_core::saver_config::focus_is_all(&text)
+                                    && focus == threat_atlas_core::saver_config::FOCUS_ALL;
+                                settings.saver_focus = focus;
+                                dirty = true;
+                                if unknown {
+                                    info_box(&display.window, "Threat Atlas SOC", "No matching country, so the screensaver shows every arc.");
+                                }
                             }
                         }
                     }
@@ -1316,7 +1451,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     44 => if require_source(&display.window, &settings, threat_atlas_core::osint::Source::PhishTank) { { let view = osint.as_ref().map(Osint::view); show_phishing(&display.window, view.as_ref()); } }
                     45 => if require_source(&display.window, &settings, threat_atlas_core::osint::Source::Sslbl) { { let view = osint.as_ref().map(Osint::view); show_sslbl(&display.window, view.as_ref()); } }
                     41 => if require_source(&display.window, &settings, threat_atlas_core::osint::Source::ShodanInternetDb) { { let view = osint.as_ref().map(Osint::view); show_internetdb(&display.window, view.as_ref()); } }
-                    14 => { settings = Settings::default(); view.set_viewer_city(""); rebuild = true; }
+                    14 => { settings = Settings::default(); globe = None; moved = None; let _ = std::fs::remove_file(&place_path); view.set_viewer_city(""); rebuild = true; }
                     15 => help(&display.window),
                     17 => { if let Some(radar) = &radar { radar.toggle_collecting(); } }
                     18 => { if let Some(radar) = &radar { radar.set_token(display.window.hwnd() as HWND); } }
@@ -1354,7 +1489,13 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     let signature = target.available_monitors().map(|m| format!("{:?}{:?}{:?}{}", m.name(), m.position(), m.size(), m.scale_factor())).collect::<Vec<_>>().join(";");
                     if settings.mirror_all_displays && !last_monitors.is_empty() && signature != last_monitors { rebuild = true; }
                     last_monitors = signature;
+                    places.update(areas_now(target), Instant::now());
                     monitor_check = Instant::now();
+                }
+                // Before a rebuild, so that full screen opens on the display the window was just moved to.
+                if let Some(last) = moved.filter(|(at, ..)| rebuild || at.elapsed() >= Duration::from_millis(500)) {
+                    moved = None;
+                    if !smoke { remember_place(target, &mut places, &mut settings, last, &place_path); }
                 }
                 if rebuild {
                     match displays(target, &settings) {
@@ -1363,15 +1504,21 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     }
                     rebuild = false;
                 }
+                let want = !smoke && settings.wants_screen_on(windows.iter().map(|w| w.window.is_minimized()));
+                if want != screen_kept_on && keep_screen_on(want) {
+                    screen_kept_on = want;
+                }
                 if dirty && !smoke {
-                    if let Err(error) = settings.save(&path) { show_error(&format!("Cannot save settings: {error}")); }
+                    if let Err(error) = settings.save_keeping_committed_focus(&path, &mut committed_focus) {
+                        show_error(&format!("Cannot save settings: {error}"));
+                    }
                     dirty = false;
                 }
                 if last_frame.elapsed() >= Duration::from_millis(1000 / u64::from(settings.fps)) {
                     if !paused || rgba.is_empty() {
                         view.options.motion = match settings.motion { Motion::Calm => CoreMotion::Calm, Motion::Still => CoreMotion::Still, Motion::Realtime => CoreMotion::Realtime };
                         view.options.severities = settings.severities;
-                        view.options.theme = match settings.theme { Theme::Classic => CoreTheme::Classic, Theme::Dashboard => CoreTheme::Dashboard };
+                        view.options.theme = match settings.theme { Theme::Classic => CoreTheme::Classic, Theme::Dashboard => CoreTheme::Dashboard, Theme::Overview => CoreTheme::Overview, Theme::Threats => CoreTheme::Threats };
                         let snapshot = feed.as_ref().map_or_else(|| offline.snapshot(feed::now_ms()), |f| f.snapshot());
                         let counts = feed.as_ref().map_or_else(|| offline.counts(feed::now_ms()), |f| f.counts());
                         // Frame shape follows the first window (mirrors of another shape letterbox).
@@ -1386,14 +1533,26 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                         let now = feed::now_ms();
                         if now.saturating_sub(intel_ms) >= 1000 {
                             intel_ms = now;
-                            if let Some(o) = &osint {
-                                let data = o.view();
-                                let enabled = o.enabled();
-                                view.set_tor_layer(data.tor_layer(&enabled));
-                                view.intel = threat_atlas_core::osint_text::cards(&data, &enabled, now);
-                            }
+                            let (tor_layer, intel, insight) = osint.as_ref().map_or_else(Default::default, |o| {
+                                let (data, enabled) = (o.view(), o.enabled());
+                                (data.tor_layer(&enabled), threat_atlas_core::osint_text::cards(&data, &enabled, now), threat_atlas_core::osint_text::insight(&data, &enabled, now))
+                            });
+                            view.set_tor_layer(tor_layer);
+                            view.intel = intel;
+                            view.insight = insight;
                         }
-                        rgba = view.draw(&snapshot, counts, radar_data.as_deref(), radar_received).to_vec();
+                        rgba = if let Some(g) = globe.as_mut() {
+                            if let Some(first) = windows.first() {
+                                let size = first.window.inner_size();
+                                g.set_width(soc_config::frame_width(size.width, size.height));
+                            }
+                            let city_lon = threat_atlas_core::cities::place(&settings.viewer_city).map(|(_, lon)| lon);
+                            g.options = threat_atlas_core::render::globe::GlobeOptions { severities: settings.severities, motion: view.options.motion };
+                            let viewer = threat_atlas_core::timezones::viewer_longitude(city_lon, threat_atlas_core::clock::local_offset_seconds());
+                            g.draw(&snapshot, viewer).to_vec()
+                        } else {
+                            view.draw(&snapshot, counts, radar_data.as_deref(), radar_received).to_vec()
+                        };
                     }
                     for window in &mut windows {
                         if let Err(error) = paint(window, &rgba, (rgba.len() / 4 / HEIGHT as usize) as u32) { show_error(&error.to_string()); *flow = ControlFlow::Exit; break; }
@@ -1407,7 +1566,14 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     *flow = ControlFlow::Exit;
                 }
             }
-            Event::LoopDestroyed if !smoke && dirty => { if let Err(error) = settings.save(&path) { show_error(&format!("Cannot save settings: {error}")); } }
+            Event::LoopDestroyed if !smoke => {
+                if let Some(last) = moved { remember_place(target, &mut places, &mut settings, last, &place_path); }
+                if dirty {
+                    if let Err(error) = settings.save_keeping_committed_focus(&path, &mut committed_focus) {
+                        show_error(&format!("Cannot save settings: {error}"));
+                    }
+                }
+            }
             _ => {}
         }
     });
