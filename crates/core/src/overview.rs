@@ -8,6 +8,7 @@ use super::soc::{
 use super::widgets::{heat, Area, Shape};
 use super::{Renderer, MUTED};
 use crate::feed::Snapshot;
+use std::{borrow::Cow, collections::BTreeMap};
 use tiny_skia::*;
 
 pub const CARDS: usize = 5;
@@ -31,6 +32,8 @@ pub struct Stat {
     pub label: String,
     pub value: String,
     pub note: String,
+    /// A worldwide number while a country is marked: its source has no country.
+    pub global: bool,
 }
 
 /// One widget. Without rows, `state` says why. Widgets whose source is off are left out.
@@ -42,17 +45,48 @@ pub struct TopCard {
     pub credit: String,
     pub rows: Vec<IntelRow>,
     pub state: String,
+    /// Worldwide figures while a country is marked: shown dimmed and labelled, because the source has no country.
+    pub global: bool,
+}
+
+/// Which question a hero answers; the country filter replaces the ransomware ones.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Topic {
+    #[default]
+    Software,
+    RansomGroup,
+    RansomSector,
 }
 
 /// The highest item of one source, shown large in the Threats layout.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Hero {
+    pub topic: Topic,
     pub title: String,
     pub name: String,
     pub detail: String,
     /// Share shown as a ring (0 to 1), with its text.
     pub fraction: f32,
     pub figure: String,
+    pub global: bool,
+}
+
+/// The ransomware claims of one country.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LocalClaims {
+    pub total: u32,
+    pub groups: Vec<IntelRow>,
+    pub sectors: Vec<IntelRow>,
+    pub heroes: Vec<Hero>,
+}
+
+/// Figures per bundled country for the country filter. `None` until a source has delivered them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Local {
+    /// What the claims cover, for example "SINCE 28 DEC".
+    pub period: String,
+    pub claims: Option<BTreeMap<usize, LocalClaims>>,
+    pub techniques: Option<BTreeMap<usize, Vec<IntelRow>>>,
 }
 
 /// What the Overview and Threats layouts show from the optional OSINT sources. Empty until the host supplies it.
@@ -61,6 +95,173 @@ pub struct Insight {
     pub stats: [Stat; 2],
     pub cards: [TopCard; CARDS],
     pub heroes: Vec<Hero>,
+    pub local: Local,
+}
+
+/// Places in `Insight::cards` and `Insight::stats`, as the source text module fills them.
+const GROUPS: usize = 1;
+const SECTORS: usize = 2;
+const TECHNIQUES: usize = 4;
+const CLAIMS_STAT: usize = 1;
+const LATER: &str = "COUNTRY FIGURES COME WITH THE NEXT DOWNLOAD";
+
+impl Insight {
+    /// The same widgets for one marked country. A source without countries keeps its worldwide figures, marked as such.
+    fn for_country(&self, index: usize, code: &str, name: &str) -> Insight {
+        let mut out = self.clone();
+        let Local {
+            period,
+            claims,
+            techniques,
+        } = &self.local;
+        let none = LocalClaims::default();
+        let claims = claims.as_ref().map(|all| all.get(&index).unwrap_or(&none));
+        let techniques = techniques
+            .as_ref()
+            .map(|all| all.get(&index).map_or(&[][..], Vec::as_slice));
+        for (i, card) in out.cards.iter_mut().enumerate() {
+            let (title, rows, empty) = match i {
+                GROUPS => (
+                    "RANSOMWARE GROUPS",
+                    claims.map(|c| c.groups.as_slice()),
+                    format!("NO CLAIMS FOR {name} {period}"),
+                ),
+                SECTORS => (
+                    "TARGETED SECTORS",
+                    claims.map(|c| c.sectors.as_slice()),
+                    if claims.is_some_and(|c| c.total > 0) {
+                        format!("NO SECTOR NAMED FOR {name}")
+                    } else {
+                        format!("NO CLAIMS FOR {name} {period}")
+                    },
+                ),
+                TECHNIQUES => (
+                    "ATTACK TECHNIQUES",
+                    techniques,
+                    format!("NO TECHNIQUES REPORTED FOR {name} IN 24 H"),
+                ),
+                _ => {
+                    card.global = true;
+                    continue;
+                }
+            };
+            card.title = format!("{title} / {code}");
+            match rows {
+                Some(rows) => {
+                    card.rows = rows.to_vec();
+                    card.state = empty;
+                }
+                // Nothing worldwide either: the card already says why.
+                None if card.rows.is_empty() => {}
+                None => {
+                    card.rows.clear();
+                    card.state = LATER.into();
+                }
+            }
+        }
+        for hero in &mut out.heroes {
+            if hero.topic == Topic::Software {
+                hero.global = true;
+                continue;
+            }
+            let found = claims.and_then(|c| c.heroes.iter().find(|h| h.topic == hero.topic));
+            *hero = found.cloned().unwrap_or_else(|| Hero {
+                topic: hero.topic,
+                name: if claims.is_some() { "NONE" } else { "WAITING" }.into(),
+                detail: match claims {
+                    Some(c) if c.total > 0 => format!("NO SECTOR NAMED FOR {name}"),
+                    Some(_) => format!("NO CLAIMS FOR {name} {period}"),
+                    None => LATER.into(),
+                },
+                figure: if claims.is_some() { "0" } else { "-" }.into(),
+                ..Hero::default()
+            });
+            hero.title = match hero.topic {
+                Topic::RansomGroup => format!("MOST ACTIVE RANSOMWARE GROUP / {code}"),
+                _ => format!("MOST TARGETED SECTOR / {code}"),
+            };
+        }
+        for (i, stat) in out.stats.iter_mut().enumerate() {
+            if i != CLAIMS_STAT {
+                stat.global = true;
+                continue;
+            }
+            stat.label = format!("RANSOMWARE CLAIMS / {code}");
+            // "-" stays: the source is off or has not answered yet.
+            if stat.value != "-" {
+                match claims {
+                    Some(c) => {
+                        stat.value = c.total.to_string();
+                        stat.note = period.clone();
+                    }
+                    None => {
+                        stat.value = "-".into();
+                        stat.note = "WITH THE NEXT DOWNLOAD".into();
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
+/// The marked country and what the GreyNoise counts say about it.
+pub(super) struct Marked {
+    code: String,
+    name: String,
+    /// Its records per class.
+    total: [u64; 3],
+    /// The countries on the other side of those records.
+    partners: Vec<(usize, [u64; 3])>,
+}
+
+impl Marked {
+    fn new(index: usize, r: &Renderer, s: &Snapshot, counts: &[(usize, [u64; 3])]) -> Option<Self> {
+        let (code, name) = r.countries.label(index)?;
+        let partner = |&(a, b, c): &(usize, usize, [u64; 3])| match (a == index, b == index) {
+            (true, _) => Some((b, c)),
+            (_, true) => Some((a, c)),
+            _ => None,
+        };
+        Some(Self {
+            code: code.to_uppercase(),
+            name: short_name(name),
+            total: counts
+                .iter()
+                .find(|(i, _)| *i == index)
+                .map_or([0; 3], |(_, c)| *c),
+            partners: s.pairs.iter().filter_map(partner).collect(),
+        })
+    }
+}
+
+/// "GLOBAL | TITLE" for figures that do not follow the marked country.
+fn scoped(global: bool, title: &str) -> String {
+    if global {
+        format!("GLOBAL | {title}")
+    } else {
+        title.into()
+    }
+}
+
+/// Lowers the contrast of a worldwide figure that is already drawn.
+fn dim(r: &mut Renderer, (x, y, w, h): Area) {
+    r.rect(x, y, w, h, CLASSIC_PANEL, 150);
+}
+
+/// Breaks `text` at spaces into lines of at most `chars` characters.
+fn wrap(text: &str, chars: usize) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for word in text.split_whitespace() {
+        match lines.last_mut() {
+            Some(line) if line.chars().count() + 1 + word.chars().count() <= chars => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ => lines.push(word.into()),
+        }
+    }
+    lines
 }
 
 /// `n` equal boxes across the frame: (x, width).
@@ -109,10 +310,8 @@ impl Renderer {
             self.rect(x, 100., tw, 90., CLASSIC_PANEL, 255);
         }
         let (countries, records) = lists(dx);
-        for ((x, y, w, h), title) in [
-            (countries, "TOP COUNTRIES / 5 MIN"),
-            (records, "LATEST RECORDS"),
-        ] {
+        // The title of the countries list follows the marked country, so it is drawn with each frame.
+        for ((x, y, w, h), title) in [(countries, ""), (records, "LATEST RECORDS")] {
             self.rect(x, y, w, h, CLASSIC_PANEL, 255);
             self.text(x as i32 + 19, y as i32 + 14, 14, title, INFO);
         }
@@ -134,13 +333,55 @@ impl Renderer {
 
 /// Everything the Overview draws on top of the map and arcs.
 pub(super) struct Overview<'a> {
+    marked: Option<Marked>,
+    insight: Cow<'a, Insight>,
     pub s: &'a Snapshot,
     pub options: &'a Options,
     pub list: &'a [Line],
     pub counts: &'a (Vec<(usize, [u64; 3])>, [u64; 3]),
     pub radar_label: &'a str,
     pub intel: &'a [IntelCard],
-    pub insight: &'a Insight,
+}
+
+impl<'a> Overview<'a> {
+    /// The frame's figures, filtered for the marked country if there is one.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn new(
+        r: &Renderer,
+        s: &'a Snapshot,
+        options: &'a Options,
+        list: &'a [Line],
+        counts: &'a (Vec<(usize, [u64; 3])>, [u64; 3]),
+        radar_label: &'a str,
+        intel: &'a [IntelCard],
+        insight: &'a Insight,
+    ) -> Self {
+        let marked = options
+            .focus
+            .and_then(|f| Some((f, Marked::new(f, r, s, &counts.0)?)));
+        let insight = match &marked {
+            Some((f, m)) => Cow::Owned(insight.for_country(*f, &m.code, &m.name)),
+            None => Cow::Borrowed(insight),
+        };
+        Self {
+            marked: marked.map(|(_, m)| m),
+            insight,
+            s,
+            options,
+            list,
+            counts,
+            radar_label,
+            intel,
+        }
+    }
+
+    /// Records per class and per country: of the marked country and its partners, or of the world.
+    fn records_shown(&self) -> ([u64; 3], &[(usize, [u64; 3])]) {
+        match &self.marked {
+            Some(m) => (m.total, &m.partners),
+            None => (self.counts.1, &self.counts.0),
+        }
+    }
 }
 
 impl Overview<'_> {
@@ -184,10 +425,9 @@ impl Overview<'_> {
             self.s.status.as_str()
         };
         let focus = self
-            .options
-            .focus
-            .and_then(|f| r.countries.label(f))
-            .map_or(String::new(), |(code, _)| format!(" | FOCUS {code}"));
+            .marked
+            .as_ref()
+            .map_or(String::new(), |m| format!("COUNTRY: {} | ", m.name));
         let radar = if self.options.radar_layer {
             self.radar_label
         } else {
@@ -199,16 +439,17 @@ impl Overview<'_> {
         } else {
             String::new()
         };
-        let line = format!("GREYNOISE {feed} | CLOUDFLARE RADAR {radar}{focus}{hidden}");
+        let line = format!("{focus}GREYNOISE {feed} | CLOUDFLARE RADAR {radar}{hidden}");
         r.right_text(right, 54, 12, &line, INFO);
     }
 
     fn tiles(&self, r: &mut Renderer) {
-        let total = self.counts.1;
+        let total = self.records_shown().0;
+        let marked = self.marked.as_ref();
         let rate: u64 = self.s.rate.iter().rev().take(10).sum::<u64>() / 10;
         for (i, (x, w)) in across(6, r.wide_dx).into_iter().enumerate() {
             let on = i >= 3 || self.options.severities[i];
-            let (label, value, note, colour) = match i {
+            let (label, value, note, colour, global) = match i {
                 0..=2 => (
                     format!(
                         "{} / {}",
@@ -216,14 +457,18 @@ impl Overview<'_> {
                         if on { "5 MIN" } else { "HIDDEN" }
                     ),
                     counter_text(self.waiting(), total[i]),
-                    "GREYNOISE RECORDS".to_string(),
+                    marked.map_or("GREYNOISE RECORDS".to_string(), |m| {
+                        format!("RECORDS WITH {}", m.name)
+                    }),
                     if on { severity(i) } else { MUTED },
+                    false,
                 ),
                 3 => (
                     "RECORDS / SECOND".to_string(),
                     counter_text(self.waiting(), rate),
                     "10 S AVERAGE".to_string(),
                     TEXT,
+                    marked.is_some(),
                 ),
                 _ => {
                     let stat = &self.insight.stats[i - 4];
@@ -232,18 +477,28 @@ impl Overview<'_> {
                         stat.value.clone(),
                         stat.note.clone(),
                         TEXT,
+                        stat.global,
                     )
                 }
             };
             let (left, room) = (x as i32 + 12, w - 20.);
-            r.text(left, 108, 12, &fit(&label, room, CHAR_12), MUTED);
             r.text(left, 128, 25, &fit(&value, room, 15.5), colour);
             r.text(left, 166, 11, &fit(&note, room, CHAR_11), MUTED);
+            if global {
+                dim(r, (x, 100., w, 90.));
+            }
+            let label = scoped(global, &label);
+            r.text(left, 108, 12, &fit(&label, room, CHAR_12), MUTED);
         }
     }
 
     fn countries(&self, r: &mut Renderer, area: Area) {
         let (x, y, w, h) = area;
+        let title = match &self.marked {
+            Some(m) => format!("TOP COUNTRIES WITH {}", m.code),
+            None => "TOP COUNTRIES / 5 MIN".into(),
+        };
+        r.text(x as i32 + 19, y as i32 + 14, 14, &title, INFO);
         // The ports block needs the full-height column; it is part of the Classic wide layout too.
         let ports = self
             .intel
@@ -253,7 +508,7 @@ impl Overview<'_> {
         let list_h = if ports.is_some() { h - 150. } else { h };
         top_countries(
             r,
-            &self.counts.0,
+            self.records_shown().1,
             self.options.severities,
             (x, y, w, list_h),
             y as i32 + 44,
@@ -261,6 +516,10 @@ impl Overview<'_> {
         );
         if let Some(card) = ports {
             draw_port_block(r, card, area);
+            if self.marked.is_some() {
+                dim(r, (x, y + h - 145., w, 145.));
+                r.right_text(x + w - 19., (y + h) as i32 - 138, 11, "GLOBAL", INFO);
+            }
         }
     }
 
@@ -289,13 +548,25 @@ impl Overview<'_> {
 fn draw_card(r: &mut Renderer, card: &TopCard, (x, y, w, h): Area) {
     r.rect(x, y, w, h, CLASSIC_PANEL, 255);
     let (left, top, room) = (x as i32 + 12, y as i32, w - 24.);
-    r.text(left, top + 7, 12, &fit(&card.title, room, CHAR_12), INFO);
-    r.text(left, top + 24, 11, &fit(&card.credit, room, CHAR_11), MUTED);
     if card.rows.iter().all(|row| row.fraction.is_none()) {
-        r.text(left, top + 50, 11, &fit(&card.state, room, CHAR_11), MUTED);
-        return;
+        let lines = wrap(&card.state, (room / CHAR_11) as usize);
+        for (i, line) in lines.iter().take(4).enumerate() {
+            let line = fit(line, room, CHAR_11);
+            r.text(left, top + 50 + i as i32 * 16, 11, &line, MUTED);
+        }
+    } else {
+        r.widget(card.shape, &card.rows, (x + 12., y + 42., room, h - 50.));
     }
-    r.widget(card.shape, &card.rows, (x + 12., y + 42., room, h - 50.));
+    if card.global {
+        dim(r, (x, y, w, h));
+    }
+    // A narrow card drops the second half of a title rather than cutting it mid-word.
+    let mut title = scoped(card.global, &card.title);
+    if card.global && title.chars().count() as f32 * CHAR_12 > room {
+        title.truncate(title.find(" / ").unwrap_or(title.len()));
+    }
+    r.text(left, top + 7, 12, &fit(&title, room, CHAR_12), INFO);
+    r.text(left, top + 24, 11, &fit(&card.credit, room, CHAR_11), MUTED);
 }
 
 fn no_sources(r: &mut Renderer, (x, y, w, h): Area) {
@@ -409,6 +680,7 @@ impl Overview<'_> {
                     })
                     .collect(),
                 state: String::new(),
+                global: self.marked.is_some(),
             });
         }
         widgets.push(self.countries_card(r));
@@ -446,8 +718,8 @@ impl Overview<'_> {
 
     fn countries_card(&self, r: &Renderer) -> TopCard {
         let mut ranked: Vec<(usize, u64)> = self
-            .counts
-            .0
+            .records_shown()
+            .1
             .iter()
             .map(|(i, c)| (*i, c[0]))
             .filter(|(_, n)| *n > 0 && self.options.severities[0])
@@ -457,12 +729,19 @@ impl Overview<'_> {
         TopCard {
             on: true,
             shape: Shape::MaliciousTiles,
-            title: "MALICIOUS RECORDS BY COUNTRY / 5 MIN".into(),
-            credit: "GREYNOISE | AS SOURCE OR TARGET".into(),
-            state: if self.options.severities[0] {
-                "NO MALICIOUS RECORDS YET".into()
-            } else {
-                "MALICIOUS IS SWITCHED OFF".into()
+            global: false,
+            title: match &self.marked {
+                Some(m) => format!("MALICIOUS RECORDS WITH {} / 5 MIN", m.code),
+                None => "MALICIOUS RECORDS BY COUNTRY / 5 MIN".into(),
+            },
+            credit: match &self.marked {
+                Some(_) => "GREYNOISE | COUNTRY ON THE OTHER SIDE".into(),
+                None => "GREYNOISE | AS SOURCE OR TARGET".into(),
+            },
+            state: match (&self.marked, self.options.severities[0]) {
+                (_, false) => "MALICIOUS IS SWITCHED OFF".into(),
+                (Some(m), _) => format!("NO MALICIOUS RECORDS WITH {} IN 5 MIN", m.name),
+                _ => "NO MALICIOUS RECORDS YET".into(),
             },
             rows: ranked
                 .iter()
@@ -482,10 +761,14 @@ impl Overview<'_> {
     /// GreyNoise now: the malicious count large, and the share of each class as one bar.
     fn live_hero(&self, r: &mut Renderer, (x, y, w, h): Area) {
         r.rect(x, y, w, h, CLASSIC_PANEL, 255);
-        let total = self.counts.1;
+        let total = self.records_shown().0;
         let left = x as i32 + 16;
         let on = self.options.severities;
-        r.text(left, y as i32 + 14, 13, "MALICIOUS RECORDS / 5 MIN", MUTED);
+        let title = match &self.marked {
+            Some(m) => format!("MALICIOUS RECORDS WITH {} / 5 MIN", m.code),
+            None => "MALICIOUS RECORDS / 5 MIN".into(),
+        };
+        r.text(left, y as i32 + 14, 13, &fit(&title, w - 28., 8.2), MUTED);
         let value = counter_text(self.waiting(), total[0]);
         let (size, value) = r.fitted(&value, w - 32., &[54, 42, 32]);
         let colour = if on[0] { severity(0) } else { MUTED };
@@ -515,13 +798,6 @@ fn draw_hero(r: &mut Renderer, hero: &Hero, (x, y, w, h): Area) {
     let left = x as i32 + 16;
     let bright = heat(1.);
     r.rect(x, y, 4., h, bright, 255);
-    r.text(
-        left,
-        y as i32 + 14,
-        13,
-        &fit(&hero.title, w - 28., 8.2),
-        MUTED,
-    );
     // The name may take two lines beside the ring, broken at a space.
     let radius = 50.;
     let room = w - 2. * radius - 48.;
@@ -559,11 +835,122 @@ fn draw_hero(r: &mut Renderer, hero: &Hero, (x, y, w, h): Area) {
         &figure,
         [236, 245, 250],
     );
+    if hero.global {
+        dim(r, (x, y, w, h));
+    }
+    let title = scoped(hero.global, &hero.title);
+    r.text(left, y as i32 + 14, 13, &fit(&title, w - 28., 8.2), MUTED);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn row(label: &str) -> IntelRow {
+        IntelRow {
+            label: label.into(),
+            fraction: Some(1.),
+            value: "3".into(),
+        }
+    }
+
+    fn world() -> Insight {
+        let mut all = Insight::default();
+        for card in &mut all.cards {
+            card.on = true;
+            card.title = "TITLE".into();
+            card.rows = vec![row("WORLD")];
+        }
+        for stat in &mut all.stats {
+            stat.value = "100".into();
+        }
+        let hero = |topic| Hero {
+            topic,
+            name: "WORLD".into(),
+            figure: "9".into(),
+            ..Hero::default()
+        };
+        all.heroes = vec![
+            hero(Topic::Software),
+            hero(Topic::RansomGroup),
+            hero(Topic::RansomSector),
+        ];
+        let claims = LocalClaims {
+            total: 3,
+            groups: vec![row("LOCAL")],
+            sectors: Vec::new(),
+            heroes: vec![Hero {
+                name: "LOCAL".into(),
+                ..hero(Topic::RansomGroup)
+            }],
+        };
+        all.local = Local {
+            period: "SINCE 28 DEC".into(),
+            claims: Some([(7, claims)].into()),
+            techniques: Some([(7, vec![row("T1")])].into()),
+        };
+        all
+    }
+
+    #[test]
+    fn a_marked_country_filters_what_has_a_country_and_labels_the_rest_global() {
+        let shown = world().for_country(7, "SE", "SWEDEN");
+        assert_eq!(shown.cards[GROUPS].title, "RANSOMWARE GROUPS / SE");
+        assert_eq!(shown.cards[GROUPS].rows, [row("LOCAL")]);
+        assert_eq!(shown.cards[TECHNIQUES].rows, [row("T1")]);
+        assert!(shown.cards[SECTORS].rows.is_empty());
+        assert_eq!(shown.cards[SECTORS].state, "NO SECTOR NAMED FOR SWEDEN");
+        for (i, card) in shown.cards.iter().enumerate() {
+            let local = [GROUPS, SECTORS, TECHNIQUES].contains(&i);
+            assert_eq!(card.global, !local, "{i}");
+            assert!(local || card.rows == [row("WORLD")], "{i}");
+        }
+        assert_eq!(shown.stats[CLAIMS_STAT].value, "3");
+        assert!(shown.stats[0].global && !shown.stats[CLAIMS_STAT].global);
+        let heroes: Vec<_> = shown
+            .heroes
+            .iter()
+            .map(|h| (&h.name[..], h.global))
+            .collect();
+        assert_eq!(heroes, [("WORLD", true), ("LOCAL", false), ("NONE", false)]);
+        assert_eq!(scoped(true, "X"), "GLOBAL | X");
+    }
+
+    #[test]
+    fn a_country_without_data_says_so_and_never_shows_world_figures() {
+        let shown = world().for_country(8, "NO", "NORWAY");
+        for i in [GROUPS, SECTORS] {
+            assert!(shown.cards[i].rows.is_empty());
+            assert_eq!(shown.cards[i].state, "NO CLAIMS FOR NORWAY SINCE 28 DEC");
+        }
+        assert_eq!(
+            shown.cards[TECHNIQUES].state,
+            "NO TECHNIQUES REPORTED FOR NORWAY IN 24 H"
+        );
+        assert_eq!(shown.stats[CLAIMS_STAT].value, "0");
+        assert_eq!(shown.heroes[1].detail, "NO CLAIMS FOR NORWAY SINCE 28 DEC");
+    }
+
+    #[test]
+    fn figures_saved_by_an_older_version_wait_instead_of_claiming_zero() {
+        let mut old = world();
+        old.local = Local::default();
+        let shown = old.for_country(7, "SE", "SWEDEN");
+        for i in [GROUPS, SECTORS, TECHNIQUES] {
+            assert!(shown.cards[i].rows.is_empty());
+            assert_eq!(shown.cards[i].state, LATER);
+        }
+        assert_eq!(shown.stats[CLAIMS_STAT].value, "-");
+        assert_eq!(shown.heroes[1].name, "WAITING");
+        // A source that is off keeps its own reason.
+        old.cards[GROUPS].rows.clear();
+        old.cards[GROUPS].state = "WAITING FOR DATA".into();
+        old.stats[CLAIMS_STAT].value = "-".into();
+        old.stats[CLAIMS_STAT].note = "SOURCE OFF".into();
+        let shown = old.for_country(7, "SE", "SWEDEN");
+        assert_eq!(shown.cards[GROUPS].state, "WAITING FOR DATA");
+        assert_eq!(shown.stats[CLAIMS_STAT].note, "SOURCE OFF");
+    }
 
     #[test]
     fn boxes_stay_inside_the_frame_and_apart_at_every_width() {

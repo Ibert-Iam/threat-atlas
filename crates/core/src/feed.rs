@@ -87,6 +87,9 @@ pub struct Snapshot {
     pub counts: [u64; 4],
     pub recent: Vec<Received>,
     pub country_activity: Vec<(usize, [Option<u64>; 3])>,
+    /// Records between each two countries in the last minutes, refreshed once a second.
+    #[serde(skip)]
+    pub pairs: std::sync::Arc<crate::countries::Pairs>,
     pub rate: Vec<u64>,
     pub last_digest: String,
 }
@@ -105,6 +108,8 @@ pub struct State {
     recent: VecDeque<Received>,
     country_activity: crate::countries::Activity,
     country_counts: crate::countries::Counts,
+    /// Second and result of the last pair count: a snapshot is taken for every frame.
+    pairs: std::cell::RefCell<(u64, std::sync::Arc<crate::countries::Pairs>)>,
     rate: VecDeque<(u64, u64)>,
     last_digest: String,
 }
@@ -205,6 +210,14 @@ impl State {
                     .unwrap_or(0)
             })
             .collect();
+        let pairs = {
+            let mut kept = self.pairs.borrow_mut();
+            // Zero means never counted.
+            if kept.0 != now / 1000 + 1 {
+                *kept = (now / 1000 + 1, self.country_counts.pairs(now).into());
+            }
+            kept.1.clone()
+        };
         Snapshot {
             status: status.into(),
             error: self.error.clone(),
@@ -219,6 +232,7 @@ impl State {
             counts: self.counts,
             recent: self.recent.iter().rev().cloned().collect(),
             country_activity: self.country_activity.snapshot(),
+            pairs,
             rate,
             last_digest: self.last_digest.clone(),
         }

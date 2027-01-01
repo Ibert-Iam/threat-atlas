@@ -9,7 +9,7 @@ use crate::{
     osint_ransomware::Summary as RansomSummary,
     osint_spamhaus,
     osint_worker::{is_enabled, View},
-    render::overview::{Hero, Insight, Stat, TopCard},
+    render::overview::{Hero, Insight, Local, LocalClaims, Stat, TopCard, Topic},
     render::soc::{IntelCard, IntelRow},
 };
 
@@ -369,6 +369,7 @@ pub fn insight(view: &View, enabled: &[String], now_ms: u64) -> Insight {
                     "NOTHING LISTED".into()
                 },
                 rows: rows.filter(|_| on(source)).unwrap_or_default(),
+                global: false,
             }
         };
     let off = |s: Source| {
@@ -432,32 +433,65 @@ pub fn insight(view: &View, enabled: &[String], now_ms: u64) -> Insight {
         .and_then(|rows| rows.first().filter(|top| top.fraction.is_some()))
     {
         heroes.push(Hero {
+            topic: Topic::Software,
             title: "HIGHEST RISK SOFTWARE".into(),
             name: top.label.clone(),
             detail: credit_line("CISA KEV", "EPSS: 30-DAY ATTACK CHANCE", risk_old.as_ref()),
             fraction: top.fraction.unwrap_or(0.),
             figure: top.value.clone(),
+            global: false,
         });
     }
-    let share = |n: u32, total: u32| n as f32 / total.max(1) as f32;
-    if let Some((r, top)) = ransom.and_then(|r| Some((r, r.by_group.first()?))) {
-        heroes.push(Hero {
-            title: "MOST ACTIVE RANSOMWARE GROUP".into(),
-            name: up(&top.0),
-            detail: format!("{} OF {} CLAIMS | {claims}", top.1, r.total),
-            fraction: share(top.1, r.total),
-            figure: top.1.to_string(),
-        });
-        if let Some(sector) = r.by_sector.first() {
-            heroes.push(Hero {
-                title: "MOST TARGETED SECTOR".into(),
-                name: up(&sector.0),
-                detail: format!("{} OF {} CLAIMS | {claims}", sector.1, r.total),
-                fraction: share(sector.1, r.total),
-                figure: sector.1.to_string(),
-            });
-        }
+    // The top group and sector of a list of claims; the same for the world and for one country.
+    let claim_heroes = |total: u32, groups: &[(String, u32)], sectors: &[(String, u32)]| {
+        let hero = |topic, title: &str, (name, n): &(String, u32)| Hero {
+            topic,
+            title: title.into(),
+            name: up(name),
+            detail: format!("{n} OF {total} CLAIMS | {claims}"),
+            fraction: *n as f32 / total.max(1) as f32,
+            figure: n.to_string(),
+            global: false,
+        };
+        let group = groups
+            .first()
+            .map(|g| hero(Topic::RansomGroup, "MOST ACTIVE RANSOMWARE GROUP", g));
+        let sector = sectors
+            .first()
+            .map(|s| hero(Topic::RansomSector, "MOST TARGETED SECTOR", s));
+        group.into_iter().chain(sector).collect::<Vec<_>>()
+    };
+    if let Some(r) = ransom {
+        heroes.extend(claim_heroes(r.total, &r.by_group, &r.by_sector));
     }
+    let named = |t: &[(String, u32)]| -> Vec<(String, u32)> {
+        t.iter().map(|(id, n)| (technique_label(id), *n)).collect()
+    };
+    let local = Local {
+        period: claims.clone(),
+        claims: ransom.and_then(|r| r.per_country.as_ref()).map(|all| {
+            all.iter()
+                .filter_map(|(code, c)| {
+                    let figures = LocalClaims {
+                        total: c.total,
+                        groups: bars(&c.by_group, 8),
+                        sectors: bars(&c.by_sector, 8),
+                        heroes: claim_heroes(c.total, &c.by_group, &c.by_sector),
+                    };
+                    Some((crate::countries::index_of(code)?, figures))
+                })
+                .collect()
+        }),
+        techniques: otx
+            .and_then(|o| o.techniques_by_country.as_ref())
+            .map(|all| {
+                all.iter()
+                    .filter_map(|(name, t)| {
+                        Some((crate::countries::index_of(name)?, bars(&named(t), 8)))
+                    })
+                    .collect()
+            }),
+    };
     let stats = [
         Stat {
             label: "NEW EXPLOITED CVES / 7 D".into(),
@@ -469,6 +503,7 @@ pub fn insight(view: &View, enabled: &[String], now_ms: u64) -> Insight {
                     kev_old.as_ref(),
                 )
             }),
+            global: false,
         },
         Stat {
             label: "RANSOMWARE CLAIMS".into(),
@@ -479,11 +514,13 @@ pub fn insight(view: &View, enabled: &[String], now_ms: u64) -> Insight {
                         .map_or(period.clone(), |n| format!("{period} | {n} IN 24 H"))
                 })
             }),
+            global: false,
         },
     ];
     Insight {
         stats,
         heroes,
+        local,
         cards: [
             card(
                 "EXPLOITED SOFTWARE / RISK",
@@ -518,10 +555,8 @@ pub fn insight(view: &View, enabled: &[String], now_ms: u64) -> Insight {
                 Shape::Bars,
                 credit_line("ALIENVAULT OTX", "24 H", otx_warning.as_ref()),
                 Source::Otx,
-                otx.and_then(|o| o.techniques.as_ref()).map(|t| {
-                    let named: Vec<_> = t.iter().map(|(id, n)| (technique_label(id), *n)).collect();
-                    bars(&named, 8)
-                }),
+                otx.and_then(|o| o.techniques.as_ref())
+                    .map(|t| bars(&named(t), 8)),
             ),
         ],
     }

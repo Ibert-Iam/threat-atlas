@@ -1122,15 +1122,16 @@ impl SocView {
         }
 
         if matches!(self.options.theme, Theme::Overview | Theme::Threats) {
-            let panel = Overview {
+            let panel = Overview::new(
+                r,
                 s,
-                options: &self.options,
-                list: &self.list,
-                counts: &self.counts,
+                &self.options,
+                &self.list,
+                &self.counts,
                 radar_label,
-                intel: &self.intel,
-                insight: &self.insight,
-            };
+                &self.intel,
+                &self.insight,
+            );
             if self.options.theme == Theme::Threats {
                 self.map_at = Some(panel.draw_wall(r));
                 if self.tor_layer.is_some() {
@@ -3626,6 +3627,41 @@ mod tests {
             );
         }
         state
+    }
+    #[test]
+    fn a_marked_country_counts_only_its_own_records_and_a_second_click_restores_the_frame() {
+        let state = busy_state();
+        let now = 5_000;
+        let snapshot = state.snapshot(now);
+        let mut view = SocView::new();
+        view.options.motion = Motion::Still;
+        let index = |view: &SocView, code: &str| view.renderer.countries.index(code).unwrap();
+        let (nl, us, fr) = (index(&view, "NL"), index(&view, "US"), index(&view, "FR"));
+        let with_nl: Vec<_> = snapshot
+            .pairs
+            .iter()
+            .filter(|p| p.0 == nl || p.1 == nl)
+            .collect();
+        assert_eq!(with_nl.len(), 2);
+        for (a, b, c) in with_nl {
+            assert!([us, fr].contains(if *a == nl { b } else { a }));
+            assert_eq!(c.iter().sum::<u64>(), 10);
+        }
+        for theme in [Theme::Overview, Theme::Threats] {
+            view.options.theme = theme;
+            view.options.focus = None;
+            let world = still_frame(&mut view, &state, now);
+            view.options.focus = Some(nl);
+            view.list_ms = 0;
+            view.list.clear();
+            let marked = still_frame(&mut view, &state, now);
+            assert!(marked != world);
+            view.options.focus = None;
+            view.list.clear();
+            assert!(still_frame(&mut view, &state, now) == world);
+        }
+        // Records leave the window after COUNT_MINUTES.
+        assert!(state.snapshot(now + 6 * 60_000).pairs.is_empty());
     }
     #[test]
     fn wide_frames_keep_the_map_and_move_the_right_panels() {

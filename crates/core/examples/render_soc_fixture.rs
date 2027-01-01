@@ -4,7 +4,7 @@ use threat_atlas_core::{
     feed::State,
     osint::{EpssScore, KevEntry, KevWithEpss, SansPort, SansReport},
     osint_abusech::ThreatFoxSummary,
-    osint_ransomware::Summary,
+    osint_ransomware::{CountryClaims, Summary},
     osint_text,
     osint_worker::{OtxSummary, View},
     radar,
@@ -76,6 +76,17 @@ fn osint_view(now: u64) -> View {
             ]),
             since_ms: Some(now - 4 * 86_400_000),
             listed_24h: Some(18),
+            per_country: Some(
+                [(
+                    "US".to_string(),
+                    CountryClaims {
+                        total: 41,
+                        by_group: list(&[("group b", 14), ("group a", 11), ("group d", 6)]),
+                        by_sector: list(&[("Healthcare", 13), ("Manufacturing", 9)]),
+                    },
+                )]
+                .into(),
+            ),
             ..Summary::default()
         }),
         threatfox: Some(ThreatFoxSummary {
@@ -97,6 +108,13 @@ fn osint_view(now: u64) -> View {
                 ("T1071", 12),
                 ("T1999", 7),
             ])),
+            techniques_by_country: Some(
+                [(
+                    "United States".to_string(),
+                    list(&[("T1566", 9), ("T1059", 4)]),
+                )]
+                .into(),
+            ),
             ..OtxSummary::default()
         }),
         ..View::default()

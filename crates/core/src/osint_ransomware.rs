@@ -55,6 +55,14 @@ impl Incident {
     }
 }
 
+/// Counts for the incidents of one victim country.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CountryClaims {
+    pub total: u32,
+    pub by_group: Vec<(String, u32)>,
+    pub by_sector: Vec<(String, u32)>,
+}
+
 /// Counts over a time window.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Summary {
@@ -72,6 +80,10 @@ pub struct Summary {
     /// Incidents listed during the last 24 hours; `None` when the answer does not reach back that far.
     #[serde(default)]
     pub listed_24h: Option<u32>,
+    /// The same counts per victim country (two-letter code), for the country filter; `None` in a summary saved by a
+    /// version that did not collect them.
+    #[serde(default)]
+    pub per_country: Option<std::collections::BTreeMap<String, CountryClaims>>,
 }
 
 impl Summary {
@@ -200,6 +212,8 @@ pub fn summarize(incidents: &[Incident], now_ms: u64, window_days: u32, top_n: u
         std::collections::BTreeMap::new(),
         std::collections::BTreeMap::new(),
     );
+    type Tally<'a> = std::collections::BTreeMap<&'a str, u32>;
+    let mut local: std::collections::BTreeMap<&str, (u32, Tally, Tally)> = Default::default();
     for i in incidents {
         let Some(t) = i.when_ms().filter(|t| *t >= from) else {
             continue;
@@ -208,6 +222,12 @@ pub fn summarize(incidents: &[Incident], now_ms: u64, window_days: u32, top_n: u
         s.newest_ms = Some(s.newest_ms.map_or(t, |n| n.max(t)));
         if let Some(c) = &i.country {
             *countries.entry(c.as_str()).or_insert(0u32) += 1;
+            let (total, groups, sectors) = local.entry(c.as_str()).or_default();
+            *total += 1;
+            *groups.entry(i.group.as_str()).or_insert(0) += 1;
+            if let Some(sector) = &i.sector {
+                *sectors.entry(sector.as_str()).or_insert(0) += 1;
+            }
         }
         *groups.entry(i.group.as_str()).or_insert(0u32) += 1;
         if let Some(sec) = &i.sector {
@@ -217,6 +237,19 @@ pub fn summarize(incidents: &[Incident], now_ms: u64, window_days: u32, top_n: u
     s.by_country = top(countries, top_n);
     s.by_group = top(groups, top_n);
     s.by_sector = top(sectors, top_n);
+    s.per_country = Some(
+        local
+            .into_iter()
+            .map(|(country, (total, groups, sectors))| {
+                let claims = CountryClaims {
+                    total,
+                    by_group: top(groups, top_n),
+                    by_sector: top(sectors, top_n),
+                };
+                (country.to_string(), claims)
+            })
+            .collect(),
+    );
     s
 }
 
@@ -249,6 +282,23 @@ mod tests {
         assert_eq!(v[4].country, None, "an empty country is none");
         assert!(v[0].attack_ms.unwrap() > v[0].attack_ms.unwrap() - 1);
         assert_eq!(v[0].when_ms(), v[0].attack_ms);
+    }
+
+    #[test]
+    fn claims_are_also_counted_per_country_and_old_summaries_still_load() {
+        let v = parse_recent(OK.as_bytes(), NOW).unwrap();
+        let s = summarize(&v, NOW, 30, 8);
+        let per = s.per_country.as_ref().unwrap();
+        for (country, n) in &s.by_country {
+            assert_eq!(per[country].total, *n, "{country}");
+            let groups: u32 = per[country].by_group.iter().map(|g| g.1).sum();
+            assert_eq!(groups, *n, "{country}");
+        }
+        assert!(per["US"].by_group.iter().any(|g| g.0 == "akira"));
+        let mut saved = serde_json::to_value(&s).unwrap();
+        saved.as_object_mut().unwrap().remove("per_country");
+        let old: Summary = serde_json::from_value(saved).unwrap();
+        assert_eq!((old.total, old.per_country), (s.total, None));
     }
 
     #[test]

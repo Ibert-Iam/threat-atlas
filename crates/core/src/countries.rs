@@ -66,12 +66,48 @@ impl Activity {
 /// Minutes of per-country severity counts kept for the SOC view's calm summaries.
 pub const COUNT_MINUTES: u64 = 5;
 const TOTAL: usize = usize::MAX;
+/// Counts per class for each minute, oldest first.
+type Minutes = VecDeque<(u64, [u64; 3])>;
 /// Per-minute malicious/suspicious/benign receipt counts for each bundled country (as source or
 /// destination, once per record) and overall. Bounded: at most COUNT_MINUTES buckets per country.
 #[derive(Default)]
 pub struct Counts {
-    minutes: HashMap<usize, VecDeque<(u64, [u64; 3])>>,
+    minutes: HashMap<usize, Minutes>,
+    /// The same counts per pair of countries, smaller index first; equal indexes for a domestic record.
+    pairs: HashMap<(usize, usize), Minutes>,
+    pruned_minute: u64,
 }
+/// One more record of `class` in this minute; minutes outside the window are dropped.
+fn add(buckets: &mut Minutes, minute: u64, class: usize) {
+    match buckets.back_mut() {
+        Some(last) if last.0 == minute => last.1[class] += 1,
+        _ => {
+            let mut counts = [0; 3];
+            counts[class] = 1;
+            buckets.push_back((minute, counts));
+        }
+    }
+    while buckets
+        .front()
+        .is_some_and(|b| b.0 + COUNT_MINUTES <= minute)
+    {
+        buckets.pop_front();
+    }
+}
+/// Counts of the buckets inside the window that ends in minute `now`.
+fn sum(buckets: &Minutes, now: u64) -> [u64; 3] {
+    let mut total = [0; 3];
+    for (minute, counts) in buckets {
+        if *minute <= now && minute + COUNT_MINUTES > now {
+            for class in 0..3 {
+                total[class] += counts[class];
+            }
+        }
+    }
+    total
+}
+/// Records between two countries in the window: (one, other, counts per class).
+pub type Pairs = Vec<(usize, usize, [u64; 3])>;
 impl Counts {
     pub fn record(&mut self, record: &Record, received_ms: u64) {
         let class = record.class();
@@ -87,47 +123,47 @@ impl Counts {
                 }
             }
         }
-        for k in keys {
-            let buckets = self.minutes.entry(k).or_default();
-            match buckets.back_mut() {
-                Some(last) if last.0 == minute => last.1[class] += 1,
-                _ => {
-                    let mut counts = [0; 3];
-                    counts[class] = 1;
-                    buckets.push_back((minute, counts));
-                }
-            }
-            while buckets
-                .front()
-                .is_some_and(|b| b.0 + COUNT_MINUTES <= minute)
-            {
-                buckets.pop_front();
-            }
+        for &k in &keys {
+            add(self.minutes.entry(k).or_default(), minute, class);
         }
+        // A record with one unknown country has no partner; with one country twice it is domestic.
+        let known = [&record.source, &record.destination]
+            .map(|l| country_aliases().get(&key(&l.country)).copied());
+        if let [Some(a), Some(b)] = known {
+            let pair = (a.min(b), a.max(b));
+            add(self.pairs.entry(pair).or_default(), minute, class);
+        }
+        // Once a minute, forget pairs that have gone quiet, so the table follows the window.
+        if minute != self.pruned_minute {
+            self.pruned_minute = minute;
+            self.pairs
+                .retain(|_, b| b.back().is_some_and(|b| b.0 + COUNT_MINUTES > minute));
+        }
+    }
+    /// Records between each two countries inside the last COUNT_MINUTES minutes.
+    pub fn pairs(&self, now_ms: u64) -> Pairs {
+        let now = now_ms / 60_000;
+        let mut pairs: Pairs = self
+            .pairs
+            .iter()
+            .map(|(&(a, b), buckets)| (a, b, sum(buckets, now)))
+            .filter(|(.., c)| c.iter().any(|&n| n > 0))
+            .collect();
+        pairs.sort_unstable_by_key(|p| (p.0, p.1));
+        pairs
     }
     /// Counts inside the last COUNT_MINUTES minutes: per country (sorted by index) and overall.
     pub fn summary(&self, now_ms: u64) -> (Vec<(usize, [u64; 3])>, [u64; 3]) {
         let now = now_ms / 60_000;
-        let sum = |buckets: &VecDeque<(u64, [u64; 3])>| {
-            let mut total = [0; 3];
-            for (minute, counts) in buckets {
-                if *minute <= now && minute + COUNT_MINUTES > now {
-                    for class in 0..3 {
-                        total[class] += counts[class];
-                    }
-                }
-            }
-            total
-        };
         let mut countries: Vec<_> = self
             .minutes
             .iter()
             .filter(|(&k, _)| k != TOTAL)
-            .map(|(&k, buckets)| (k, sum(buckets)))
+            .map(|(&k, buckets)| (k, sum(buckets, now)))
             .filter(|(_, c)| c.iter().any(|&n| n > 0))
             .collect();
         countries.sort_by_key(|entry| entry.0);
-        let total = self.minutes.get(&TOTAL).map_or([0; 3], sum);
+        let total = self.minutes.get(&TOTAL).map_or([0; 3], |b| sum(b, now));
         (countries, total)
     }
 }
