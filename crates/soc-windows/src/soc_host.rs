@@ -1305,7 +1305,14 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     let mut monitor_check = Instant::now() - Duration::from_secs(3);
     let mut frames = 0u64;
     event_loop.run(move |event, target, flow| {
-        *flow = ControlFlow::WaitUntil(last_frame + Duration::from_millis(1000 / u64::from(settings.fps)));
+        let frame = Duration::from_millis(1000 / u64::from(settings.fps));
+        let all_minimized = soc_config::Settings::all_minimized(windows.iter().map(|w| w.window.is_minimized()));
+        *flow = ControlFlow::WaitUntil(soc_config::Settings::presentation_deadline(
+            all_minimized,
+            Instant::now(),
+            last_frame,
+            frame,
+        ));
         match event {
             Event::WindowEvent { window_id, event, .. } => {
                 let Some(display) = windows.iter().find(|w| w.window.id() == window_id) else { return; };
@@ -1513,8 +1520,16 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     }
                     dirty = false;
                 }
-                if last_frame.elapsed() >= Duration::from_millis(1000 / u64::from(settings.fps)) {
-                    if !paused || rgba.is_empty() {
+                let all_minimized = soc_config::Settings::all_minimized(windows.iter().map(|w| w.window.is_minimized()));
+                let (draw, paint_frame) = soc_config::Settings::presentation(
+                    all_minimized,
+                    paused,
+                    !rgba.is_empty(),
+                    last_frame.elapsed(),
+                    frame,
+                );
+                if paint_frame {
+                    if draw {
                         view.options.motion = match settings.motion { Motion::Calm => CoreMotion::Calm, Motion::Still => CoreMotion::Still, Motion::Realtime => CoreMotion::Realtime };
                         view.options.severities = settings.severities;
                         view.options.theme = match settings.theme { Theme::Classic => CoreTheme::Classic, Theme::Dashboard => CoreTheme::Dashboard, Theme::Overview => CoreTheme::Overview, Theme::Threats => CoreTheme::Threats };
