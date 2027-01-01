@@ -318,6 +318,8 @@ pub struct SocView {
     batch_intervals: VecDeque<u64>,
     list: Vec<Line>,
     list_ms: u64,
+    /// What `list` was built for; a change rebuilds it in the same frame.
+    list_scope: (Option<usize>, [bool; 3], Theme),
     overlay_ms: u64,
     overlay_key: Option<OverlayKey>,
     /// Map + tints + outlines + rings, rebuilt with the overlay. Only the rows where it differs from the
@@ -553,6 +555,7 @@ impl SocView {
             batch_intervals: VecDeque::new(),
             list: Vec::new(),
             list_ms: 0,
+            list_scope: (None, [true; 3], Theme::Classic),
             overlay_ms: 0,
             overlay_key: None,
             composed_rows: Vec::new(),
@@ -1068,8 +1071,17 @@ impl SocView {
         } else {
             LIST_REFRESH_MS
         };
-        if now.saturating_sub(self.list_ms) >= list_refresh || self.list.is_empty() {
+        let scope = (
+            self.options.focus,
+            self.options.severities,
+            self.options.theme,
+        );
+        if now.saturating_sub(self.list_ms) >= list_refresh
+            || self.list.is_empty()
+            || self.list_scope != scope
+        {
             self.list_ms = now;
+            self.list_scope = scope;
             let focus = self.options.focus;
             let severities = self.options.severities;
             let countries = &r.countries;
@@ -3673,14 +3685,27 @@ mod tests {
             view.options.theme = theme;
             view.options.focus = None;
             let world = still_frame(&mut view, &state, now);
+            let rows = |view: &SocView| {
+                view.list
+                    .iter()
+                    .map(|l| l.route.clone())
+                    .collect::<Vec<_>>()
+            };
+            let world_rows = rows(&view);
+            // Mark, mark another, clear: all within the same moment, without touching the list by hand.
             view.options.focus = Some(nl);
-            view.list_ms = 0;
-            view.list.clear();
-            let marked = still_frame(&mut view, &state, now);
-            assert!(marked != world);
+            assert!(still_frame(&mut view, &state, now) != world);
+            let nl_rows = rows(&view);
+            assert!(
+                !nl_rows.is_empty() && nl_rows.iter().all(|r| r.contains("NL")),
+                "{nl_rows:?}"
+            );
+            view.options.focus = Some(us);
+            still_frame(&mut view, &state, now);
+            assert!(rows(&view).iter().all(|r| r.contains("US")) && rows(&view) != nl_rows);
             view.options.focus = None;
-            view.list.clear();
             assert!(still_frame(&mut view, &state, now) == world);
+            assert_eq!(rows(&view), world_rows);
         }
         // A place that is not on the map still counts as the other side, so the list agrees with the total.
         let mut far = State::default();
