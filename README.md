@@ -72,7 +72,7 @@ Releases and the feed stay in this repository; the other two build artifacts onl
 |---|---|---|---|
 | **Threat Atlas screensaver** | **0.9.0**, build **21**: Windows 10/11 x64 (MSI + ZIP, unsigned), macOS 12+ (Developer ID signed and notarised), Linux x86_64 windowed preview | 30 Dec 2026 | [v0.9.0](https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.9.0) |
 | **AtlasSOC Desktop** | **0.10.0**, build **19**: Windows x64 (unsigned), macOS 14+ (signed and notarised) | 1 Jan 2027 | [atlassoc-v0.10.0](https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.10.0) |
-| AtlasSOC Desktop Linux | 0.7.0 preview, build 13 (no Radar, saved settings or update check) | 12 Nov 2026 | [atlassoc-v0.7.0-linux](https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.7.0-linux) |
+| AtlasSOC Desktop Linux | 0.10.0 preview, build 19 (no Radar, optional sources, saved settings or update check) | 1 Jan 2027 | [atlassoc-v0.10.0-linux](https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.10.0-linux) |
 
 **The screensaver (0.8.0 and later)** runs on the shared AtlasSOC saver core with the same SOC view on Windows and macOS. Optional OSINT
 cards are available when enabled in AtlasSOC; the macOS saver never reads the Keychain, so keyed sources stay off there,

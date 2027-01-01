@@ -3,7 +3,7 @@
 Entries for 0.9.0 and earlier were checked against the 0.9.0 source. Current stable releases are
 [screensaver 0.9.0 / build 21](https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.9.0) and
 [AtlasSOC Desktop 0.10.0 / build 19](https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.10.0).
-The separate [Linux Desktop 0.7.0 preview](https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.7.0-linux)
+The separate [Linux Desktop 0.10.0 preview](https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.10.0-linux)
 remains a preview.
 
 ## AtlasSOC Desktop 0.10.0
@@ -49,7 +49,7 @@ The macOS Updates cosmetic status issue below remains open.
 - Windows panorama supports two matching side-by-side displays. Mixed DPI/resolution, hot-plug, physical 150/200% scaling and physical ultrawide acceptance remain incomplete.
 - Desktop's historical beta.2 F11 fullscreen report has not been re-verified on Windows with 0.9.0. Do not infer resolution from the existence of an F11 command.
 - Intel Mac hardware remains untested; Rosetta results are not physical Intel acceptance.
-- Linux Desktop is a separate preview, built from newer source than the stable Desktop tag. No Radar, saved settings, updater, fullscreen toggle or native Wayland. CI/Xvfb offline smoke does not establish physical Linux, live feed, manual pointer/hover, GPU, HiDPI or long-run acceptance.
+- Linux Desktop is a separate preview. 0.10.0 is built from the same commit as the stable Desktop tag. No Radar, optional sources, saved settings, updater, fullscreen toggle or native Wayland. CI/Xvfb offline smoke does not establish physical Linux, live feed, manual pointer/hover, GPU, HiDPI or long-run acceptance.
 - Feed DNS resolution is bounded to 5 s and the worker is stop-aware; a blocked resolver thread may finish in the background but the worker stops within 100 ms while DNS is pending. Full idle/lock, extended soak and signed update/rollback acceptance are not established for these exact packages.
 
 ## Historical distribution review — 31 October 2026
