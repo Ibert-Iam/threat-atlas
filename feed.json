@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2027-01-01T15:18:02Z",
+  "generated_at": "2027-01-01T16:17:21Z",
   "products": {
     "atlassoc": {
       "channels": {
@@ -32,6 +32,22 @@
               "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.10.0/AtlasSOC-v0.10.0-SHA256SUMS.txt",
               "sha256": "3130c07fe9d715b6d54aa3c0381840bbe7bb123050d4ae1025894f051901035c",
               "size": 412
+            },
+            {
+              "platform": "any",
+              "kind": "checksums",
+              "name": "AtlasSOC-v0.10.0-linux-SHA256SUMS.txt",
+              "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.10.0-linux/AtlasSOC-v0.10.0-linux-SHA256SUMS.txt",
+              "sha256": "1f34bf68b9a87e3e5e95a8e95213c7445cfa0169634d1c9c039b72b43df087a1",
+              "size": 219
+            },
+            {
+              "platform": "linux-x64",
+              "kind": "portable",
+              "name": "AtlasSOC-Linux-x86_64-v0.10.0-build19-preview.tar.gz",
+              "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.10.0-linux/AtlasSOC-Linux-x86_64-v0.10.0-build19-preview.tar.gz",
+              "sha256": "55fd355aa3f2ee3ca76d721ad446fda7680f56f4d1eb593a8befaf68811f17b3",
+              "size": 2071556
             },
             {
               "platform": "macos-universal",
@@ -368,8 +384,8 @@
     "screensaver": {
       "channels": {
         "stable": {
-          "version": "0.9.0",
-          "tag": "v0.9.0"
+          "version": "0.10.0",
+          "tag": "v0.10.0"
         },
         "rc": {
           "version": "0.4.7-rc.1",
@@ -381,6 +397,56 @@
         }
       },
       "releases": [
+        {
+          "version": "0.10.0",
+          "build": null,
+          "tag": "v0.10.0",
+          "channel": "stable",
+          "published_at": "2027-01-01T16:16:12Z",
+          "assets": [
+            {
+              "platform": "any",
+              "kind": "checksums",
+              "name": "ThreatAtlas-v0.10.0-SHA256SUMS.txt",
+              "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.10.0/ThreatAtlas-v0.10.0-SHA256SUMS.txt",
+              "sha256": "84729245a9588bea19a9f8ded6eb37da3b03038b51ec24508b470244163fe202",
+              "size": 488
+            },
+            {
+              "platform": "linux-x64",
+              "kind": "portable",
+              "name": "ThreatAtlas-Linux-0.10.0-x86_64.tar.gz",
+              "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.10.0/ThreatAtlas-Linux-0.10.0-x86_64.tar.gz",
+              "sha256": "026a35cc1a69b7cc1b3c3253bf5084d31229b85c985d2fa273884171105b51a7",
+              "size": 1930473
+            },
+            {
+              "platform": "macos-universal",
+              "kind": "portable",
+              "name": "ThreatAtlas-macOS-signed.zip",
+              "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.10.0/ThreatAtlas-macOS-signed.zip",
+              "sha256": "212e1829c8751148e64f4bf9c7279d8bc8dfb913bce5812788a6207d8b52fd72",
+              "size": 14771645
+            },
+            {
+              "platform": "windows-x64",
+              "kind": "installer",
+              "name": "ThreatAtlas-0.10.0-x64.msi",
+              "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.10.0/ThreatAtlas-0.10.0-x64.msi",
+              "sha256": "e3b8f530c34bfbaf001cc506a423eaef9a051237aee584cae3f26d2596b5824c",
+              "size": 3037184
+            },
+            {
+              "platform": "windows-x64",
+              "kind": "portable",
+              "name": "ThreatAtlas-Windows-v0.10.0.zip",
+              "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/v0.10.0/ThreatAtlas-Windows-v0.10.0.zip",
+              "sha256": "2e1b7322106fb6bbc73dff31ed3de765b3950949474e6c8b48aaf5d96908b131",
+              "size": 2749848
+            }
+          ],
+          "notes_url": "https://github.com/Ibert-Iam/threat-atlas/releases/tag/v0.10.0"
+        },
         {
           "version": "0.9.0",
           "build": null,
