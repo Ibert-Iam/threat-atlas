@@ -667,7 +667,7 @@ fn show_sslbl(window: &Window, view: Option<&OsintView>) {
 }
 
 /// Sources that have a working integration in this build, in the order of the Settings menu.
-const LIVE_SOURCES: [threat_atlas_core::osint::Source; 14] = {
+const LIVE_SOURCES: [threat_atlas_core::osint::Source; 15] = {
     use threat_atlas_core::osint::Source::*;
     [
         CisaKev,
@@ -684,6 +684,7 @@ const LIVE_SOURCES: [threat_atlas_core::osint::Source; 14] = {
         ThreatFox,
         AbuseIpdb,
         CertStream,
+        TorRelays,
     ]
 };
 /// Menu ids of the API key entries: set at KEY_BASE_ID + 2 * n, remove at KEY_BASE_ID + 2 * n + 1.
@@ -1547,10 +1548,13 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                         let now = feed::now_ms();
                         if now.saturating_sub(intel_ms) >= 1000 {
                             intel_ms = now;
-                            (view.intel, view.insight) = osint.as_ref().map_or_else(Default::default, |o| {
+                            let (tor_layer, intel, insight) = osint.as_ref().map_or_else(Default::default, |o| {
                                 let (data, enabled) = (o.view(), o.enabled());
-                                (threat_atlas_core::osint_text::cards(&data, &enabled, now), threat_atlas_core::osint_text::insight(&data, &enabled, now))
+                                (data.tor_layer(&enabled), threat_atlas_core::osint_text::cards(&data, &enabled, now), threat_atlas_core::osint_text::insight(&data, &enabled, now))
                             });
+                            view.set_tor_layer(tor_layer);
+                            view.intel = intel;
+                            view.insight = insight;
                         }
                         rgba = if let Some(g) = globe.as_mut() {
                             if let Some(first) = windows.first() {

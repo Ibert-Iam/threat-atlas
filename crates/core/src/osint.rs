@@ -34,6 +34,7 @@ pub enum Source {
     CertStream,
     SpamhausDrop,
     PhishTank,
+    TorRelays,
 }
 
 pub const SOURCES: &[Source] = &[
@@ -54,6 +55,7 @@ pub const SOURCES: &[Source] = &[
     Source::CertStream,
     Source::SpamhausDrop,
     Source::PhishTank,
+    Source::TorRelays,
 ];
 
 /// Sources that are on in a new installation. They were part of the first OSINT release and keep running;
@@ -120,6 +122,15 @@ pub fn source_spec(source: Source) -> SourceSpec {
             licence: "Tor Project public bulk exit list; attribution required.",
             attribution: "https://check.torproject.org/torbulkexitlist",
             min_interval_ms: 30 * 60 * 1000,
+            requires_key: false,
+            non_commercial_only: false,
+        },
+        Source::TorRelays => SourceSpec {
+            id: "tor-relays",
+            name: "Tor exit relays (map)",
+            licence: "Tor Project Onionoo; country-level primary relay locations, approximate. Not attack events.",
+            attribution: crate::tor_relays::SOURCE,
+            min_interval_ms: crate::tor_relays::INTERVAL_MS,
             requires_key: false,
             non_commercial_only: false,
         },
