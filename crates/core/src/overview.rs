@@ -2,11 +2,13 @@
 //! five equal "top 5" cards from the optional OSINT sources underneath. Same map, arcs and data rules as the other
 //! layouts; only the frame around the map differs. OSINT figures use the information colour, never severity colours.
 use super::soc::{
-    counter_text, draw_port_block, severity, top_countries, IntelCard, IntelRow, Line, Options,
-    CLASSIC_PANEL, CLASS_NAMES, INFO, TEXT,
+    counter_text, draw_port_block, severity, short_name, top_countries, IntelCard, IntelRow, Line,
+    Options, CLASSIC_PANEL, CLASS_NAMES, INFO, TEXT,
 };
+use super::widgets::{heat, Area, Shape};
 use super::{Renderer, MUTED};
 use crate::feed::Snapshot;
+use tiny_skia::*;
 
 pub const CARDS: usize = 5;
 /// The right-hand area holds two columns from this width on; narrower frames stack the two lists.
@@ -17,8 +19,8 @@ const BODY_H: f32 = 510.;
 const CARDS_Y: f32 = 730.;
 const CARDS_H: f32 = 132.;
 const GAP: f32 = 15.;
-// The fifth row and its bar end inside the card, and the footer line stays free.
-const _: () = assert!(42 + 4 * 17 + 15 <= CARDS_H as i32 && CARDS_Y + CARDS_H < 875.);
+// The footer line stays free.
+const _: () = assert!(CARDS_Y + CARDS_H < 875.);
 /// Advance of the 11 px and 12 px text, rounded up.
 const CHAR_11: f32 = 7.;
 const CHAR_12: f32 = 7.5;
@@ -31,23 +33,35 @@ pub struct Stat {
     pub note: String,
 }
 
-/// One "top 5" card. Without rows, `state` says why (source off, or no data yet).
+/// One widget. Without rows, `state` says why. Widgets whose source is off are left out.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TopCard {
+    pub on: bool,
+    pub shape: Shape,
     pub title: String,
     pub credit: String,
     pub rows: Vec<IntelRow>,
     pub state: String,
 }
 
-/// What the Overview layout shows from the optional OSINT sources. Empty until the host supplies it.
+/// The highest item of one source, shown large in the Threats layout.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Hero {
+    pub title: String,
+    pub name: String,
+    pub detail: String,
+    /// Share shown as a ring (0 to 1), with its text.
+    pub fraction: f32,
+    pub figure: String,
+}
+
+/// What the Overview and Threats layouts show from the optional OSINT sources. Empty until the host supplies it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Insight {
     pub stats: [Stat; 2],
     pub cards: [TopCard; CARDS],
+    pub heroes: Vec<Hero>,
 }
-
-type Area = (f32, f32, f32, f32);
 
 /// `n` equal boxes across the frame: (x, width).
 fn across(n: usize, dx: f32) -> Vec<(f32, f32)> {
@@ -102,12 +116,14 @@ impl Renderer {
             self.rect(x, y, w, h, CLASSIC_PANEL, 255);
             self.text(x as i32 + 19, y as i32 + 14, 14, title, INFO);
         }
-        for (x, w) in across(CARDS, dx) {
-            self.rect(x, CARDS_Y, w, CARDS_H, CLASSIC_PANEL, 255);
-        }
         self.text(35, 28, 30, "THREAT ATLAS", [223, 241, 249]);
         self.desktop_badge(275, 31, 22);
         self.wide_raw = false;
+    }
+
+    /// Map, arcs and tints are drawn at their usual place and then moved into the map widget.
+    pub(super) fn threats_base(&mut self) {
+        self.base_map();
     }
 
     fn right_text(&mut self, right: f32, y: i32, size: u16, text: &str, colour: [u8; 3]) {
@@ -135,11 +151,12 @@ impl Overview<'_> {
         let (countries, records) = lists(r.wide_dx);
         self.countries(r, countries);
         self.records(r, records);
-        for ((x, w), card) in across(CARDS, r.wide_dx)
-            .into_iter()
-            .zip(&self.insight.cards)
-        {
-            draw_card(r, card, x, w);
+        let on: Vec<&TopCard> = self.insight.cards.iter().filter(|c| c.on).collect();
+        for (&(x, w), card) in across(on.len().max(1), r.wide_dx).iter().zip(&on) {
+            draw_card(r, card, (x, CARDS_Y, w, CARDS_H));
+        }
+        if on.is_empty() {
+            no_sources(r, (35., CARDS_Y, 1380. + r.wide_dx, CARDS_H));
         }
         if self.s.status != "LIVE" && !self.s.error.is_empty() {
             r.text(
@@ -176,7 +193,13 @@ impl Overview<'_> {
         } else {
             "LAYER OFF"
         };
-        let line = format!("GREYNOISE {feed} | CLOUDFLARE RADAR {radar}{focus}");
+        let off = self.insight.cards.iter().filter(|c| !c.on).count();
+        let hidden = if off > 0 {
+            format!(" | {off} WIDGETS OFF")
+        } else {
+            String::new()
+        };
+        let line = format!("GREYNOISE {feed} | CLOUDFLARE RADAR {radar}{focus}{hidden}");
         r.right_text(right, 54, 12, &line, INFO);
     }
 
@@ -263,32 +286,280 @@ impl Overview<'_> {
     }
 }
 
-fn draw_card(r: &mut Renderer, card: &TopCard, x: f32, w: f32) {
-    let (left, room) = (x as i32 + 12, w - 24.);
-    let top = CARDS_Y as i32;
+fn draw_card(r: &mut Renderer, card: &TopCard, (x, y, w, h): Area) {
+    r.rect(x, y, w, h, CLASSIC_PANEL, 255);
+    let (left, top, room) = (x as i32 + 12, y as i32, w - 24.);
     r.text(left, top + 7, 12, &fit(&card.title, room, CHAR_12), INFO);
     r.text(left, top + 24, 11, &fit(&card.credit, room, CHAR_11), MUTED);
-    if card.rows.is_empty() {
+    if card.rows.iter().all(|row| row.fraction.is_none()) {
         r.text(left, top + 50, 11, &fit(&card.state, room, CHAR_11), MUTED);
+        return;
     }
-    for (i, row) in card.rows.iter().take(5).enumerate() {
-        let y = top + 42 + i as i32 * 17;
-        let value = fit(&row.value, room / 2., CHAR_11);
-        let label_room = room - (value.len() + 1) as f32 * CHAR_11;
-        r.text(left, y, 11, &fit(&row.label, label_room, CHAR_11), TEXT);
-        r.right_text(x + w - 12., y, 11, &value, TEXT);
-        if let Some(f) = row.fraction {
-            r.rect(x + 12., y as f32 + 13., room, 2., INFO, 40);
-            r.rect(
-                x + 12.,
-                y as f32 + 13.,
-                (room * f.clamp(0., 1.)).max(1.),
-                2.,
-                INFO,
-                200,
+    r.widget(card.shape, &card.rows, (x + 12., y + 42., room, h - 50.));
+}
+
+fn no_sources(r: &mut Renderer, (x, y, w, h): Area) {
+    r.rect(x, y, w, h, CLASSIC_PANEL, 255);
+    for (i, line) in [
+        "NO WIDGETS YET",
+        "TURN ON SOURCES IN OSINT SETTINGS: CISA KEV, RANSOMWARE.LIVE, THREATFOX, OTX",
+    ]
+    .iter()
+    .enumerate()
+    {
+        r.text(
+            x as i32 + 12,
+            y as i32 + 30 + i as i32 * 24,
+            13,
+            line,
+            MUTED,
+        );
+    }
+}
+
+const WALL_TOP: f32 = 100.;
+const HERO_H: f32 = 176.;
+const WALL_BOTTOM: f32 = 862.;
+/// The map rectangle of the shared renderer (2:1), copied into the map widget.
+const MAP_FRAME: Area = (45., 230., 940., 470.);
+
+/// Areas in the Threats layout under the heroes: the map widget first, then `n` widgets. With up to two widgets
+/// there is one tall row; otherwise the map shares the first row and the rest fill the second.
+fn wall(n: usize, dx: f32) -> (Area, Vec<Area>) {
+    let top = WALL_TOP + HERO_H + GAP;
+    let (right, all) = (1415. + dx, 1380. + dx);
+    let share = |x: f32, y: f32, h: f32, count: usize| {
+        let w = (right - x - (count as f32 - 1.) * GAP) / count as f32;
+        (0..count).map(move |i| (x + i as f32 * (w + GAP), y, w, h))
+    };
+    if n <= 2 {
+        let h = WALL_BOTTOM - top;
+        let map = (35., top, all * 0.6, h);
+        let rest = share(35. + map.2 + GAP, top, h, n.max(1)).take(n);
+        return (map, rest.collect());
+    }
+    let second = 232.;
+    let h = WALL_BOTTOM - top - second - GAP;
+    let map = (35., top, (h - 46.) * 2. + 24., h);
+    let beside = n / 2;
+    let mut areas: Vec<Area> = share(35. + map.2 + GAP, top, h, beside).collect();
+    areas.extend(share(35., top + h + GAP, second, n - beside));
+    (map, areas)
+}
+
+/// Where the map picture sits inside its widget: below the title, as large as fits, centred.
+fn map_picture((x, y, w, h): Area) -> Area {
+    let scale = ((w - 24.) / MAP_FRAME.2).min((h - 46.) / MAP_FRAME.3);
+    let (pw, ph) = (MAP_FRAME.2 * scale, MAP_FRAME.3 * scale);
+    (x + (w - pw) / 2., y + 34. + (h - 46. - ph) / 2., pw, ph)
+}
+
+/// How many widgets the Threats layout shows beside the map: the sources that are on, the ports and the countries.
+fn widget_count(insight: &Insight, intel: &[IntelCard]) -> usize {
+    insight.cards.iter().filter(|c| c.on).count() + usize::from(ports_card(intel).is_some()) + 1
+}
+
+fn ports_card(intel: &[IntelCard]) -> Option<&IntelCard> {
+    intel
+        .iter()
+        .find(|c| c.title.starts_with("TOP ATTACKED PORTS"))
+}
+
+/// A frame point inside the map widget as a point on the full-size map, for hover and click.
+pub(super) fn wall_to_map(
+    (x, y): (f32, f32),
+    dx: f32,
+    insight: &Insight,
+    intel: &[IntelCard],
+) -> Option<(f32, f32)> {
+    let (px, py, pw, ph) = map_picture(wall(widget_count(insight, intel), dx).0);
+    let (u, v) = ((x - px) / pw, (y - py) / ph);
+    ((0. ..=1.).contains(&u) && (0. ..=1.).contains(&v))
+        .then_some((MAP_FRAME.0 + u * MAP_FRAME.2, MAP_FRAME.1 + v * MAP_FRAME.3))
+}
+
+impl Overview<'_> {
+    /// The Threats layout: the highest item of each source large on top, the map and the other widgets underneath.
+    pub(super) fn draw_wall(&self, r: &mut Renderer) {
+        r.wide_raw = true;
+        let (fx, fy, fw, fh) = MAP_FRAME;
+        let map = IntRect::from_xywh(fx as i32, fy as i32, fw as u32, fh as u32)
+            .and_then(|rect| r.pix.clone_rect(rect));
+        let bg = r.pal.bg;
+        r.pix.fill(Color::from_rgba8(bg[0], bg[1], bg[2], 255));
+        r.text(35, 28, 30, "THREAT ATLAS", [223, 241, 249]);
+        r.desktop_badge(275, 31, 22);
+        self.header(r);
+        let heroes: Vec<&Hero> = self.insight.heroes.iter().take(3).collect();
+        let boxes = across(heroes.len() + 1, r.wide_dx);
+        self.live_hero(r, (boxes[0].0, WALL_TOP, boxes[0].1, HERO_H));
+        for (&(x, w), hero) in boxes[1..].iter().zip(heroes) {
+            draw_hero(r, hero, (x, WALL_TOP, w, HERO_H));
+        }
+        let mut widgets: Vec<TopCard> = self
+            .insight
+            .cards
+            .iter()
+            .filter(|c| c.on)
+            .cloned()
+            .collect();
+        if let Some(ports) = ports_card(self.intel) {
+            widgets.push(TopCard {
+                on: true,
+                shape: Shape::Bubbles,
+                title: "MOST ATTACKED PORTS / HONEYPOTS".into(),
+                credit: "SANS ISC, CC BY-NC-SA 4.0".into(),
+                rows: ports.rows.clone(),
+                state: String::new(),
+            });
+        }
+        widgets.push(self.countries_card(r));
+        let (map_area, areas) = wall(widgets.len(), r.wide_dx);
+        let (x, y, w, h) = map_area;
+        r.rect(x, y, w, h, CLASSIC_PANEL, 255);
+        r.text(
+            x as i32 + 12,
+            y as i32 + 9,
+            12,
+            "LIVE MAP / GREYNOISE RECORDS",
+            INFO,
+        );
+        if let Some(map) = map {
+            let (px, py, pw, _) = map_picture(map_area);
+            let scale = pw / fw;
+            r.pix.draw_pixmap(
+                0,
+                0,
+                map.as_ref(),
+                &PixmapPaint {
+                    quality: FilterQuality::Bilinear,
+                    ..Default::default()
+                },
+                Transform::from_row(scale, 0., 0., scale, px, py),
+                None,
             );
         }
+        for (card, area) in widgets.iter().zip(areas) {
+            draw_card(r, card, area);
+        }
+        r.wide_raw = false;
     }
+
+    fn countries_card(&self, r: &Renderer) -> TopCard {
+        let mut ranked: Vec<(usize, u64)> = self
+            .counts
+            .0
+            .iter()
+            .map(|(i, c)| (*i, c[0]))
+            .filter(|(_, n)| *n > 0 && self.options.severities[0])
+            .collect();
+        ranked.sort_by_key(|(i, n)| (std::cmp::Reverse(*n), *i));
+        let peak = ranked.first().map_or(1, |r| r.1).max(1) as f32;
+        TopCard {
+            on: true,
+            shape: Shape::MaliciousTiles,
+            title: "MALICIOUS RECORDS BY COUNTRY / 5 MIN".into(),
+            credit: "GREYNOISE | AS SOURCE OR TARGET".into(),
+            state: if self.options.severities[0] {
+                "NO MALICIOUS RECORDS YET".into()
+            } else {
+                "MALICIOUS IS SWITCHED OFF".into()
+            },
+            rows: ranked
+                .iter()
+                .take(8)
+                .filter_map(|(i, n)| {
+                    let (_, name) = r.countries.label(*i)?;
+                    Some(IntelRow {
+                        label: short_name(name),
+                        fraction: Some(*n as f32 / peak),
+                        value: n.to_string(),
+                    })
+                })
+                .collect(),
+        }
+    }
+
+    /// GreyNoise now: the malicious count large, and the share of each class as one bar.
+    fn live_hero(&self, r: &mut Renderer, (x, y, w, h): Area) {
+        r.rect(x, y, w, h, CLASSIC_PANEL, 255);
+        let total = self.counts.1;
+        let left = x as i32 + 16;
+        let on = self.options.severities;
+        r.text(left, y as i32 + 14, 13, "MALICIOUS RECORDS / 5 MIN", MUTED);
+        let value = counter_text(self.waiting(), total[0]);
+        let (size, value) = r.fitted(&value, w - 32., &[54, 42, 32]);
+        let colour = if on[0] { severity(0) } else { MUTED };
+        r.text(left, y as i32 + 38, size, &value, colour);
+        let sum = total.iter().sum::<u64>().max(1) as f32;
+        let mut at = x + 16.;
+        for k in 0..3 {
+            let part = (w - 32.) * total[k] as f32 / sum;
+            let colour = if on[k] { severity(k) } else { MUTED };
+            r.rect(at, y + h - 62., part, 14., colour, 230);
+            at += part;
+        }
+        let note = format!("SUSPICIOUS {} | BENIGN {}", total[1], total[2]);
+        r.text(
+            left,
+            (y + h) as i32 - 38,
+            11,
+            &fit(&note, w - 32., CHAR_11),
+            TEXT,
+        );
+        r.text(left, (y + h) as i32 - 22, 11, "GREYNOISE", MUTED);
+    }
+}
+
+fn draw_hero(r: &mut Renderer, hero: &Hero, (x, y, w, h): Area) {
+    r.rect(x, y, w, h, CLASSIC_PANEL, 255);
+    let left = x as i32 + 16;
+    let bright = heat(1.);
+    r.rect(x, y, 4., h, bright, 255);
+    r.text(
+        left,
+        y as i32 + 14,
+        13,
+        &fit(&hero.title, w - 28., 8.2),
+        MUTED,
+    );
+    // The name may take two lines beside the ring, broken at a space.
+    let radius = 50.;
+    let room = w - 2. * radius - 48.;
+    let (one, _) = r.fitted(&hero.name, room, &[30, 24, 20]);
+    let whole = r.text_width(one, &hero.name) as f32 <= room;
+    let lines: Vec<String> = match hero.name.split_once(' ').filter(|_| !whole) {
+        Some((a, b)) => vec![a.into(), b.into()],
+        None => vec![hero.name.clone()],
+    };
+    for (i, line) in lines.iter().enumerate() {
+        let (size, line) = r.fitted(line, room, &[30, 24, 20, 16, 13]);
+        r.text(
+            left,
+            y as i32 + 52 + i as i32 * 36,
+            size,
+            &line,
+            [236, 245, 250],
+        );
+    }
+    r.text(
+        left,
+        (y + h) as i32 - 24,
+        11,
+        &fit(&hero.detail, w - 28., CHAR_11),
+        TEXT,
+    );
+    let centre = (x + w - radius - 16., y + 42. + radius);
+    r.ring(centre, radius - 7., 13., hero.fraction, bright);
+    let (size, figure) = r.fitted(&hero.figure, 62., &[24, 20, 16]);
+    let fw = r.text_width(size, &figure);
+    r.text(
+        centre.0 as i32 - fw / 2,
+        (centre.1 - f32::from(size) * 0.6) as i32,
+        size,
+        &figure,
+        [236, 245, 250],
+    );
 }
 
 #[cfg(test)]
@@ -311,6 +582,42 @@ mod tests {
             assert!(a.0 + a.2 < b.0 || a.1 + a.3 < b.1, "no overlap at {width}");
             assert!(a.2 >= 262. && b.2 >= 262., "readable columns at {width}");
         }
+    }
+
+    #[test]
+    fn wall_widgets_stay_apart_inside_the_frame_for_any_number_of_sources() {
+        for n in 1..=7 {
+            for dx in [0., 160., 720., 2880.] {
+                let (map, mut areas) = wall(n, dx);
+                assert_eq!(areas.len(), n);
+                let picture = map_picture(map);
+                assert!((picture.2 / picture.3 - 2.).abs() < 0.01 && picture.2 >= 450.);
+                areas.push(map);
+                for (i, a) in areas.iter().enumerate() {
+                    assert!(a.0 + a.2 <= 1415.1 + dx && a.1 + a.3 <= WALL_BOTTOM + 0.1);
+                    assert!(a.2 >= 235. && a.3 >= 200., "{n} {dx} {a:?}");
+                    for b in &areas[i + 1..] {
+                        assert!(
+                            a.0 + a.2 < b.0
+                                || b.0 + b.2 < a.0
+                                || a.1 + a.3 < b.1
+                                || b.1 + b.3 < a.1
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn map_widget_points_lead_to_the_same_place_on_the_map() {
+        let insight = Insight::default();
+        let (x, y, w, h) = map_picture(wall(widget_count(&insight, &[]), 0.).0);
+        let at = |u: f32, v: f32| wall_to_map((x + u * w, y + v * h), 0., &insight, &[]);
+        let (mx, my) = at(0.5, 0.5).unwrap();
+        assert!((mx - 515.).abs() < 0.1 && (my - 465.).abs() < 0.1);
+        assert_eq!(at(1.1, 0.5), None);
+        assert_eq!(at(0.5, -0.1), None);
     }
 
     #[test]

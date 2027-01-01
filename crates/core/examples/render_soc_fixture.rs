@@ -11,7 +11,7 @@ use threat_atlas_core::{
     render::soc::{SocView, Theme},
     HEIGHT, WIDTH,
 };
-/// Synthetic OSINT figures for the Overview layout.
+/// Synthetic OSINT figures for the Overview and Threats layouts.
 fn osint_view(now: u64) -> View {
     let list = |v: &[(&str, u32)]| v.iter().map(|(k, n)| (k.to_string(), *n)).collect();
     let kev = [
@@ -90,13 +90,13 @@ fn osint_view(now: u64) -> View {
             ..ThreatFoxSummary::default()
         }),
         otx: Some(OtxSummary {
-            techniques: list(&[
+            techniques: Some(list(&[
                 ("T1059", 28),
                 ("T1078", 21),
                 ("T1566", 19),
                 ("T1071", 12),
                 ("T1999", 7),
-            ]),
+            ])),
             ..OtxSummary::default()
         }),
         ..View::default()
@@ -120,14 +120,18 @@ fn main() {
     ];
     let mut state = State::default();
     let mut view = SocView::new();
-    // Optional: `dashboard` or `overview` theme (`overview-off`: every source off) and a country code to focus (shows the dashboard callout).
+    // Optional: `dashboard`, `overview` or `threats` theme (`overview-off`, `threats-off`: every source off) and a country code to focus (shows the dashboard callout).
     let dashboard = std::env::args().nth(2).as_deref() == Some("dashboard");
     let kind = std::env::args().nth(2).unwrap_or_default();
     if dashboard {
         view.options.theme = Theme::Dashboard;
     }
-    if kind.starts_with("overview") {
-        view.options.theme = Theme::Overview;
+    if kind.starts_with("overview") || kind.starts_with("threats") {
+        view.options.theme = if kind.starts_with("threats") {
+            Theme::Threats
+        } else {
+            Theme::Overview
+        };
         let on = [
             "cisa-kev",
             "sans-isc",
@@ -135,7 +139,7 @@ fn main() {
             "threatfox",
             "alienvault-otx",
         ];
-        let enabled: Vec<String> = if kind == "overview" {
+        let enabled: Vec<String> = if !kind.ends_with("-off") {
             on.iter().map(|s| s.to_string()).collect()
         } else {
             Vec::new()

@@ -179,15 +179,20 @@ fn top(counts: std::collections::BTreeMap<&str, u32>, n: usize) -> Vec<(String, 
 /// counted. The three lists hold the `top_n` most frequent values, most frequent first (ties by name).
 pub fn summarize(incidents: &[Incident], now_ms: u64, window_days: u32, top_n: usize) -> Summary {
     let from = now_ms.saturating_sub(u64::from(window_days) * DAY_MS);
-    let listed = || incidents.iter().filter_map(|i| i.discovered_ms);
-    let since_ms = listed().min();
+    // How far back the list reaches, whatever the attack dates in it.
+    let since_ms = incidents.iter().filter_map(|i| i.discovered_ms).min();
     let day_ago = now_ms.saturating_sub(DAY_MS);
     let mut s = Summary {
         window_days,
         since_ms,
-        listed_24h: since_ms
-            .filter(|t| *t <= day_ago)
-            .map(|_| listed().filter(|t| *t > day_ago).count() as u32),
+        listed_24h: since_ms.filter(|t| *t <= day_ago).map(|_| {
+            // Only incidents that the total below also counts.
+            let counted = |i: &&Incident| i.when_ms().is_some_and(|t| t >= from);
+            let listed = incidents.iter().filter(counted);
+            listed
+                .filter(|i| i.discovered_ms.is_some_and(|t| t > day_ago))
+                .count() as u32
+        }),
         ..Summary::default()
     };
     let (mut countries, mut groups, mut sectors) = (

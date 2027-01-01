@@ -2,7 +2,7 @@
 //! aggregates. Built for long viewing: no travelling dots, flashing or pulsing; a few slow,
 //! fading arcs; country tints that change over minutes, not seconds.
 //! Severity is red/yellow/green only; information uses subtle slate blue and grey.
-use super::overview::{Insight, Overview};
+use super::overview::{wall_to_map, Insight, Overview};
 use super::{xy, Renderer, MUTED};
 use crate::feed::{Received, Snapshot};
 use crate::radar::{self, Aggregate, Freshness};
@@ -162,6 +162,9 @@ pub enum Theme {
     /// Robert, 1 January 2027: number tiles, the map with countries and records beside it, and five "top 5"
     /// cards from the optional OSINT sources. Desktop only; the screensaver and the web page do not offer it.
     Overview,
+    /// Robert, 1 January 2027: a wall of widgets, the map being one of them. The highest
+    /// item of each source is the largest thing on it.
+    Threats,
 }
 #[derive(Clone, Debug)]
 pub struct Options {
@@ -400,6 +403,7 @@ impl Renderer {
                 self.draw_compass(120.0, 570.0, 55.0);
             }
             Theme::Overview => self.overview_base(),
+            Theme::Threats => self.threats_base(),
         }
         self.text(
             35,
@@ -577,6 +581,11 @@ impl SocView {
         self.arcs.len()
     }
     pub fn country_at(&self, x: f32, y: f32) -> Option<usize> {
+        let (x, y) = if self.options.theme == Theme::Threats {
+            wall_to_map((x, y), self.renderer.wide_dx, &self.insight, &self.intel)?
+        } else {
+            (x, y)
+        };
         let (lon, lat) = lon_lat(x, y)?;
         self.renderer.countries.at(lon, lat)
     }
@@ -746,6 +755,7 @@ impl SocView {
             || self.options.web != self.renderer.web_mode
         {
             self.base_theme = self.options.theme;
+            self.list.clear(); // the layouts hold different numbers of records
             self.renderer.saver_identity = self.options.saver_identity;
             self.renderer.web_mode = self.options.web;
             self.renderer.paint_soc_base(self.base_theme);
@@ -857,7 +867,9 @@ impl SocView {
         }
         // Above the base map and the country tint, under arcs and labels.
         r.draw_viewer_marker();
-        for icon in self.icons.iter().filter(|i| !i.label.is_empty()) {
+        // The map widget is drawn smaller, where these labels could not be read.
+        let labels = self.options.theme != Theme::Threats;
+        for icon in self.icons.iter().filter(|i| labels && !i.label.is_empty()) {
             let (x, y) = icon.at;
             let colour = if icon.target { TARGET } else { INFO };
             r.text(
@@ -983,7 +995,7 @@ impl SocView {
             return r.pix.data();
         }
 
-        if self.options.theme == Theme::Overview {
+        if matches!(self.options.theme, Theme::Overview | Theme::Threats) {
             let panel = Overview {
                 s,
                 options: &self.options,
@@ -993,6 +1005,12 @@ impl SocView {
                 intel: &self.intel,
                 insight: &self.insight,
             };
+            if self.options.theme == Theme::Threats {
+                panel.draw_wall(r);
+                r.text(35, 875, 12, WALL_FOOTER, MUTED);
+                r.desktop_version_label();
+                return r.pix.data();
+            }
             panel.draw(r);
             r.draw_hour_zones(now);
             return r.pix.data();
@@ -1942,7 +1960,7 @@ fn port_row_layout(room: f32, label: &str, value: &str) -> PortRow {
     }
 }
 
-fn short_name(name: &str) -> String {
+pub(super) fn short_name(name: &str) -> String {
     const PREFIXES: [&str; 12] = [
         "FEDERAL REPUBLIC OF ",
         "PEOPLE'S REPUBLIC OF ",
@@ -2026,6 +2044,7 @@ pub(super) fn top_countries(
     }
 }
 
+const WALL_FOOTER: &str = "GREYNOISE: RECEIVED RECORDS, NOT UNIQUE ATTACKS | RADAR: AGGREGATE SHARES | RANSOMWARE: GROUPS' CLAIMS | OSINT: NON-COMMERCIAL";
 /// Lighter slate for target diamonds, still informational rather than severity.
 const TARGET: [u8; 3] = [170, 192, 216];
 /// Pie marker blues: brighter than the slate text so markers stand out, but never a severity colour.
@@ -3501,6 +3520,30 @@ mod tests {
         );
     }
     #[test]
+    fn threats_shows_the_map_as_a_widget_that_still_answers_clicks() {
+        let state = busy_state();
+        let now = 100_000;
+        let mut view = SocView::new();
+        view.options.motion = Motion::Still;
+        let classic = still_frame(&mut view, &state, now);
+        let brazil = view.country_at(376., 493.).expect("Brazil on the full map");
+        view.options.theme = Theme::Threats;
+        let wall = still_frame(&mut view, &state, now);
+        assert!(wall != classic);
+        // Every widget below the heroes and every point: the widget finds Brazil, and nothing outside it does.
+        let hits: Vec<(f32, f32)> = (290..860)
+            .step_by(6)
+            .flat_map(|y| (0..1440).step_by(6).map(move |x| (x as f32, y as f32)))
+            .filter(|(x, y)| view.country_at(*x, *y) == Some(brazil))
+            .collect();
+        assert!(hits.len() > 50);
+        assert!(hits.iter().all(|(x, _)| *x < 35. + 1380. * 0.6));
+        assert_eq!(view.country_at(1300., 600.), None, "beside the map widget");
+        view.options.theme = Theme::Classic;
+        assert!(still_frame(&mut view, &state, now) == classic);
+    }
+
+    #[test]
     fn overview_shows_its_figures_and_classic_returns_exactly() {
         let state = busy_state();
         let now = 100_000;
@@ -3513,6 +3556,7 @@ mod tests {
             let empty = still_frame(&mut view, &state, now);
             assert_eq!(empty.len(), classic.len());
             assert!(empty != classic);
+            view.insight.cards[0].on = true;
             view.insight.cards[0].state = "WAITING FOR DATA".into();
             view.insight.stats[0].value = "5".into();
             let filled = still_frame(&mut view, &state, now);

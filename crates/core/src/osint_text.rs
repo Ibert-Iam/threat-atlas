@@ -1,6 +1,7 @@
 //! Plain-text pages for each OSINT source, shared by hosts that show them in their own windows (macOS now,
 //! Windows later). Pure: the caller passes the worker's [`View`], the clipboard text and the current time.
 
+use crate::render::widgets::Shape;
 use crate::{
     osint::{self, Source},
     osint_internetdb,
@@ -8,7 +9,7 @@ use crate::{
     osint_ransomware::Summary as RansomSummary,
     osint_spamhaus,
     osint_worker::{is_enabled, View},
-    render::overview::{Insight, Stat, TopCard},
+    render::overview::{Hero, Insight, Stat, TopCard},
     render::soc::{IntelCard, IntelRow},
 };
 
@@ -302,24 +303,42 @@ fn technique_label(id: &str) -> String {
     }
 }
 
-/// Figures for the Overview layout. A source that is off, has no key or has not answered yet says so in its card;
+/// The period text of a card, or the age of its data once that is older than `limit_h` hours: a refused key or a
+/// PC that was offline must not make old figures look current.
+fn period_or_age(period: &str, updated_ms: u64, now_ms: u64, limit_h: u64) -> String {
+    let hours = now_ms.saturating_sub(updated_ms) / 3_600_000;
+    if updated_ms == 0 || hours < limit_h {
+        period.to_string()
+    } else if hours < 48 {
+        format!("OLD DATA, {hours} H AGO")
+    } else {
+        format!("OLD DATA, {} DAYS AGO", hours / 24)
+    }
+}
+
+/// Figures for the Overview and Threats layouts. A source that is off, has no key or has not answered yet says so in its card;
 /// every card names its source and the period its numbers cover.
 pub fn insight(view: &View, enabled: &[String], now_ms: u64) -> Insight {
     let on = |s: Source| is_enabled(enabled, s);
-    let card = |title: &str, credit: String, source: Source, rows: Option<Vec<IntelRow>>| TopCard {
-        title: title.into(),
-        credit,
-        state: if !on(source) {
-            "OFF. TURN ON IN OSINT SETTINGS.".into()
-        } else if note_for(view, source).is_some() {
-            "NO DATA. SEE OSINT SETTINGS.".into()
-        } else if rows.is_none() {
-            "WAITING FOR DATA".into()
-        } else {
-            "NOTHING LISTED".into()
-        },
-        rows: rows.filter(|_| on(source)).unwrap_or_default(),
-    };
+    let card =
+        |title: &str, shape: Shape, credit: String, source: Source, rows: Option<Vec<IntelRow>>| {
+            TopCard {
+                on: on(source),
+                shape,
+                title: title.into(),
+                credit,
+                state: if !on(source) {
+                    "OFF. TURN ON IN OSINT SETTINGS.".into()
+                } else if note_for(view, source).is_some() {
+                    "NO DATA. SEE OSINT SETTINGS.".into()
+                } else if rows.is_none() {
+                    "WAITING FOR DATA".into()
+                } else {
+                    "NOTHING LISTED".into()
+                },
+                rows: rows.filter(|_| on(source)).unwrap_or_default(),
+            }
+        };
     let off = |s: Source| {
         if on(s) {
             "WAITING FOR DATA"
@@ -334,19 +353,26 @@ pub fn insight(view: &View, enabled: &[String], now_ms: u64) -> Insight {
         kev.map_or(0, |k| k.iter().filter(|e| e.kev.date_added >= from).count())
     };
     let month = date_back(now_ms, 30);
-    let exploited = kev.map(|k| {
+    let product = |e: &crate::osint::KevWithEpss| {
+        if e.kev.vendor.eq_ignore_ascii_case(&e.kev.product) {
+            up(&e.kev.vendor)
+        } else {
+            up(format!("{} {}", e.kev.vendor, e.kev.product).trim())
+        }
+    };
+    let kev_age = |period: &str| period_or_age(period, view.kev_updated_ms, now_ms, 48);
+    let exploited: Option<Vec<IntelRow>> = kev.map(|k| {
         let mut recent: Vec<_> = k.iter().filter(|e| e.kev.date_added >= month).collect();
         let score = |e: &crate::osint::KevWithEpss| e.epss.as_ref().map_or(-1., |s| s.epss);
         recent.sort_by(|a, b| score(b).total_cmp(&score(a)));
+        // One row per product, with its highest score.
+        let mut seen = std::collections::BTreeSet::new();
         recent
             .iter()
+            .filter(|e| seen.insert(product(e)))
             .take(5)
             .map(|e| IntelRow {
-                label: if e.kev.vendor.eq_ignore_ascii_case(&e.kev.product) {
-                    up(&e.kev.vendor)
-                } else {
-                    up(format!("{} {}", e.kev.vendor, e.kev.product).trim())
-                },
+                label: product(e),
                 fraction: e.epss.as_ref().map(|s| s.epss as f32),
                 value: e
                     .epss
@@ -356,15 +382,57 @@ pub fn insight(view: &View, enabled: &[String], now_ms: u64) -> Insight {
             .collect()
     });
     let ransom = view.ransom.as_ref().filter(|_| on(Source::RansomwareLive));
+    let ransom_age = |period: &str| period_or_age(period, view.ransom_updated_ms, now_ms, 6);
     let period = ransom.map_or(String::new(), |r| {
-        format!(" | {}", up(&ransom_period(r, now_ms)))
+        format!(" | {}", ransom_age(&up(&ransom_period(r, now_ms))))
     });
+    let fox = view.threatfox.as_ref().filter(|_| on(Source::ThreatFox));
+    let fox_age = period_or_age("24 H", view.threatfox_updated_ms, now_ms, 6);
+    let otx = view.otx.as_ref().filter(|_| on(Source::Otx));
+    let otx_period = match otx {
+        Some(o) if o.partial => format!("{} PULSES, PART OF 24 H", o.pulses),
+        _ => "24 H".into(),
+    };
+    let otx_age = period_or_age(&otx_period, view.otx_updated_ms, now_ms, 6);
+
+    let mut heroes = Vec::new();
+    if let Some(top) = exploited.as_ref().and_then(|rows| rows.first()) {
+        heroes.push(Hero {
+            title: "HIGHEST RISK SOFTWARE".into(),
+            name: top.label.clone(),
+            detail: format!("CISA KEV | {}", kev_age("EPSS: 30-DAY ATTACK CHANCE")),
+            fraction: top.fraction.unwrap_or(0.),
+            figure: top.value.clone(),
+        });
+    }
+    let share = |n: u32, total: u32| n as f32 / total.max(1) as f32;
+    if let Some((r, top)) = ransom.and_then(|r| Some((r, r.by_group.first()?))) {
+        heroes.push(Hero {
+            title: "MOST ACTIVE RANSOMWARE GROUP".into(),
+            name: up(&top.0),
+            detail: format!("{} OF {} CLAIMS{period}", top.1, r.total),
+            fraction: share(top.1, r.total),
+            figure: top.1.to_string(),
+        });
+        if let Some(sector) = r.by_sector.first() {
+            heroes.push(Hero {
+                title: "MOST TARGETED SECTOR".into(),
+                name: up(&sector.0),
+                detail: format!("{} OF {} CLAIMS{period}", sector.1, r.total),
+                fraction: share(sector.1, r.total),
+                figure: sector.1.to_string(),
+            });
+        }
+    }
     let stats = [
         Stat {
             label: "NEW EXPLOITED CVES / 7 D".into(),
             value: kev.map_or("-".into(), |_| added(7).to_string()),
             note: kev.map_or(off(Source::CisaKev).into(), |_| {
-                format!("CISA KEV | {} SINCE YESTERDAY", added(1))
+                format!(
+                    "CISA KEV | {}",
+                    kev_age(&format!("{} SINCE YESTERDAY", added(1)))
+                )
             }),
         },
         Stat {
@@ -372,49 +440,53 @@ pub fn insight(view: &View, enabled: &[String], now_ms: u64) -> Insight {
             value: ransom.map_or("-".into(), |r| r.total.to_string()),
             note: ransom.map_or(off(Source::RansomwareLive).into(), |r| {
                 let period = up(&ransom_period(r, now_ms));
-                r.listed_24h
-                    .map_or(period.clone(), |n| format!("{period} | {n} IN 24 H"))
+                ransom_age(
+                    &r.listed_24h
+                        .map_or(period.clone(), |n| format!("{period} | {n} IN 24 H")),
+                )
             }),
         },
     ];
     Insight {
         stats,
+        heroes,
         cards: [
             card(
                 "EXPLOITED SOFTWARE / RISK",
-                "CISA KEV, FIRST EPSS | 30 DAYS".into(),
+                Shape::Rings,
+                format!("CISA KEV, FIRST EPSS | {}", kev_age("30 DAYS")),
                 Source::CisaKev,
                 exploited,
             ),
             card(
                 "RANSOMWARE GROUPS / CLAIMS",
+                Shape::Tiles,
                 format!("RANSOMWARE.LIVE{period}"),
                 Source::RansomwareLive,
-                ransom.map(|r| bars(&r.by_group, 5)),
+                ransom.map(|r| bars(&r.by_group, 8)),
             ),
             card(
                 "TARGETED SECTORS / CLAIMS",
+                Shape::Bars,
                 format!("RANSOMWARE.LIVE{period}"),
                 Source::RansomwareLive,
-                ransom.map(|r| bars(&r.by_sector, 5)),
+                ransom.map(|r| bars(&r.by_sector, 8)),
             ),
             card(
                 "MALWARE FAMILIES",
-                "ABUSE.CH THREATFOX | 24 H".into(),
+                Shape::Bubbles,
+                format!("ABUSE.CH THREATFOX | {fox_age}"),
                 Source::ThreatFox,
-                view.threatfox.as_ref().map(|t| bars(&t.malware, 5)),
+                fox.map(|t| bars(&t.malware, 6)),
             ),
             card(
                 "ATTACK TECHNIQUES",
-                "ALIENVAULT OTX | 24 H".into(),
+                Shape::Bars,
+                format!("ALIENVAULT OTX | {otx_age}"),
                 Source::Otx,
-                view.otx.as_ref().map(|o| {
-                    let named: Vec<_> = o
-                        .techniques
-                        .iter()
-                        .map(|(id, n)| (technique_label(id), *n))
-                        .collect();
-                    bars(&named, 5)
+                otx.and_then(|o| o.techniques.as_ref()).map(|t| {
+                    let named: Vec<_> = t.iter().map(|(id, n)| (technique_label(id), *n)).collect();
+                    bars(&named, 8)
                 }),
             ),
         ],
@@ -519,7 +591,11 @@ pub fn cards(view: &View, enabled: &[String], now_ms: u64) -> Vec<IntelCard> {
     if let Some(o) = view.otx.as_ref().filter(|_| on(Source::Otx)) {
         let max = o.families.iter().map(|f| f.1).max().unwrap_or(1).max(1) as f32;
         out.push(IntelCard {
-            title: "OTX COMMUNITY PULSES / 24 H".into(),
+            title: if o.partial {
+                "OTX COMMUNITY PULSES / PART OF 24 H".into()
+            } else {
+                "OTX COMMUNITY PULSES / 24 H".into()
+            },
             headline: format!("{} PULSES", o.pulses),
             caption: format!("{} INDICATORS, COMMUNITY REPORTS", o.indicators),
             credit: "NON-COMMERCIAL · ALIENVAULT OTX".into(),
@@ -905,7 +981,8 @@ fn otx(view: &View, now: u64) -> String {
         }
     };
     format!(
-        "Public OTX pulses, last 24 hours: {}\nIndicators in them: {}\nUpdated: {}\n\nMalware families: {}\nTargeted countries: {}\n\nNewest pulses:\n  {}\n\nCommunity reports; quality varies. Indicators are not shown or fetched. Non-commercial use only.",
+        "Public OTX pulses, {}: {}\nIndicators in them: {}\nUpdated: {}\n\nMalware families: {}\nTargeted countries: {}\n\nNewest pulses:\n  {}\n\nCommunity reports; quality varies. Indicators are not shown or fetched. Non-commercial use only.",
+        if o.partial { "part of the last 24 hours" } else { "last 24 hours" },
         o.pulses,
         o.indicators,
         age(view.otx_updated_ms, now),
@@ -1059,10 +1136,13 @@ mod tests {
             }),
         };
         let mut view = View {
-            kev_updated_ms: 1,
+            kev_updated_ms: NOW,
+            ransom_updated_ms: NOW,
+            otx_updated_ms: NOW,
             kev: vec![
                 entry("Old", "2026-11-01", Some(0.99)),
                 entry("Low", "2026-12-31", Some(0.1)),
+                entry("Low", "2026-12-26", Some(0.05)),
                 entry("None", "2026-12-20", None),
                 entry("High", "2026-12-26", Some(0.8)),
                 entry("THING", "2026-12-26", Some(0.999)),
@@ -1076,7 +1156,7 @@ mod tests {
                 ..Default::default()
             }),
             otx: Some(crate::osint_worker::OtxSummary {
-                techniques: vec![("T1059".into(), 4), ("T9999".into(), 1)],
+                techniques: Some(vec![("T1059".into(), 4), ("T9999".into(), 1)]),
                 ..Default::default()
             }),
             ..View::default()
@@ -1090,7 +1170,7 @@ mod tests {
         );
         assert_eq!(shown.cards[0].rows[1].value, "80%");
         assert_eq!(shown.cards[0].rows[3].value, "-");
-        assert_eq!(shown.stats[0].value, "3");
+        assert_eq!(shown.stats[0].value, "4");
         assert!(shown.stats[0].note.contains("1 SINCE YESTERDAY"));
         assert_eq!(shown.cards[1].credit, "RANSOMWARE.LIVE | SINCE 28 DEC");
         assert_eq!(shown.stats[1].note, "SINCE 28 DEC | 7 IN 24 H");
@@ -1100,6 +1180,32 @@ mod tests {
         assert!(cards(&view, &all, NOW)
             .iter()
             .any(|c| c.title == "RANSOMWARE / SINCE 28 DEC"));
+
+        let names: Vec<_> = shown.heroes.iter().map(|h| &h.name[..]).collect();
+        assert_eq!(names, ["THING", "AKIRA"], "the highest item of each source");
+        assert_eq!(
+            (&shown.heroes[1].figure[..], shown.heroes[1].fraction),
+            ("6", 0.06)
+        );
+
+        // Old figures say so, and a cut-off or never collected OTX answer is not presented as complete.
+        let later = insight(&view, &all, NOW + 3 * 86_400_000);
+        for c in [0, 1, 4] {
+            assert!(
+                later.cards[c].credit.ends_with("OLD DATA, 3 DAYS AGO"),
+                "{c}"
+            );
+        }
+        assert_eq!(later.stats[1].note, "OLD DATA, 3 DAYS AGO");
+        view.otx.as_mut().unwrap().partial = true;
+        view.otx.as_mut().unwrap().pulses = 250;
+        let part = insight(&view, &all, NOW);
+        assert_eq!(
+            part.cards[4].credit,
+            "ALIENVAULT OTX | 250 PULSES, PART OF 24 H"
+        );
+        view.otx.as_mut().unwrap().techniques = None;
+        assert_eq!(insight(&view, &all, NOW).cards[4].state, "WAITING FOR DATA");
 
         view.notes.insert("ThreatFox".into(), "no key".into());
         assert!(insight(&view, &all, NOW).cards[3]

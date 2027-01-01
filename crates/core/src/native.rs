@@ -376,7 +376,7 @@ pub unsafe extern "C" fn ta_soc_set_viewer_city(
     };
     session.set_viewer_city(text);
 }
-/// Layout theme: 0 classic (default), 1 dashboard, 2 overview; anything else is classic.
+/// Layout theme: 0 classic (default), 1 dashboard, 2 overview, 3 threats; anything else is classic.
 /// # Safety
 /// `session` must be null or a live pointer from ta_soc_new.
 #[no_mangle]
@@ -385,6 +385,7 @@ pub unsafe extern "C" fn ta_soc_set_theme(session: *mut SocSession, theme: u32) 
         session.view.options.theme = match theme {
             1 => render::soc::Theme::Dashboard,
             2 => render::soc::Theme::Overview,
+            3 => render::soc::Theme::Threats,
             _ => render::soc::Theme::Classic,
         };
     }

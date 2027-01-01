@@ -169,9 +169,13 @@ pub struct OtxSummary {
     pub countries: Vec<(String, u32)>,
     /// Names of the three newest pulses.
     pub newest: Vec<String>,
-    /// MITRE ATT&CK technique ids (without sub-technique) and the number of pulses that name them.
+    /// MITRE ATT&CK technique ids (without sub-technique) and the number of pulses that name them;
+    /// `None` in a summary saved by a version that did not collect them.
     #[serde(default)]
-    pub techniques: Vec<(String, u32)>,
+    pub techniques: Option<Vec<(String, u32)>>,
+    /// More pulses were waiting than one poll reads, so the counts cover only part of the 24 hours.
+    #[serde(default)]
+    pub partial: bool,
 }
 
 /// What is kept per watched domain from the CT log polls.
@@ -748,6 +752,7 @@ fn poll_otx(key: &str, since_ms: u64) -> Result<OtxSummary, (OtxError, Option<u6
     );
     let mut path = osint_otx::first_page_path(since_ms);
     let mut pulses = Vec::new();
+    let mut partial = true;
     for _ in 0..osint_otx::MAX_PAGES {
         let reply = fetch_public(osint_otx::HOST, &path, &headers, osint_otx::MAX_BODY_BYTES)
             .ok_or((OtxError::Api("no connection".into()), None))?;
@@ -761,7 +766,10 @@ fn poll_otx(key: &str, since_ms: u64) -> Result<OtxSummary, (OtxError, Option<u6
         pulses.extend(page.pulses);
         match page.next {
             Some(next) => path = next,
-            None => break,
+            None => {
+                partial = false;
+                break;
+            }
         }
     }
     let mut countries: BTreeMap<&str, u32> = BTreeMap::new();
@@ -782,7 +790,8 @@ fn poll_otx(key: &str, since_ms: u64) -> Result<OtxSummary, (OtxError, Option<u6
         families: osint_otx::top_malware_families(&pulses, 8),
         countries,
         newest: pulses.iter().take(3).map(|p| p.name.clone()).collect(),
-        techniques: osint_otx::top_techniques(&pulses, 8),
+        techniques: Some(osint_otx::top_techniques(&pulses, 8)),
+        partial,
     })
 }
 

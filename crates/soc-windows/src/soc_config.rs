@@ -50,14 +50,16 @@ pub enum Theme {
     Classic,
     Dashboard,
     Overview,
+    Threats,
 }
 impl Theme {
-    /// The next layout for the L key: Classic, Dashboard, Overview, Classic.
+    /// The next layout for the L key: Classic, Dashboard, Overview, Threats, Classic.
     pub fn next(self) -> Self {
         match self {
             Theme::Classic => Theme::Dashboard,
             Theme::Dashboard => Theme::Overview,
-            Theme::Overview => Theme::Classic,
+            Theme::Overview => Theme::Threats,
+            Theme::Threats => Theme::Classic,
         }
     }
     pub fn is_classic(&self) -> bool {
@@ -548,7 +550,8 @@ mod tests {
             ..Settings::default()
         };
         assert_eq!(overview.theme, Theme::Overview);
-        assert_eq!(overview.theme.next(), Theme::Classic);
+        assert_eq!(overview.theme.next(), Theme::Threats);
+        assert_eq!(overview.theme.next().next(), Theme::Classic);
         overview.save(&path).unwrap();
         assert!(fs::read_to_string(&path)
             .unwrap()
