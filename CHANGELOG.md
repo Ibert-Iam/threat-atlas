@@ -11,6 +11,7 @@ AtlasSOC Desktop:
 - Windows: nothing is drawn while every AtlasSOC window is minimized. The feed keeps running.
 - Also in the screensaver: provider keys are checked by one shared rule before they are saved and before any request: at least 16 printable
   characters, no spaces or line breaks.
+- Globe view: the text above the globes no longer runs into the arcs.
 
 ## Screensaver 0.10.0 — 1 January 2027
 

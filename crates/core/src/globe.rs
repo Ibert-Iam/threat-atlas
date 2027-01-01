@@ -10,8 +10,11 @@ use super::*;
 
 /// Narrowest globe frame (the same logical height as every SOC frame); wider windows get a wider frame.
 pub const FRAME_W: u32 = 1440;
-/// Top edge of both globes. The header text ends at y 118 and the globe labels sit 24 px above this edge.
-const GLOBE_TOP: f32 = 150.;
+/// Top edge of both globes: low enough that the highest arc over the largest globe stays under the header text, which
+/// ends at y 118.
+const GLOBE_TOP: f32 = 170.;
+/// Largest front radius; the globe ends above the hour row at the bottom.
+const MAX_RADIUS: f32 = 330.;
 const RASTER_W: usize = 1440;
 const RASTER_H: usize = 720;
 /// Tilt of the front globe; the far side uses the opposite tilt so the two show exactly opposite hemispheres.
@@ -34,6 +37,16 @@ struct Layout {
     col_x: i32,
 }
 
+/// Highest point of an arc above the surface, in earth radii.
+const MAX_LIFT: f64 = 0.14;
+/// Height of the 12 px labels above the globes, with room for a line, a travelling dot and some air.
+const LABEL_H: f32 = 20.;
+
+/// Top of the label above a globe: clear of the highest arc that can pass there.
+fn label_y((_, cy, radius): (f32, f32, f32)) -> i32 {
+    (cy - radius * (1. + MAX_LIFT as f32) - LABEL_H) as i32
+}
+
 impl Layout {
     fn for_width(w: u32) -> Self {
         let w = w.max(FRAME_W) as f32;
@@ -42,7 +55,7 @@ impl Layout {
         // Front radius 1, far radius 0.55, and a gap of 0.7 between them (all in front radii).
         let units = 2. + 0.7 + 1.1;
         let avail = col_x - 40. - 20.;
-        let rf = (avail / units).min(340.);
+        let rf = (avail / units).min(MAX_RADIUS);
         let (rr, gap) = (rf * 0.55, rf * 0.7);
         let used = rf * units;
         let x0 = 40. + (avail - used).max(0.) / 2.;
@@ -526,25 +539,16 @@ impl GlobeView {
         let (utc, local) = crate::clock::labels(now);
         r.text(35, 24, 18, &utc, pal.clock);
         r.text(35, 50, 18, &local, pal.clock);
-        r.text(
-            35,
-            84,
-            13,
-            &format!("GREYNOISE {} | GLOBE PREVIEW", s.status),
-            INFO,
-        );
-        r.text(
-            35,
-            106,
-            11,
-            "RECEIVED OBSERVATIONS, NOT CONFIRMED ATTACKS",
-            MUTED,
-        );
+        let source = format!("GREYNOISE {} | GLOBE PREVIEW", s.status);
+        r.text(35, 84, 13, &source, INFO);
+        let notice = "RECEIVED OBSERVATIONS, NOT CONFIRMED ATTACKS";
+        r.text(35, 106, 11, notice, MUTED);
+        let header_w = r.text_width(13, &source).max(r.text_width(11, notice));
         // Centred over the far-side globe.
         let far_w = r.text_width(12, "FAR SIDE");
         r.text(
             far_c.0 as i32 - far_w / 2,
-            (far_c.1 - far_c.2) as i32 - 22,
+            label_y(far_c),
             12,
             "FAR SIDE",
             pal.muted,
@@ -554,11 +558,11 @@ impl GlobeView {
             centre.abs(),
             if centre < 0. { "W" } else { "E" }
         );
-        // Centred over the front globe.
+        // Centred over the front globe, or beside the header text where that reaches in from the left.
         let label_w = r.text_width(12, &front_label);
         r.text(
-            front_c.0 as i32 - label_w / 2,
-            (front_c.1 - front_c.2) as i32 - 24,
+            (front_c.0 as i32 - label_w / 2).max(35 + header_w + 24),
+            label_y(front_c),
             12,
             &front_label,
             pal.muted,
@@ -721,7 +725,7 @@ fn great_circle(a: (f64, f64), b: (f64, f64), t: f64) -> (f64, f64, f64) {
     (
         lon,
         lat,
-        0.14 * (angle / std::f64::consts::PI) * (t * std::f64::consts::PI).sin(),
+        MAX_LIFT * (angle / std::f64::consts::PI) * (t * std::f64::consts::PI).sin(),
     )
 }
 
@@ -872,10 +876,16 @@ mod tests {
                 f.1 + f.2 <= 830. && r.1 - r.2 >= 100.,
                 "w {w}: inside the height"
             );
-            assert!(
-                f.1 - f.2 - 24. >= 120. && r.1 - r.2 - 22. >= 120.,
-                "w {w}: globe labels clear of the header text"
-            );
+            // The highest possible arc is a circle around the globe; no text above a globe may touch it.
+            for (cx, cy, radius) in [f, r] {
+                let reach = radius * (1. + MAX_LIFT as f32) + 4.;
+                let label = label_y((cx, cy, radius)) as f32;
+                assert!(label >= 76. && label + 12. <= cy - reach, "w {w}: label");
+                // Header: 44 characters of 11 px text from x 35, down to y 118.
+                let dx = (cx - 375.).max(0.);
+                let top = cy - (reach * reach - dx * dx).max(0.).sqrt();
+                assert!(top >= 118. || dx >= reach, "w {w}: arcs reach {top}");
+            }
         }
     }
 
