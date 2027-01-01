@@ -2,12 +2,12 @@
 # frozen_string_literal: true
 
 cask "threat-atlas" do
-  version "0.8.1"
-  sha256 "ab97a48619c58c4771ed32e6d9a788448769b1f421248228e386a8b2e42fb385"
+  version "0.10.0"
+  sha256 "212e1829c8751148e64f4bf9c7279d8bc8dfb913bce5812788a6207d8b52fd72"
 
   url "https://github.com/Ibert-Iam/threat-atlas/releases/download/v#{version}/ThreatAtlas-macOS-signed.zip"
   name "Threat Atlas SOC screensaver"
-  desc "SOC-style live world map screensaver of GreyNoise attack observations"
+  desc "SOC-style world-map screensaver of received GreyNoise observations"
   homepage "https://ibert.se/"
 
   livecheck do
