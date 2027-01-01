@@ -1430,7 +1430,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                         if (n - KEY_BASE_ID) % 2 == 1 {
                             crate::soc_radar::osint_keys::delete(account);
                         } else if let Some(key) = crate::soc_radar::osint_keys::prompt(display.window.hwnd() as HWND, label, account) {
-                            if key.len() < 16 || !key.bytes().all(|b| b.is_ascii_graphic()) || !crate::soc_radar::osint_keys::write(account, &key) {
+                            if !threat_atlas_core::osint::valid_key(&key) || !crate::soc_radar::osint_keys::write(account, &key) {
                                 info_box(&display.window, "Threat Atlas SOC", "That key could not be saved. Nothing was sent anywhere.");
                             }
                         }

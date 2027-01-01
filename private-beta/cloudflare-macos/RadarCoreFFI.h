@@ -48,6 +48,8 @@ void ta_globe_drop(void *session);
 void *ta_osint_start(const char *directory, const char *enabled_json);
 void ta_osint_set_enabled(void *handle, const char *enabled_json);
 void ta_osint_refresh(void *handle);
+// 1 = can be a provider key (16 to 512 printable ASCII characters, no spaces). Ask before saving one.
+int32_t ta_osint_key_ok(const uint8_t *key, size_t len);
 int32_t ta_osint_set_key(void *handle, const char *source_id, const char *key);
 // 0 = queued, -1 = refused (not a public address, source off, bad input). Ask the user first.
 int32_t ta_osint_lookup(void *handle, const char *ip);
