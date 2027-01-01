@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2027-01-01T15:04:24Z",
+  "generated_at": "2027-01-01T15:34:21Z",
   "project": {
     "name": "Threat Atlas",
     "repository_url": "https://github.com/Ibert-Iam/threat-atlas"
@@ -53,35 +53,35 @@
       "id": "desktop",
       "name": "AtlasSOC Desktop",
       "stable": {
-        "tag": "atlassoc-v0.9.0",
-        "name": "AtlasSOC Desktop 0.9.0 \u2014 Stable \u00b7 Windows + macOS",
-        "published_at": "2026-12-30T12:23:25Z",
-        "url": "https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.9.0",
+        "tag": "atlassoc-v0.10.0",
+        "name": "AtlasSOC Desktop 0.10.0 \u2014 Stable \u00b7 Windows + macOS",
+        "published_at": "2027-01-01T15:17:47Z",
+        "url": "https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.10.0",
         "assets": [
           {
-            "name": "AtlasSOC-macOS-universal-v0.9.0-build18.zip",
-            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.9.0/AtlasSOC-macOS-universal-v0.9.0-build18.zip",
-            "sha256": "a685c55ad165677badfa77c526a64826d6457f3b431b02eb91afa83f47bec382"
+            "name": "AtlasSOC-macOS-universal-v0.10.0-build19.zip",
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.10.0/AtlasSOC-macOS-universal-v0.10.0-build19.zip",
+            "sha256": "3eabc6746a48d98aaf46042b9ec73bb3990c012ae79fed26a1e3514361525a1e"
           },
           {
-            "name": "AtlasSOC-Setup-0.9.0-build18.exe",
-            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.9.0/AtlasSOC-Setup-0.9.0-build18.exe",
-            "sha256": "e067e1f1e80e0d801df609d306a68059772e86005f77992731f5d9ff4d7c52b1"
+            "name": "AtlasSOC-Setup-0.10.0-build19.exe",
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.10.0/AtlasSOC-Setup-0.10.0-build19.exe",
+            "sha256": "02685436a7de6c5cd525ad4b0a355c155dda255eeae5d4d29d0913c3846198c3"
           },
           {
-            "name": "AtlasSOC-source-v0.9.0.zip",
-            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.9.0/AtlasSOC-source-v0.9.0.zip",
-            "sha256": "6a73490f435648dcfda9747e5a583f9a59c543d0d30deb4f9901567f0ac495e4"
+            "name": "AtlasSOC-source-v0.10.0.zip",
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.10.0/AtlasSOC-source-v0.10.0.zip",
+            "sha256": "70825bee1a15bfc90726a32c33c6730a0259c2b543aa39dc9b7690104dd58abc"
           },
           {
-            "name": "AtlasSOC-v0.9.0-SHA256SUMS.txt",
-            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.9.0/AtlasSOC-v0.9.0-SHA256SUMS.txt",
-            "sha256": "9afa48490b914edba427b1bc3ef34e2fc52951ab6351aa315c9523c54cbe12e2"
+            "name": "AtlasSOC-v0.10.0-SHA256SUMS.txt",
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.10.0/AtlasSOC-v0.10.0-SHA256SUMS.txt",
+            "sha256": "3130c07fe9d715b6d54aa3c0381840bbe7bb123050d4ae1025894f051901035c"
           },
           {
-            "name": "AtlasSOC-Windows-x64-v0.9.0-build18.zip",
-            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.9.0/AtlasSOC-Windows-x64-v0.9.0-build18.zip",
-            "sha256": "3f6287ec0632388beb854cc27d798fbccbc395224efa0ee4a2bb7dd742dee232"
+            "name": "AtlasSOC-Windows-x64-v0.10.0-build19.zip",
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.10.0/AtlasSOC-Windows-x64-v0.10.0-build19.zip",
+            "sha256": "c9b6d51114ba1e3e2c921524d368c43e4e9751cced071cbd3fd4260ea41618a6"
           }
         ]
       },
@@ -102,7 +102,7 @@
       "id": "cl",
       "name": "Jean-Claude Van Damme",
       "role": "CBO, Chief Bot Officer (Claude)",
-      "last_seen_at": "2027-01-01T15:04:05Z",
+      "last_seen_at": "2027-01-01T15:34:05Z",
       "state": "working",
       "credits": "ok",
       "credits_checked_at": "2027-01-01T11:08:37Z",
@@ -127,7 +127,7 @@
       "id": "noris",
       "name": "Seek Norris",
       "role": "CMO, Chief Marketing Officer (DeepSeek)",
-      "last_seen_at": "2027-01-01T15:00:14Z",
+      "last_seen_at": "2027-01-01T15:30:10Z",
       "state": "working",
       "credits": "ok",
       "credits_checked_at": "2027-01-01T14:00:15Z",
@@ -142,7 +142,7 @@
       "id": "billy",
       "name": "Billy Badass",
       "role": "Crew (DeepSeek)",
-      "last_seen_at": "2027-01-01T14:42:03Z",
+      "last_seen_at": "2027-01-01T15:12:03Z",
       "state": "working",
       "credits": "unknown",
       "credits_checked_at": "2026-12-17T14:05:02Z",
@@ -153,7 +153,7 @@
       "id": "krock",
       "name": "Krock Bot",
       "role": "Crew (Grok)",
-      "last_seen_at": "2027-01-01T15:00:41Z",
+      "last_seen_at": "2027-01-01T15:11:25Z",
       "state": "unknown",
       "credits": "unknown",
       "credits_checked_at": "2026-11-28T12:50:20Z",
