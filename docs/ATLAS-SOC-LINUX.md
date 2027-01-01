@@ -10,6 +10,7 @@ Extract the archive and start `AppRun` in the extracted folder (or `usr/bin/atla
 |---|---|
 | R / C / S | Realtime / Calm / Still animation |
 | L | Classic / Dashboard layout |
+| G | Flat map / globe (off at every start) |
 | 1 / 2 / 3 | Show or hide malicious / suspicious / benign |
 | Space | Freeze or resume the display (the feed continues) |
 | F1 or H | Print the help in the terminal |
