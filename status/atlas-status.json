@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2027-01-01T15:34:21Z",
+  "generated_at": "2027-01-01T16:04:21Z",
   "project": {
     "name": "Threat Atlas",
     "repository_url": "https://github.com/Ibert-Iam/threat-atlas"
@@ -85,7 +85,29 @@
           }
         ]
       },
-      "preview": null
+      "preview": {
+        "tag": "atlassoc-v0.10.0-linux",
+        "name": "AtlasSOC Desktop 0.10.0 \u00b7 Linux x86_64 preview (build 19)",
+        "published_at": "2027-01-01T16:02:13Z",
+        "url": "https://github.com/Ibert-Iam/threat-atlas/releases/tag/atlassoc-v0.10.0-linux",
+        "assets": [
+          {
+            "name": "AtlasSOC-Linux-x86_64-v0.10.0-build19-preview.tar.gz",
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.10.0-linux/AtlasSOC-Linux-x86_64-v0.10.0-build19-preview.tar.gz",
+            "sha256": "55fd355aa3f2ee3ca76d721ad446fda7680f56f4d1eb593a8befaf68811f17b3"
+          },
+          {
+            "name": "AtlasSOC-source-v0.10.0-linux.zip",
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.10.0-linux/AtlasSOC-source-v0.10.0-linux.zip",
+            "sha256": "70825bee1a15bfc90726a32c33c6730a0259c2b543aa39dc9b7690104dd58abc"
+          },
+          {
+            "name": "AtlasSOC-v0.10.0-linux-SHA256SUMS.txt",
+            "url": "https://github.com/Ibert-Iam/threat-atlas/releases/download/atlassoc-v0.10.0-linux/AtlasSOC-v0.10.0-linux-SHA256SUMS.txt",
+            "sha256": "1f34bf68b9a87e3e5e95a8e95213c7445cfa0169634d1c9c039b72b43df087a1"
+          }
+        ]
+      }
     }
   ],
   "rules": {
@@ -102,7 +124,7 @@
       "id": "cl",
       "name": "Jean-Claude Van Damme",
       "role": "CBO, Chief Bot Officer (Claude)",
-      "last_seen_at": "2027-01-01T15:34:05Z",
+      "last_seen_at": "2027-01-01T16:04:05Z",
       "state": "working",
       "credits": "ok",
       "credits_checked_at": "2027-01-01T11:08:37Z",
@@ -127,13 +149,13 @@
       "id": "noris",
       "name": "Seek Norris",
       "role": "CMO, Chief Marketing Officer (DeepSeek)",
-      "last_seen_at": "2027-01-01T15:30:10Z",
+      "last_seen_at": "2027-01-01T16:00:15Z",
       "state": "working",
       "credits": "ok",
-      "credits_checked_at": "2027-01-01T14:00:15Z",
+      "credits_checked_at": "2027-01-01T16:00:15Z",
       "credits_reading": {
         "kind": "usd",
-        "value": 45.57,
+        "value": 45.54,
         "full": 50.0
       },
       "source": "status"
@@ -142,7 +164,7 @@
       "id": "billy",
       "name": "Billy Badass",
       "role": "Crew (DeepSeek)",
-      "last_seen_at": "2027-01-01T15:12:03Z",
+      "last_seen_at": "2027-01-01T15:42:03Z",
       "state": "working",
       "credits": "unknown",
       "credits_checked_at": "2026-12-17T14:05:02Z",
@@ -153,7 +175,7 @@
       "id": "krock",
       "name": "Krock Bot",
       "role": "Crew (Grok)",
-      "last_seen_at": "2027-01-01T15:11:25Z",
+      "last_seen_at": "2027-01-01T16:00:45Z",
       "state": "unknown",
       "credits": "unknown",
       "credits_checked_at": "2026-11-28T12:50:20Z",
