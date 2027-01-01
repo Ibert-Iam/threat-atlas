@@ -177,6 +177,48 @@ impl Settings {
     pub fn wants_screen_on(&self, minimized: impl IntoIterator<Item = bool>) -> bool {
         self.keep_screen_on && minimized.into_iter().any(|hidden| !hidden)
     }
+    /// Wake while every SOC window is minimized. Bounded, so a stale frame time cannot busy-spin,
+    /// and a missed restore still draws within this wait.
+    pub const MINIMIZED_IDLE: Duration = Duration::from_millis(500);
+    /// True only when there is at least one window and every window is minimized.
+    pub fn all_minimized(minimized: impl IntoIterator<Item = bool>) -> bool {
+        let mut seen = false;
+        for hidden in minimized {
+            seen = true;
+            if !hidden {
+                return false;
+            }
+        }
+        seen
+    }
+    /// Next wake. Minimized waits are always after `now`. A visible window keeps the frame clock,
+    /// which may already be due.
+    pub fn presentation_deadline(
+        all_minimized: bool,
+        now: Instant,
+        last_frame: Instant,
+        frame: Duration,
+    ) -> Instant {
+        if all_minimized {
+            now + Self::MINIMIZED_IDLE
+        } else {
+            last_frame + frame
+        }
+    }
+    /// `(draw a new frame, copy it to the windows)`. Nothing is drawn or copied while every window
+    /// is minimized. Pause keeps the last frame. The first frame is drawn even if pause is already on.
+    pub fn presentation(
+        all_minimized: bool,
+        paused: bool,
+        has_frame: bool,
+        elapsed: Duration,
+        frame: Duration,
+    ) -> (bool, bool) {
+        if all_minimized || elapsed < frame {
+            return (false, false);
+        }
+        (!paused || !has_frame, true)
+    }
     pub fn validate(&self) -> bool {
         self.schema_version == 1
             && (640..=3840).contains(&self.width)
@@ -432,6 +474,40 @@ mod tests {
         assert!(settings.wants_screen_on([true, false]));
         assert!(!settings.wants_screen_on([true, true]));
         assert!(!settings.wants_screen_on([]));
+        assert!(!Settings::all_minimized(std::iter::empty()));
+        assert!(!Settings::all_minimized([false]));
+        assert!(!Settings::all_minimized([true, false]));
+        assert!(Settings::all_minimized([true, true]));
+        let frame = Duration::from_millis(100);
+        let now = Instant::now();
+        let stale = now - Duration::from_secs(30);
+        let idle = Settings::presentation_deadline(true, now, stale, frame);
+        assert_eq!(idle, now + Settings::MINIMIZED_IDLE);
+        assert!(idle > now);
+        assert_eq!(
+            Settings::presentation_deadline(false, now, stale, frame),
+            stale + frame
+        );
+        assert_eq!(
+            Settings::presentation(true, false, true, frame, frame),
+            (false, false)
+        );
+        assert_eq!(
+            Settings::presentation(false, false, true, frame, frame),
+            (true, true)
+        );
+        assert_eq!(
+            Settings::presentation(false, false, false, frame - Duration::from_millis(1), frame),
+            (false, false)
+        );
+        assert_eq!(
+            Settings::presentation(false, true, true, frame, frame),
+            (false, true)
+        );
+        assert_eq!(
+            Settings::presentation(false, true, false, frame, frame),
+            (true, true)
+        );
         let text = serde_json::to_string(&settings).unwrap();
         assert!(
             serde_json::from_str::<Settings>(&text)
