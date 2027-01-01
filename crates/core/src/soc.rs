@@ -939,7 +939,7 @@ impl SocView {
             let mut background = Paint::default();
             background.set_color_rgba8(5, 14, 21, 235);
             r.pix.fill_rect(
-                Rect::from_xywh(35., 230., 760., 48.).unwrap(),
+                Rect::from_xywh(35., 230., 590., 48.).unwrap(),
                 &background,
                 Transform::identity(),
                 None,

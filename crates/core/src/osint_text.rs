@@ -112,7 +112,17 @@ pub fn status(source: Source, view: &View, now_ms: u64) -> String {
             view.kev_updated_ms,
             format!("{} known-exploited vulnerabilities", view.kev.len()),
         ),
-        Source::TorRelays => tor_relays(view, now_ms),
+        Source::TorRelays => {
+            let (checked, total) = view
+                .tor_relays
+                .as_ref()
+                .map_or((0, 0), |s| (s.checked_ms, s.total));
+            let line = waiting(checked, format!("{total} exit relays"));
+            match note_for(view, source).filter(|_| checked != 0) {
+                Some(note) => format!("{line}. Last problem: {note}"),
+                None => line,
+            }
+        }
         Source::TorExit => waiting(
             view.tor_updated_ms,
             format!("{} exit nodes", view.tor_count),
@@ -219,10 +229,8 @@ pub fn what(source: Source) -> &'static str {
 
 fn tor_relays(view: &View, now: u64) -> String {
     match &view.tor_relays {
-        None => match view.notes.get("Tor relays") {
-            Some(n) => format!("Tor exit relays: no data. {n}"),
-            None => "Tor exit relays: waiting for first download".into(),
-        },
+        None if view.notes.contains_key("Tor relays") => "Tor exit relays: no data".into(),
+        None => "Tor exit relays: waiting for first download".into(),
         Some(s) => format!("Tor exit relays: {} / {} unknown country\nSource published: {} ({})\nLast successful check: {}\nPrimary relay country is approximate, not an exit-IP position. Tor membership is not evidence of an attack. Source: Tor Project Onionoo.", s.total, s.unknown, s.published_utc(), if s.stale(now) { "stale" } else { "recent" }, age(s.checked_ms,now)),
     }
 }

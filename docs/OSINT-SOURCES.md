@@ -64,12 +64,14 @@ fingerprints are persisted by this overlay. Missing country is counted as unknow
 codes without a bundled anchor are included in the legend's unmapped count, with no invented
 position. Hovering a country in the Windows host adds its relay count and source date.
 
+The screensaver does not use this source and never contacts Onionoo.
+
 The legend names Tor exit relays, country approximation and Tor Project Onionoo. Source
 publication and last successful HTTP check are shown separately in UTC. Metadata older than
 six hours (or ahead of the local clock) is stale and dimmed. A refresh error keeps the previous
 snapshot with an error indication, including after restart. A 304 updates the check time only;
 it cannot make old source evidence current. The worker accepts protocol major 8, limits the
-response to 4 MiB / 20,000 relay objects, rejects partial responses and preserves prior data
+response to 4 MiB / 20,000 relay objects, rejects partial responses and answers with fewer than 100 exit relays, and preserves prior data
 on invalid JSON, protocol, transport or size failures. Conditional validators and hourly rate
 limits survive restart. The renderer does not add Tor markers to threat counts or arcs.
 

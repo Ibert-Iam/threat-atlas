@@ -786,6 +786,13 @@ fn poll_tor_relays(
                 remember(gates, source, &fetched);
                 Ok(())
             }
+            // Another of the provider's servers, one publication behind: keep the newer data.
+            Ok(older) if !older.stale(now) => {
+                if let Some(snapshot) = cache.tor_relays.as_mut() {
+                    snapshot.checked_ms = now;
+                }
+                Ok(())
+            }
             Ok(_) => Err(("source publication time went backwards".to_owned(), None)),
             Err(error) => Err((error.to_owned(), None)),
         },
@@ -817,7 +824,9 @@ fn poll_tor_relays(
         Err((error, retry)) => {
             notes.insert("Tor relays".into(), format!("Tor relays: {error}"));
             match retry {
-                Some(seconds) => gate(gates, source).retry_after(now, seconds),
+                // Never sooner than the hourly limit, and never off for good.
+                Some(seconds) => gate(gates, source)
+                    .retry_after(now, seconds.clamp(tor::INTERVAL_MS / 1000, 24 * 3600)),
                 None => gate(gates, source).failure(now, tor::INTERVAL_MS),
             }
         }
@@ -1673,15 +1682,50 @@ mod tests {
     #[test]
     fn relay_metadata_preserves_cache_on_errors_and_304_does_not_refresh_source() {
         thread_local! { static ANSWER: std::cell::Cell<u8> = const { std::cell::Cell::new(0) }; }
+        fn answer(published: &str, relays: usize) -> Vec<u8> {
+            let relays: Vec<_> = (0..relays)
+                .map(|i| serde_json::json!({"fingerprint": format!("{i:040X}"), "running": true, "flags": ["Exit"], "country": "de"}))
+                .collect();
+            serde_json::to_vec(&serde_json::json!({"version": "8.3", "relays_published": published, "relays": relays})).unwrap()
+        }
         fn fetch(host: &str, path: &str, headers: &str, max: usize) -> Option<Reply> {
             assert_eq!(host, crate::tor_relays::HOST);
             assert_eq!(path, crate::tor_relays::PATH);
             assert_eq!(max, crate::tor_relays::MAX_BYTES);
             match ANSWER.with(|a| a.get()) {
-                0 => Some(Reply { status: 200, last_modified: Some("Thu, 01 Jan 2026 00:00:00 GMT".into()), body: br#"{"version":"8.3","relays_published":"2026-01-01 00:00:00","relays":[{"fingerprint":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","running":true,"flags":["Exit"],"country":"de"}]}"#.to_vec(), ..Default::default() }),
-                1 => { assert!(headers.contains("If-Modified-Since:")); Some(Reply { status: 304, ..Default::default() }) },
-                2 => Some(Reply { status: 200, body: b"{".to_vec(), ..Default::default() }),
-                3 => Some(Reply { status: 200, body: vec![b' '; crate::tor_relays::MAX_BYTES + 1], ..Default::default() }),
+                0 => Some(Reply {
+                    status: 200,
+                    last_modified: Some("Thu, 01 Jan 2026 00:00:00 GMT".into()),
+                    body: answer("2026-01-01 00:00:00", 120),
+                    ..Default::default()
+                }),
+                1 => {
+                    assert!(headers.contains("If-Modified-Since:"));
+                    Some(Reply {
+                        status: 304,
+                        ..Default::default()
+                    })
+                }
+                2 => Some(Reply {
+                    status: 200,
+                    body: b"{".to_vec(),
+                    ..Default::default()
+                }),
+                3 => Some(Reply {
+                    status: 200,
+                    body: vec![b' '; crate::tor_relays::MAX_BYTES + 1],
+                    ..Default::default()
+                }),
+                4 => Some(Reply {
+                    status: 200,
+                    body: answer("2026-01-01 00:00:00", 0),
+                    ..Default::default()
+                }),
+                6 => Some(Reply {
+                    status: 200,
+                    body: answer("2025-12-31 23:00:00", 120),
+                    ..Default::default()
+                }),
                 _ => None,
             }
         }
@@ -1697,7 +1741,7 @@ mod tests {
         let mut notes = BTreeMap::new();
         poll_tor_relays(&mut cache, &mut gates, &mut notes, || now);
         let first = cache.tor_relays.clone().unwrap();
-        assert_eq!(first.by_country["DE"], 1);
+        assert_eq!(first.by_country["DE"], 120);
         assert!(!gate(&mut gates, Source::TorRelays).due(now + 1));
         ANSWER.with(|a| a.set(1));
         poll_tor_relays(&mut cache, &mut gates, &mut notes, || now + 60_000);
@@ -1705,7 +1749,7 @@ mod tests {
         assert_eq!(checked.published_ms, first.published_ms);
         assert_eq!(checked.received_ms, first.received_ms);
         assert_eq!(checked.checked_ms, now + 60_000);
-        for answer in 2..=4 {
+        for answer in 2..=5 {
             ANSWER.with(|a| a.set(answer));
             poll_tor_relays(&mut cache, &mut gates, &mut notes, || now + 120_000);
             assert_eq!(cache.tor_relays.as_ref(), Some(&checked));
@@ -1714,6 +1758,16 @@ mod tests {
             assert_eq!(cache.tor_updated_ms, 12);
         }
         let persisted = serde_json::to_vec(&cache).unwrap();
+        ANSWER.with(|a| a.set(6));
+        poll_tor_relays(&mut cache, &mut gates, &mut notes, || now + 180_000);
+        let kept = cache.tor_relays.as_ref().unwrap();
+        assert_eq!(
+            kept.published_ms, first.published_ms,
+            "the newer data stays"
+        );
+        assert_eq!(kept.checked_ms, now + 180_000);
+        assert!(!notes.contains_key("Tor relays"), "and it is no error");
+        cache = serde_json::from_slice(&persisted).unwrap();
         let restored: Cache = serde_json::from_slice(&persisted).unwrap();
         assert_eq!(restored.tor_relays, cache.tor_relays);
         assert_eq!(restored.tor_relays_error, cache.tor_relays_error);

@@ -130,9 +130,11 @@ fn viewer_city(value: Option<&serde_json::Value>) -> String {
     trimmed.to_owned()
 }
 
+/// Sources the saver may use. It does not draw the Tor relay map layer, so it must not download for it.
 fn known_id(id: &str) -> bool {
     osint::SOURCES
         .iter()
+        .filter(|s| **s != osint::Source::TorRelays)
         .any(|s| osint::source_spec(*s).id == id)
 }
 
@@ -285,7 +287,7 @@ mod tests {
     fn reads_sources_and_domains_and_ignores_the_rest() {
         let s = SaverSettings::parse(
             br#"{"schema_version":1,"width":1280,"fps":10,"future_field":{"x":1},
-                 "enabled_sources":["cisa-kev","made-up","cisa-kev","first-epss"],
+                 "enabled_sources":["cisa-kev","made-up","tor-relays","cisa-kev","first-epss"],
                  "watch_domains":["example.org",""]}"#,
         );
         assert_eq!(s.enabled_sources, vec!["cisa-kev", "first-epss"]);

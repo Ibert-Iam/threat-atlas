@@ -10,6 +10,10 @@ pub const SOURCE: &str = "https://metrics.torproject.org/onionoo.html";
 pub const MAX_BYTES: usize = 4 * 1024 * 1024;
 pub const INTERVAL_MS: u64 = 60 * 60 * 1000;
 pub const STALE_MS: u64 = 6 * INTERVAL_MS;
+/// A publication time this far ahead is a wrong local clock, not a bad answer: kept, and shown as stale.
+const MAX_AHEAD_MS: u64 = 24 * INTERVAL_MS;
+/// The network has had over a thousand exit relays for years; far fewer means a broken answer.
+const MIN_RELAYS: u32 = 100;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
@@ -60,7 +64,18 @@ struct Relay {
     country: Option<String>,
 }
 
+/// A downloaded answer. One with implausibly few exit relays is an error, so that it never replaces good data.
 pub fn parse(bytes: &[u8], now: u64) -> Result<Snapshot, &'static str> {
+    read(bytes, now).and_then(|s| {
+        if s.total < MIN_RELAYS {
+            Err("implausibly few exit relays")
+        } else {
+            Ok(s)
+        }
+    })
+}
+
+fn read(bytes: &[u8], now: u64) -> Result<Snapshot, &'static str> {
     if bytes.len() > MAX_BYTES {
         return Err("response too large");
     }
@@ -79,7 +94,7 @@ pub fn parse(bytes: &[u8], now: u64) -> Result<Snapshot, &'static str> {
         .ok()
         .and_then(|d| d.to_zoned_datetime(jiff::tz::TimeZone::UTC).ok())
         .and_then(|d| u64::try_from(d.timestamp().as_millisecond()).ok())
-        .filter(|t| *t > 0 && *t <= now)
+        .filter(|t| *t > 0 && *t <= now.saturating_add(MAX_AHEAD_MS))
         .ok_or("invalid source publication time")?;
     let mut out = Snapshot {
         published_ms: published,
@@ -114,7 +129,7 @@ pub fn parse(bytes: &[u8], now: u64) -> Result<Snapshot, &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    pub(super) fn fixture() -> Vec<u8> {
+    fn fixture() -> Vec<u8> {
         serde_json::to_vec(&serde_json::json!({"version":"8.3","relays_published":"2026-01-01 00:00:00","relays":[
             {"fingerprint":"A".repeat(40),"running":true,"flags":["Exit"],"country":"de","exit_addresses":["1.1.1.1","8.8.8.8"]},
             {"fingerprint":"a".repeat(40),"running":true,"flags":["Exit"],"country":"de"},
@@ -125,12 +140,27 @@ mod tests {
     }
     #[test]
     fn counts_relays_not_exit_ips_and_never_invents_locations() {
-        let s = parse(&fixture(), 1_767_225_600_000).unwrap();
+        let s = read(&fixture(), 1_767_225_600_000).unwrap();
         assert_eq!((s.total, s.unknown, s.by_country["DE"]), (2, 1, 1));
         assert_eq!(s.by_country.len(), 1);
         assert!(!s.stale(s.published_ms + STALE_MS));
         assert!(s.stale(s.published_ms + STALE_MS + 1));
         assert!(s.stale(s.published_ms - 1));
+    }
+    #[test]
+    fn a_slow_local_clock_keeps_the_data_and_marks_it_stale() {
+        let now = 1_767_225_600_000 - 2 * INTERVAL_MS;
+        assert!(read(&fixture(), now).unwrap().stale(now));
+        let days_off = 1_767_225_600_000 - MAX_AHEAD_MS - 1;
+        assert!(read(&fixture(), days_off).is_err());
+    }
+    #[test]
+    fn an_empty_or_tiny_answer_is_an_error() {
+        let now = 1_767_225_600_000;
+        let few = "implausibly few exit relays";
+        assert_eq!(parse(&fixture(), now), Err(few));
+        let empty = br#"{"version":"8.0","relays_published":"2026-01-01 00:00:00","relays":[]}"#;
+        assert_eq!(parse(empty, now), Err(few));
     }
     #[test]
     fn rejects_bad_protocol_partial_data_time_and_size() {
@@ -142,10 +172,10 @@ mod tests {
         ] {
             let mut d = doc.clone();
             d[k] = v;
-            assert!(parse(&serde_json::to_vec(&d).unwrap(), 1_767_225_600_000).is_err());
+            assert!(read(&serde_json::to_vec(&d).unwrap(), 1_767_225_600_000).is_err());
         }
         assert!(parse(&vec![b' '; MAX_BYTES + 1], 1_767_225_600_000).is_err());
-        assert!(parse(&fixture(), 1).is_err());
+        assert!(read(&fixture(), 1).is_err());
         assert!(parse(b"{", 1_767_225_600_000).is_err());
     }
 }
