@@ -49,6 +49,7 @@ pub fn page(source: Source, view: &View, clipboard: &str, now_ms: u64) -> String
             view.tor_count,
             age(view.tor_updated_ms, now_ms)
         ),
+        Source::TorRelays => tor_relays(view, now_ms),
         Source::SansIsc => sans(view, now_ms),
         Source::RansomwareLive => ransomware(view, now_ms),
         Source::SpamhausDrop => spamhaus(view, clipboard, now_ms),
@@ -78,6 +79,7 @@ fn note_for(view: &View, source: Source) -> Option<&str> {
         Source::CisaKev => "KEV",
         Source::Epss => "EPSS",
         Source::TorExit => "Tor",
+        Source::TorRelays => "Tor relays",
         Source::SansIsc => "SANS ISC",
         Source::RansomwareLive => "ransomware.live",
         Source::PhishTank => "Phishing.Database",
@@ -110,6 +112,17 @@ pub fn status(source: Source, view: &View, now_ms: u64) -> String {
             view.kev_updated_ms,
             format!("{} known-exploited vulnerabilities", view.kev.len()),
         ),
+        Source::TorRelays => {
+            let (checked, total) = view
+                .tor_relays
+                .as_ref()
+                .map_or((0, 0), |s| (s.checked_ms, s.total));
+            let line = waiting(checked, format!("{total} exit relays"));
+            match note_for(view, source).filter(|_| checked != 0) {
+                Some(note) => format!("{line}. Last problem: {note}"),
+                None => line,
+            }
+        }
         Source::TorExit => waiting(
             view.tor_updated_ms,
             format!("{} exit nodes", view.tor_count),
@@ -197,6 +210,7 @@ pub fn status(source: Source, view: &View, now_ms: u64) -> String {
 pub fn what(source: Source) -> &'static str {
     match source {
         Source::CisaKev | Source::Epss => "Vulnerabilities that attackers are known to be exploiting, with a score for how likely exploitation is.",
+        Source::TorRelays => "Approximate primary-relay country markers for running Tor Exit relays in Classic and Dashboard. Overview and Threats do not show this overlay. Tor infrastructure is not attack evidence.",
         Source::TorExit => "Addresses of Tor exit nodes: traffic from them is anonymised, not necessarily malicious.",
         Source::SansIsc => "The ports that internet honeypots see attacked most today.",
         Source::RansomwareLive => "How many ransomware incidents were published lately (the provider lists the latest ones, at most 30 days are counted): countries, groups and sectors. No victim names.",
@@ -210,6 +224,14 @@ pub fn what(source: Source) -> &'static str {
         Source::Urlhaus => "How many malware-download links abuse.ch URLhaus lists as recent, how many are online, and the most common malware tags. No links are shown. Needs your own free abuse.ch Auth-Key.",
         Source::Otx => "Recent public threat reports from the AlienVault OTX community: malware families and targeted countries. Needs your own free API key.",
         _ => "",
+    }
+}
+
+fn tor_relays(view: &View, now: u64) -> String {
+    match &view.tor_relays {
+        None if view.notes.contains_key("Tor relays") => "Tor exit relays: no data".into(),
+        None => "Tor exit relays: waiting for first download".into(),
+        Some(s) => format!("Tor exit relays: {} / {} unknown country\nSource published: {} ({})\nLast successful check: {}\nPrimary relay country is approximate, not an exit-IP position. Tor membership is not evidence of an attack. Source: Tor Project Onionoo.", s.total, s.unknown, s.published_utc(), if s.stale(now) { "stale" } else { "recent" }, age(s.checked_ms,now)),
     }
 }
 

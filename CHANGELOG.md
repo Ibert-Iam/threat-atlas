@@ -2,6 +2,10 @@
 
 AtlasSOC Desktop:
 
+- New optional map layer: Tor exit relays per country, in Classic and Dashboard. Off by default. Relays are network
+  infrastructure, not attacks, and the country is approximate. While it is on, the app asks the Tor Project's Onionoo
+  service at most once an hour.
+- Windows: nothing is drawn while every AtlasSOC window is minimized. The feed keeps running.
 - Globe view: the text above the globes no longer runs into the arcs.
 
 ## Screensaver 0.10.0 — 1 January 2027

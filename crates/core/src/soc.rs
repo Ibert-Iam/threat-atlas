@@ -335,6 +335,7 @@ pub struct SocView {
     map_at: Option<(f32, f32, f32, f32)>,
     /// Live OSINT cards; empty keeps the original layout exactly.
     pub intel: Vec<IntelCard>,
+    tor_layer: Option<crate::tor_relays::Layer>,
     /// Figures for the Overview layout; the other layouts ignore them.
     pub insight: Insight,
 }
@@ -561,9 +562,18 @@ impl SocView {
             base_theme: Theme::Classic,
             map_at: None,
             intel: Vec::new(),
+            tor_layer: None,
             insight: Insight::default(),
         }
     }
+    /// An absent layer is off; cached data cannot leak onto the map while disabled.
+    pub fn set_tor_layer(&mut self, layer: Option<crate::tor_relays::Layer>) {
+        if self.tor_layer != layer {
+            self.tor_layer = layer;
+            self.overlay_key = None;
+        }
+    }
+
     /// Frame width in pixels (height is always 900).
     pub fn width(&self) -> u32 {
         self.renderer.size().0
@@ -768,6 +778,10 @@ impl SocView {
         self.map_at = None;
         let now = s.now_ms;
         let selected = self.options.severities;
+        let tor_layer = self
+            .tor_layer
+            .as_ref()
+            .filter(|_| matches!(self.options.theme, Theme::Classic | Theme::Dashboard));
         let r = &mut self.renderer;
 
         // Radar aggregates: informational icon layer (slate), never severity fills or routes.
@@ -852,6 +866,41 @@ impl SocView {
             for icon in order {
                 draw_icon(&mut composed, icon, alpha);
             }
+            if let Some(layer) = tor_layer {
+                if let Some(snapshot) = &layer.snapshot {
+                    let alpha = if snapshot.stale(now) || layer.error {
+                        100
+                    } else {
+                        225
+                    };
+                    for (code, count) in &snapshot.by_country {
+                        let Some((lon, lat)) =
+                            r.countries.index(code).and_then(|i| r.countries.anchor(i))
+                        else {
+                            continue;
+                        };
+                        let (x, y) = xy(lon, lat);
+                        let size = (5. + (*count as f32).ln_1p()).min(12.);
+                        let mut paint = Paint::default();
+                        paint.set_color_rgba8(184, 164, 213, alpha);
+                        paint.anti_alias = true;
+                        if let Some(rect) =
+                            Rect::from_xywh(x - size, y - size, size * 2., size * 2.)
+                        {
+                            composed.stroke_path(
+                                &PathBuilder::from_rect(rect),
+                                &paint,
+                                &Stroke {
+                                    width: 2.,
+                                    ..Default::default()
+                                },
+                                Transform::identity(),
+                                None,
+                            );
+                        }
+                    }
+                }
+            }
             let (top, rows) = changed_rows(
                 r.base.data(),
                 composed.data(),
@@ -883,6 +932,79 @@ impl SocView {
                 &icon.label,
                 colour,
             );
+        }
+
+        if let Some(layer) = tor_layer {
+            // Keep the source/status text readable over Arctic map outlines in either theme.
+            let mut background = Paint::default();
+            background.set_color_rgba8(5, 14, 21, 235);
+            r.pix.fill_rect(
+                Rect::from_xywh(35., 230., 590., 48.).unwrap(),
+                &background,
+                Transform::identity(),
+                None,
+            );
+            let colour = [184, 164, 213];
+            r.text(
+                40,
+                232,
+                11,
+                "TOR EXIT RELAYS / APPROX PRIMARY RELAY COUNTRY / NOT ATTACKS",
+                colour,
+            );
+            let status = match &layer.snapshot {
+                Some(s) => {
+                    let unknown = s.unknown
+                        + s.by_country
+                            .iter()
+                            .filter(|(code, _)| {
+                                r.countries
+                                    .index(code)
+                                    .and_then(|i| r.countries.anchor(i))
+                                    .is_none()
+                            })
+                            .map(|(_, n)| n)
+                            .sum::<u32>();
+                    format!(
+                        "ONIONOO {} / {} / {} RELAYS / {} UNMAPPED",
+                        s.published_utc(),
+                        if layer.error && s.stale(now) {
+                            "STALE / ERROR - CACHED"
+                        } else if layer.error {
+                            "ERROR - CACHED"
+                        } else if s.stale(now) {
+                            "STALE"
+                        } else {
+                            "RECENT"
+                        },
+                        s.total,
+                        unknown
+                    )
+                }
+                None => format!(
+                    "ONIONOO / {}",
+                    if layer.error {
+                        "DOWNLOAD ERROR - NO DATA"
+                    } else {
+                        "WAITING FOR DATA"
+                    }
+                ),
+            };
+            r.text(40, 247, 11, &status, colour);
+            if let Some(s) = &layer.snapshot {
+                r.text(
+                    40,
+                    262,
+                    11,
+                    &format!(
+                        "CHECKED {} / SOURCE: TOR PROJECT ONIONOO",
+                        jiff::Timestamp::from_millisecond(s.checked_ms as i64)
+                            .map(|t| t.strftime("%Y-%m-%d %H:%M UTC").to_string())
+                            .unwrap_or_default()
+                    ),
+                    colour,
+                );
+            }
         }
 
         // Arcs: one stroked curve each, fading in and then out over the arc's life. Only
@@ -1011,11 +1133,29 @@ impl SocView {
             };
             if self.options.theme == Theme::Threats {
                 self.map_at = Some(panel.draw_wall(r));
+                if self.tor_layer.is_some() {
+                    r.text(
+                        35,
+                        79,
+                        11,
+                        "TOR EXIT RELAY OVERLAY NOT SHOWN HERE; CLASSIC / DASHBOARD ONLY",
+                        [184, 164, 213],
+                    );
+                }
                 r.text(35, 875, 12, WALL_FOOTER, MUTED);
                 r.desktop_version_label();
                 return r.pix.data();
             }
             panel.draw(r);
+            if self.tor_layer.is_some() {
+                r.text(
+                    35,
+                    79,
+                    11,
+                    "TOR EXIT RELAY OVERLAY NOT SHOWN HERE; CLASSIC / DASHBOARD ONLY",
+                    [184, 164, 213],
+                );
+            }
             r.draw_hour_zones(now);
             return r.pix.data();
         }
@@ -1344,6 +1484,7 @@ impl SocView {
                 "suspicious": counts[1],
                 "benign": counts[2],
                 "radar_rows": radar_rows,
+                "tor_relays": self.tor_layer.as_ref().filter(|_| matches!(self.options.theme, Theme::Classic | Theme::Dashboard)).and_then(|l| l.snapshot.as_ref()).map(|s| serde_json::json!({"count": s.by_country.get(code).copied().unwrap_or(0), "published_utc": s.published_utc(), "approximate_primary_country": true, "not_attack_events": true, "stale": s.stale(self.last_ms), "error": self.tor_layer.as_ref().is_some_and(|l| l.error)})),
             })
             .to_string(),
         )
@@ -2663,6 +2804,97 @@ mod tests {
     }
     fn counts(state: &State, now: u64) -> (Vec<(usize, [u64; 3])>, [u64; 3]) {
         state.counts(now)
+    }
+    #[test]
+    fn tor_overlay_is_optional_and_does_not_change_threat_state() {
+        let now = 1_767_225_600_000;
+        let mut state = State::default();
+        state.ingest(&row("NL", "US", "malicious"), now);
+        for theme in [Theme::Classic, Theme::Dashboard] {
+            let mut view = SocView::new();
+            view.options.theme = theme;
+            let baseline = view
+                .draw(&state.snapshot(now), counts(&state, now), None, 0)
+                .to_vec();
+            let arcs = view.arc_count();
+            let threat_counts = view.counts.clone();
+            let data = crate::tor_relays::Snapshot {
+                by_country: [("DE".into(), 12)].into(),
+                total: 13,
+                unknown: 1,
+                published_ms: now,
+                received_ms: now,
+                checked_ms: now,
+            };
+            view.set_tor_layer(Some(crate::tor_relays::Layer {
+                snapshot: Some(data),
+                error: false,
+            }));
+            let enabled = view
+                .draw(&state.snapshot(now), counts(&state, now), None, 0)
+                .to_vec();
+            assert_ne!(baseline, enabled);
+            assert_eq!(view.arc_count(), arcs);
+            assert_eq!(view.counts, threat_counts);
+            let de = view.renderer.countries.index("DE").unwrap();
+            let (lon, lat) = view.renderer.countries.anchor(de).unwrap();
+            let (x, y) = xy(lon, lat);
+            let detail: serde_json::Value =
+                serde_json::from_str(&view.inspect(x, y, None).unwrap()).unwrap();
+            assert_eq!(detail["tor_relays"]["count"], 12);
+            assert_eq!(detail["tor_relays"]["not_attack_events"], true);
+            view.set_tor_layer(None);
+            assert_eq!(
+                baseline,
+                view.draw(&state.snapshot(now), counts(&state, now), None, 0)
+            );
+        }
+    }
+    #[test]
+    fn new_layouts_only_add_an_explicit_tor_exclusion_notice() {
+        let now = 1_767_225_600_000;
+        let mut state = State::default();
+        state.ingest(&row("NL", "US", "malicious"), now);
+        for theme in [Theme::Overview, Theme::Threats] {
+            for width in [1440, 2160] {
+                let mut view = SocView::new();
+                view.options.theme = theme;
+                view.options.motion = Motion::Still;
+                view.set_width(width);
+                let baseline = view
+                    .draw(&state.snapshot(now), counts(&state, now), None, 0)
+                    .to_vec();
+                let threat_counts = view.counts.clone();
+                view.set_tor_layer(Some(crate::tor_relays::Layer {
+                    snapshot: Some(crate::tor_relays::Snapshot {
+                        by_country: [("DE".into(), 12)].into(),
+                        total: 12,
+                        unknown: 0,
+                        published_ms: now,
+                        received_ms: now,
+                        checked_ms: now,
+                    }),
+                    error: false,
+                }));
+                let enabled = view
+                    .draw(&state.snapshot(now), counts(&state, now), None, 0)
+                    .to_vec();
+                assert_ne!(baseline, enabled, "the omission notice must be visible");
+                let below_header = width as usize * 4 * 100;
+                assert_eq!(
+                    baseline[below_header..],
+                    enabled[below_header..],
+                    "Tor must not change the new layouts' map or widgets"
+                );
+                assert_eq!(view.counts, threat_counts);
+                assert_eq!(view.arc_count(), 0);
+                view.set_tor_layer(None);
+                assert_eq!(
+                    baseline,
+                    view.draw(&state.snapshot(now), counts(&state, now), None, 0)
+                );
+            }
+        }
     }
     #[test]
     fn arcs_are_rate_limited_capped_and_fade_out() {

@@ -46,6 +46,7 @@ pub mod saver_ffi;
 pub mod saver_update;
 pub mod solar;
 pub mod timezones;
+pub mod tor_relays;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod update;
 #[cfg(not(target_arch = "wasm32"))]
