@@ -1,6 +1,14 @@
+## Screensaver 0.10.0 — 1 January 2027
+
+Build 22, on the same shared code as AtlasSOC Desktop 0.10.0. Windows is unsigned; macOS is Developer ID signed and notarised.
+
+- Source cards: ransomware counts name the period they cover, AlienVault OTX (Windows, own key) looks back 24 hours or
+  says that it covers part of them, and new EPSS scores are used every day.
+- The picture is the same as in 0.9.0. The Overview and Threats layouts are AtlasSOC Desktop only.
+
 ## AtlasSOC Desktop 0.10.0 — 1 January 2027
 
-Build 19. The screensaver stays at 0.9.0. Windows is unsigned; macOS is Developer ID signed and notarised.
+Build 19. Windows is unsigned; macOS is Developer ID signed and notarised.
 
 AtlasSOC Desktop:
 
