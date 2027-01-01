@@ -1,8 +1,12 @@
 ## Unreleased
 
-AtlasSOC Desktop and screensaver:
+AtlasSOC Desktop:
 
-- Provider keys are checked by one shared rule before they are saved and before any request: at least 16 printable
+- New optional map layer: Tor exit relays per country, in Classic and Dashboard. Off by default. Relays are network
+  infrastructure, not attacks, and the country is approximate. While it is on, the app asks the Tor Project's Onionoo
+  service at most once an hour.
+- Windows: nothing is drawn while every AtlasSOC window is minimized. The feed keeps running.
+- Also in the screensaver: provider keys are checked by one shared rule before they are saved and before any request: at least 16 printable
   characters, no spaces or line breaks.
 
 ## Screensaver 0.10.0 — 1 January 2027

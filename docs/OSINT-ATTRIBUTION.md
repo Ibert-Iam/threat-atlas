@@ -9,6 +9,7 @@ are in [docs/OSINT-SOURCES.md](OSINT-SOURCES.md) and the provider's own terms.
 - **CISA Known Exploited Vulnerabilities** — public US government catalogue. https://www.cisa.gov/known-exploited-vulnerabilities-catalog
 - **FIRST EPSS** — Exploit Prediction Scoring System, published free by FIRST/Empirical Security. https://www.first.org/epss/
 - **Tor Project** — public bulk exit list. https://check.torproject.org/torbulkexitlist
+- **Tor Project Onionoo** — optional running Exit relay counts by approximate primary-relay country. https://metrics.torproject.org/onionoo.html
 - **SANS ISC / DShield** — honeypot aggregates, CC BY-NC-SA 4.0. https://isc.sans.edu/api/
 - **Team Cymru** — free IP-to-ASN DNS service. https://www.team-cymru.com/ip-asn-mapping
 - **abuse.ch SSLBL** — malicious TLS certificate list, CC0 under abuse.ch Terms of Use 3.4. https://sslbl.abuse.ch/

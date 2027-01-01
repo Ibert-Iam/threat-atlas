@@ -55,7 +55,7 @@ The full user guide is [docs/OSINT-SOURCES.md](docs/OSINT-SOURCES.md); key setup
 [docs/OSINT-API-KEYS.md](docs/OSINT-API-KEYS.md).
 
 - **Keyless feed providers:** CISA (`cisa.gov`), FIRST EPSS (`epss.empiricalsecurity.com`), the Tor Project
-  (`check.torproject.org`), SANS ISC (`isc.sans.edu`), Team Cymru, abuse.ch (`urlhaus-api.abuse.ch`,
+  (`check.torproject.org`; `onionoo.torproject.org` for the optional relay map layer), SANS ISC (`isc.sans.edu`), Team Cymru, abuse.ch (`urlhaus-api.abuse.ch`,
   `threatfox-api.abuse.ch`, `sslbl.abuse.ch`), Spamhaus (`spamhaus.org`), ransomware.live (`ransomware.live`) and
   GitHub raw for the Phishing.Database list. Each sees the tester's public IP and normal HTTPS request metadata
   when the app fetches the feed. No account, token, screen content or address from the user's own network is sent
