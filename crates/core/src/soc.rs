@@ -1245,7 +1245,7 @@ impl SocView {
             }
             top_countries(r, &self.counts.0, selected, area, 252, TEXT);
             if let Some(card) = ports.filter(|_| column.3 > 420.) {
-                draw_port_block(r, card, column);
+                draw_port_block(r, card, column, false);
             }
         }
         r.wide_raw = false;
@@ -1981,6 +1981,11 @@ fn port_block_title(room: f32) -> &'static str {
         .unwrap_or("PORTS")
 }
 
+/// Room for the word GLOBAL beside the title of the ports block.
+const GLOBAL_TAG: f32 = 56.;
+/// The other side of records with a place that is not on the bundled map.
+pub(super) const OTHER_PLACE: &str = "OTHER PLACES";
+
 /// Credit offsets, first row offset, row step and how many rows fit, measured from the block title.
 /// With a credit line the title, the lines and the rows stay apart, and the block stays as short
 /// as the five-row block it replaces. Two credit lines are used when one line cannot name every source.
@@ -2032,12 +2037,25 @@ fn port_block_drawn(card: &IntelCard, room: f32) -> Vec<DrawnLine> {
 
 /// The standing ports block at the foot of the wide column: up to five rows, or four when the
 /// source line is shown.
-pub(super) fn draw_port_block(r: &mut Renderer, card: &IntelCard, area: (f32, f32, f32, f32)) {
+/// With `global` it is dimmed and marked as worldwide, beside a country that is marked on the map.
+pub(super) fn draw_port_block(
+    r: &mut Renderer,
+    card: &IntelCard,
+    area: (f32, f32, f32, f32),
+    global: bool,
+) {
     let (x, y, w, h) = area;
     let room = w - 38.;
-    let lines = port_block_drawn(card, room);
+    let mut lines = port_block_drawn(card, room);
     if lines.is_empty() {
         return;
+    }
+    if global {
+        for line in &mut lines {
+            if line.role == LineRole::Title {
+                line.text = port_block_title(room - GLOBAL_TAG).to_string();
+            }
+        }
     }
     let left = x as i32 + 19;
     let top = (y + h) as i32 - 138;
@@ -2072,6 +2090,10 @@ pub(super) fn draw_port_block(r: &mut Renderer, card: &IntelCard, area: (f32, f3
             );
         }
         r.text(left + layout.value_x as i32, yy, 11, &v, TEXT);
+    }
+    if global {
+        r.rect(x, y + h - 145., w, 145., CLASSIC_PANEL, 150);
+        r.right_text(x + w - 19., top, 11, "GLOBAL", INFO);
     }
 }
 
@@ -2158,7 +2180,7 @@ pub(super) fn top_countries(
         let name = r
             .countries
             .label(*index)
-            .map_or(String::from("?"), |(code, name)| {
+            .map_or(OTHER_PLACE.to_string(), |(code, name)| {
                 if chars >= 20 {
                     format!("{code} {}", short_name(name))
                 } else {
@@ -3660,6 +3682,12 @@ mod tests {
             view.list.clear();
             assert!(still_frame(&mut view, &state, now) == world);
         }
+        // A place that is not on the map still counts as the other side, so the list agrees with the total.
+        let mut far = State::default();
+        far.ingest(&row("NL", "Singapore", "malicious"), 1000);
+        far.ingest(&row("Singapore", "Hong Kong", "malicious"), 1000);
+        let off_map = crate::countries::OFF_MAP;
+        assert_eq!(*far.snapshot(now).pairs, vec![(nl, off_map, [1, 0, 0])]);
         // Records leave the window after COUNT_MINUTES.
         assert!(state.snapshot(now + 6 * 60_000).pairs.is_empty());
     }

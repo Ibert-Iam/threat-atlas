@@ -106,6 +106,8 @@ fn sum(buckets: &Minutes, now: u64) -> [u64; 3] {
     }
     total
 }
+/// Stands for a country that is not on the bundled map (for example Singapore) as the other side of a record.
+pub const OFF_MAP: usize = usize::MAX;
 /// Records between two countries in the window: (one, other, counts per class).
 pub type Pairs = Vec<(usize, usize, [u64; 3])>;
 impl Counts {
@@ -126,10 +128,12 @@ impl Counts {
         for &k in &keys {
             add(self.minutes.entry(k).or_default(), minute, class);
         }
-        // A record with one unknown country has no partner; with one country twice it is domestic.
-        let known = [&record.source, &record.destination]
-            .map(|l| country_aliases().get(&key(&l.country)).copied());
-        if let [Some(a), Some(b)] = known {
+        // With one country twice it is domestic; a place that is not on the bundled map counts as `OFF_MAP`.
+        let [a, b] = [&record.source, &record.destination].map(|l| {
+            let known = country_aliases().get(&key(&l.country)).copied();
+            known.unwrap_or(OFF_MAP)
+        });
+        if a != OFF_MAP || b != OFF_MAP {
             let pair = (a.min(b), a.max(b));
             add(self.pairs.entry(pair).or_default(), minute, class);
         }
@@ -278,6 +282,23 @@ impl CountryMap {
             ("UK", "GB"),
             ("United States", "US"),
             ("USA", "US"),
+            // ISO 3166 spellings that providers use; the bundled map has the short names.
+            ("Viet Nam", "VN"),
+            ("Korea, Republic of", "KR"),
+            ("Korea, Democratic People's Republic of", "KP"),
+            ("Iran, Islamic Republic of", "IR"),
+            ("Türkiye", "TR"),
+            ("Turkiye", "TR"),
+            ("Venezuela, Bolivarian Republic of", "VE"),
+            ("Bolivia, Plurinational State of", "BO"),
+            ("Tanzania, United Republic of", "TZ"),
+            ("Moldova, Republic of", "MD"),
+            ("Syrian Arab Republic", "SY"),
+            ("Lao People's Democratic Republic", "LA"),
+            ("Brunei Darussalam", "BN"),
+            ("Taiwan, Province of China", "TW"),
+            ("Palestine, State of", "PS"),
+            ("Congo, The Democratic Republic of the", "CD"),
             ("South Korea", "KR"),
             ("North Korea", "KP"),
             ("Ivory Coast", "CI"),
@@ -467,6 +488,24 @@ impl CountryMap {
 mod tests {
     use super::*;
     use crate::feed::State;
+    #[test]
+    fn iso_spellings_find_the_bundled_country() {
+        for (name, code) in [
+            ("Viet Nam", "VN"),
+            ("Korea, Republic of", "KR"),
+            ("Iran, Islamic Republic of", "IR"),
+            ("Türkiye", "TR"),
+            ("Venezuela, Bolivarian Republic of", "VE"),
+            ("Syrian Arab Republic", "SY"),
+            ("Tanzania, United Republic of", "TZ"),
+            ("Moldova, Republic of", "MD"),
+            ("Taiwan, Province of China", "TW"),
+        ] {
+            assert!(index_of(name).is_some(), "{name}");
+            assert_eq!(index_of(name), index_of(code), "{name}");
+        }
+    }
+
     #[test]
     fn classification_conflicts_expiry_and_unknowns() {
         let map = CountryMap::new();

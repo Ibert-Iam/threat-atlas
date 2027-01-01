@@ -3,7 +3,7 @@
 //! layouts; only the frame around the map differs. OSINT figures use the information colour, never severity colours.
 use super::soc::{
     counter_text, draw_port_block, severity, short_name, top_countries, IntelCard, IntelRow, Line,
-    Options, CLASSIC_PANEL, CLASS_NAMES, INFO, TEXT,
+    Options, CLASSIC_PANEL, CLASS_NAMES, INFO, OTHER_PLACE, TEXT,
 };
 use super::widgets::{heat, Area, Shape};
 use super::{Renderer, MUTED};
@@ -103,6 +103,8 @@ const GROUPS: usize = 1;
 const SECTORS: usize = 2;
 const TECHNIQUES: usize = 4;
 const CLAIMS_STAT: usize = 1;
+/// As in `osint_ransomware`, which is not part of the web build.
+const MIN_FOR_DETAIL: u32 = 3;
 const LATER: &str = "COUNTRY FIGURES COME WITH THE NEXT DOWNLOAD";
 
 impl Insight {
@@ -119,21 +121,25 @@ impl Insight {
         let techniques = techniques
             .as_ref()
             .map(|all| all.get(&index).map_or(&[][..], Vec::as_slice));
+        // Why there is no group or sector to show.
+        let silent = |sector: bool| match claims.map_or(0, |c| c.total) {
+            0 => format!("NO CLAIMS FOR {name} {period}"),
+            1 => format!("1 CLAIM FOR {name}: TOO FEW FOR DETAILS"),
+            n if n < MIN_FOR_DETAIL => format!("{n} CLAIMS FOR {name}: TOO FEW FOR DETAILS"),
+            _ if sector => format!("NO SECTOR NAMED FOR {name}"),
+            _ => format!("NO GROUP NAMED FOR {name}"),
+        };
         for (i, card) in out.cards.iter_mut().enumerate() {
             let (title, rows, empty) = match i {
                 GROUPS => (
                     "RANSOMWARE GROUPS",
                     claims.map(|c| c.groups.as_slice()),
-                    format!("NO CLAIMS FOR {name} {period}"),
+                    silent(false),
                 ),
                 SECTORS => (
                     "TARGETED SECTORS",
                     claims.map(|c| c.sectors.as_slice()),
-                    if claims.is_some_and(|c| c.total > 0) {
-                        format!("NO SECTOR NAMED FOR {name}")
-                    } else {
-                        format!("NO CLAIMS FOR {name} {period}")
-                    },
+                    silent(true),
                 ),
                 TECHNIQUES => (
                     "ATTACK TECHNIQUES",
@@ -167,13 +173,22 @@ impl Insight {
             let found = claims.and_then(|c| c.heroes.iter().find(|h| h.topic == hero.topic));
             *hero = found.cloned().unwrap_or_else(|| Hero {
                 topic: hero.topic,
-                name: if claims.is_some() { "NONE" } else { "WAITING" }.into(),
+                name: match claims.map(|c| c.total) {
+                    Some(n) if (1..MIN_FOR_DETAIL).contains(&n) => "NOT SHOWN",
+                    Some(_) => "NONE",
+                    None => "WAITING",
+                }
+                .into(),
                 detail: match claims {
-                    Some(c) if c.total > 0 => format!("NO SECTOR NAMED FOR {name}"),
-                    Some(_) => format!("NO CLAIMS FOR {name} {period}"),
+                    Some(_) => silent(hero.topic == Topic::RansomSector),
                     None => LATER.into(),
                 },
-                figure: if claims.is_some() { "0" } else { "-" }.into(),
+                figure: if claims.is_some_and(|c| c.total == 0) {
+                    "0"
+                } else {
+                    "-"
+                }
+                .into(),
                 ..Hero::default()
             });
             hero.title = match hero.topic {
@@ -325,7 +340,14 @@ impl Renderer {
         self.base_map();
     }
 
-    fn right_text(&mut self, right: f32, y: i32, size: u16, text: &str, colour: [u8; 3]) {
+    pub(super) fn right_text(
+        &mut self,
+        right: f32,
+        y: i32,
+        size: u16,
+        text: &str,
+        colour: [u8; 3],
+    ) {
         let w = self.text_width(size, text);
         self.text(right as i32 - w, y, size, text, colour);
     }
@@ -515,11 +537,7 @@ impl Overview<'_> {
             TEXT,
         );
         if let Some(card) = ports {
-            draw_port_block(r, card, area);
-            if self.marked.is_some() {
-                dim(r, (x, y + h - 145., w, 145.));
-                r.right_text(x + w - 19., (y + h) as i32 - 138, 11, "GLOBAL", INFO);
-            }
+            draw_port_block(r, card, area, self.marked.is_some());
         }
     }
 
@@ -746,13 +764,13 @@ impl Overview<'_> {
             rows: ranked
                 .iter()
                 .take(8)
-                .filter_map(|(i, n)| {
-                    let (_, name) = r.countries.label(*i)?;
-                    Some(IntelRow {
-                        label: short_name(name),
-                        fraction: Some(*n as f32 / peak),
-                        value: n.to_string(),
-                    })
+                .map(|(i, n)| IntelRow {
+                    label: match r.countries.label(*i) {
+                        Some((_, name)) => short_name(name),
+                        None => OTHER_PLACE.into(),
+                    },
+                    fraction: Some(*n as f32 / peak),
+                    value: n.to_string(),
                 })
                 .collect(),
         }
@@ -929,6 +947,24 @@ mod tests {
         );
         assert_eq!(shown.stats[CLAIMS_STAT].value, "0");
         assert_eq!(shown.heroes[1].detail, "NO CLAIMS FOR NORWAY SINCE 28 DEC");
+    }
+
+    #[test]
+    fn a_country_with_few_claims_shows_the_number_only() {
+        assert_eq!(MIN_FOR_DETAIL, crate::osint_ransomware::MIN_FOR_DETAIL);
+        let mut few = world();
+        let claims = LocalClaims {
+            total: 1,
+            ..LocalClaims::default()
+        };
+        few.local.claims = Some([(7, claims)].into());
+        let shown = few.for_country(7, "SE", "SWEDEN");
+        assert_eq!(shown.stats[CLAIMS_STAT].value, "1");
+        let why = "1 CLAIM FOR SWEDEN: TOO FEW FOR DETAILS";
+        assert_eq!(shown.cards[GROUPS].state, why);
+        assert_eq!(shown.cards[SECTORS].state, why);
+        assert_eq!(shown.heroes[1].name, "NOT SHOWN");
+        assert_eq!(shown.heroes[1].detail, why);
     }
 
     #[test]
