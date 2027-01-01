@@ -897,6 +897,11 @@ fn worker(
                     }
                 }
                 Ok(None) => {
+                    // Not modified: the scores we hold were just confirmed to be the latest ones.
+                    if cache.epss_updated_ms != 0 {
+                        cache.epss_updated_ms = now;
+                    }
+                    notes.remove("EPSS");
                     gate(&mut gates, Source::Epss).success(now, epss_spec.min_interval_ms);
                 }
                 Err((status, retry)) => {

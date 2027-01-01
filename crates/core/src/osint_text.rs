@@ -371,6 +371,8 @@ pub fn insight(view: &View, enabled: &[String], now_ms: u64) -> Insight {
         }
     };
     let kev_old = old_data(view.kev_updated_ms, now_ms, 48);
+    // The risk figures are EPSS scores with their own download; a fresh KEV list does not make them current.
+    let risk_old = old_data(view.epss_updated_ms, now_ms, 48).or_else(|| kev_old.clone());
     let exploited: Option<Vec<IntelRow>> = kev.map(|k| {
         let mut recent: Vec<_> = k.iter().filter(|e| e.kev.date_added >= month).collect();
         let score = |e: &crate::osint::KevWithEpss| e.epss.as_ref().map_or(-1., |s| s.epss);
@@ -410,7 +412,7 @@ pub fn insight(view: &View, enabled: &[String], now_ms: u64) -> Insight {
         heroes.push(Hero {
             title: "HIGHEST RISK SOFTWARE".into(),
             name: top.label.clone(),
-            detail: credit_line("CISA KEV", "EPSS: 30-DAY ATTACK CHANCE", kev_old.as_ref()),
+            detail: credit_line("CISA KEV", "EPSS: 30-DAY ATTACK CHANCE", risk_old.as_ref()),
             fraction: top.fraction.unwrap_or(0.),
             figure: top.value.clone(),
         });
@@ -464,7 +466,7 @@ pub fn insight(view: &View, enabled: &[String], now_ms: u64) -> Insight {
             card(
                 "EXPLOITED SOFTWARE / RISK",
                 Shape::Rings,
-                credit_line("CISA KEV, FIRST EPSS", "30 DAYS", kev_old.as_ref()),
+                credit_line("CISA KEV, FIRST EPSS", "30 DAYS", risk_old.as_ref()),
                 Source::CisaKev,
                 exploited,
             ),
@@ -1215,6 +1217,15 @@ mod tests {
         assert_eq!(insight(&view, &all, NOW).cards[4].state, "WAITING FOR DATA");
 
         assert!(later.stats[0].note.starts_with("OLD DATA, 3 DAYS AGO"));
+
+        // An EPSS outage shows on the risk figures, while the KEV counts, just confirmed, stay current.
+        let mut stale = view.clone();
+        stale.epss_updated_ms = NOW - 3 * 86_400_000;
+        stale.notes.insert("EPSS".into(), "EPSS: HTTP 503".into());
+        let stale = insight(&stale, &all, NOW);
+        assert!(stale.heroes[0].detail.starts_with("OLD DATA, 3 DAYS AGO"));
+        assert!(stale.cards[0].credit.starts_with("OLD DATA, 3 DAYS AGO"));
+        assert_eq!(stale.stats[0].note, "CISA KEV | 1 SINCE YESTERDAY");
 
         // Without EPSS scores nothing is called the highest risk, and the card does not say that nothing is listed.
         let mut unscored = view.clone();
