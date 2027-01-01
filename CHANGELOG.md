@@ -5,6 +5,9 @@ AtlasSOC Desktop:
 - New optional map layer: Tor exit relays per country, in Classic and Dashboard. Off by default. Relays are network
   infrastructure, not attacks, and the country is approximate. While it is on, the app asks the Tor Project's Onionoo
   service at most once an hour.
+- Click a country on the map in Overview or Threats and the widgets follow it: records, partner countries, ransomware
+  groups, sectors and claims, and attack techniques. Sources without countries stay dimmed and are marked GLOBAL. Click
+  the country again, or the sea, to see the world. It needs no extra downloads; only counts per country are kept.
 - Windows: nothing is drawn while every AtlasSOC window is minimized. The feed keeps running.
 - Also in the screensaver: provider keys are checked by one shared rule before they are saved and before any request: at least 16 printable
   characters, no spaces or line breaks.

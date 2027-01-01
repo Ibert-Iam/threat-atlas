@@ -378,7 +378,10 @@ pub fn top_malware_families(pulses: &[Pulse], n: usize) -> Vec<(String, u32)> {
 
 /// The `n` ATT&CK techniques named by most pulses, most frequent first (ties by id). Sub-techniques count as their
 /// technique, and each pulse counts a technique once. Anything that is not a technique id is ignored.
-pub fn top_techniques(pulses: &[Pulse], n: usize) -> Vec<(String, u32)> {
+pub fn top_techniques<'a>(
+    pulses: impl IntoIterator<Item = &'a Pulse>,
+    n: usize,
+) -> Vec<(String, u32)> {
     let mut counts: std::collections::BTreeMap<&str, u32> = std::collections::BTreeMap::new();
     for p in pulses {
         let ids: std::collections::BTreeSet<&str> = p

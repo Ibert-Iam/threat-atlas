@@ -72,7 +72,8 @@ The full user guide is [docs/OSINT-SOURCES.md](docs/OSINT-SOURCES.md); key setup
 - **Cert Spotter:** sends the watched domain names and the user's key to SSLMate. Watch only domains you are
   authorised to watch.
 - **ransomware.live:** the app sends no address or account; the provider sees the request IP. The app keeps only
-  aggregate country/group/sector counts, never victim names or links.
+  aggregate country/group/sector counts, never victim names or links. Groups and sectors per country are kept only
+  from three claims, so that they do not point to a single victim.
 - **Spamhaus DROP:** the app downloads the public list; Spamhaus sees the request IP. The list is checked locally;
   no addresses from the user's screen are sent.
 - **Phishing.Database:** the app downloads the public list from GitHub and matches it locally. GitHub sees the

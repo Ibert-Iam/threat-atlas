@@ -35,6 +35,8 @@ Source: https://www.ransomware.live/api (API comparison, read 14 Nov 2026) and h
   which groups, in the last days. It **never keeps or shows victim names, domains, links, screenshots or
   descriptions.** The parser reads only country, group, sector and two times; all other fields are skipped
   without being stored (a test checks the debug output of the result for victim strings).
+- **No single incident per country.** For the country filter, groups and sectors are counted per country only from
+  three claims (`MIN_FOR_DETAIL`); below that the country has a total and nothing else, on screen and in the cache.
 - **Say what it is:** "claims published by criminal groups; not verified; delayed compared with the provider's
   paid tier".
 - The registry entry (`Source::RansomwareLive`: no key, non-commercial only, 15 minutes, attribution

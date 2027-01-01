@@ -183,6 +183,10 @@ pub struct OtxSummary {
     /// `None` in a summary saved by a version that did not collect them.
     #[serde(default)]
     pub techniques: Option<Vec<(String, u32)>>,
+    /// The same per country that the pulses name as targeted, for the country filter. The key is the provider's own
+    /// name for it. `None` in a summary saved by a version that did not collect them.
+    #[serde(default)]
+    pub techniques_by_country: Option<BTreeMap<String, Vec<(String, u32)>>>,
     /// More pulses were waiting than one poll reads, so the counts cover only part of the 24 hours.
     #[serde(default)]
     pub partial: bool,
@@ -882,11 +886,22 @@ fn poll_otx(key: &str, since_ms: u64) -> Result<OtxSummary, (OtxError, Option<u6
         }
     }
     let mut countries: BTreeMap<&str, u32> = BTreeMap::new();
+    // By bundled country, because authors write "USA" and "United States"; each pulse counts once per country.
+    let mut targeted: BTreeMap<usize, (&str, Vec<&osint_otx::Pulse>)> = BTreeMap::new();
     for pulse in &pulses {
+        let mut seen = std::collections::BTreeSet::new();
         for country in &pulse.targeted_countries {
             *countries.entry(country.as_str()).or_insert(0) += 1;
+            if let Some(index) = crate::countries::index_of(country).filter(|i| seen.insert(*i)) {
+                let entry = targeted.entry(index).or_insert((country, Vec::new()));
+                entry.1.push(pulse);
+            }
         }
     }
+    let techniques_by_country = targeted
+        .into_values()
+        .map(|(name, pulses)| (name.to_owned(), osint_otx::top_techniques(pulses, 8)))
+        .collect();
     let mut countries: Vec<(String, u32)> = countries
         .into_iter()
         .map(|(c, n)| (c.to_owned(), n))
@@ -900,6 +915,7 @@ fn poll_otx(key: &str, since_ms: u64) -> Result<OtxSummary, (OtxError, Option<u6
         countries,
         newest: pulses.iter().take(3).map(|p| p.name.clone()).collect(),
         techniques: Some(osint_otx::top_techniques(&pulses, 8)),
+        techniques_by_country: Some(techniques_by_country),
         partial,
     })
 }
