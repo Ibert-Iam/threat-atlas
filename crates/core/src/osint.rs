@@ -93,6 +93,13 @@ pub struct SourceSpec {
     pub non_commercial_only: bool,
 }
 
+/// Whether `key` can be a provider key: 16 to 512 printable ASCII characters without spaces. Keys travel in request
+/// headers, so a line break or control character would add headers of its own. Checked before a key is saved and again
+/// when the worker receives it; some providers have a stricter check of their own.
+pub fn valid_key(key: &str) -> bool {
+    (16..=512).contains(&key.len()) && key.bytes().all(|b| b.is_ascii_graphic())
+}
+
 /// The registry. Every source must have a non-zero interval and an attribution link.
 pub fn source_spec(source: Source) -> SourceSpec {
     match source {

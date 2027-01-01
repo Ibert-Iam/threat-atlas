@@ -1,3 +1,10 @@
+## Unreleased
+
+AtlasSOC Desktop and screensaver:
+
+- Provider keys are checked by one shared rule before they are saved and before any request: at least 16 printable
+  characters, no spaces or line breaks.
+
 ## Screensaver 0.10.0 — 1 January 2027
 
 Build 22, on the same shared code as AtlasSOC Desktop 0.10.0. Windows is unsigned; macOS is Developer ID signed and notarised.

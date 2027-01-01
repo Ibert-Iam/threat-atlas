@@ -177,11 +177,14 @@ struct OsintSettingsView: View {
                 Text("Paste the key. It is saved in your Keychain and is never written to a file or shown again.")
                     .font(.callout).foregroundStyle(.secondary)
                 SecureField("API key", text: $keyText).textFieldStyle(.roundedBorder)
+                if !keyText.isEmpty && !OsintKeys.usable(keyText) {
+                    Text("A key has at least 16 characters, without spaces or line breaks.").font(.caption).foregroundStyle(.secondary)
+                }
                 HStack {
                     Spacer()
                     Button("Cancel") { keyText = ""; keyFor = nil }
                     Button("Save") { osint.setKey(source.id, keyText); keyText = ""; keyFor = nil }
-                        .keyboardShortcut(.defaultAction).disabled(keyText.trimmingCharacters(in: .whitespacesAndNewlines).count < 16)
+                        .keyboardShortcut(.defaultAction).disabled(!OsintKeys.usable(keyText))
                 }
             }.padding(20).frame(width: 460)
         }

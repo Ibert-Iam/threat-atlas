@@ -48,7 +48,13 @@ enum OsintKeys {
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         return SecItemCopyMatching(q as CFDictionary, nil) == errSecSuccess
     }
+    /// The shared core's rule for a key, without the whitespace around it.
+    static func usable(_ key: String) -> Bool {
+        let bytes = Array(key.trimmingCharacters(in: .whitespacesAndNewlines).utf8)
+        return ta_osint_key_ok(bytes, bytes.count) == 1
+    }
     @discardableResult static func save(_ id: String, key: String) -> Bool {
+        guard usable(key) else { return false }
         let data = Data(key.trimmingCharacters(in: .whitespacesAndNewlines).utf8)
         let status = SecItemUpdate(query(id) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
         if status == errSecItemNotFound {
