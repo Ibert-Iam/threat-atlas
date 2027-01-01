@@ -264,7 +264,8 @@ final class OsintController: ObservableObject {
     func pushKeys() {
         var have: Set<String> = []
         for source in sources where source.requires_key {
-            guard let key = OsintKeys.read(source.id) else { continue }
+            // An older version could save a key that the core refuses; show it as missing so the user can add it again.
+            guard let key = OsintKeys.read(source.id), OsintKeys.usable(key) else { continue }
             have.insert(source.id)
             if let handle { _ = ta_osint_set_key(handle, source.id, key) }
         }
