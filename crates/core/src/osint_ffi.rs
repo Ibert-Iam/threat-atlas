@@ -13,7 +13,7 @@ use std::{
 };
 
 /// Sources with a working integration in this build, in menu order.
-pub const LIVE_SOURCES: [Source; 13] = [
+pub const LIVE_SOURCES: [Source; 14] = [
     Source::CisaKev,
     Source::TorExit,
     Source::SansIsc,
@@ -27,6 +27,7 @@ pub const LIVE_SOURCES: [Source; 13] = [
     Source::ThreatFox,
     Source::AbuseIpdb,
     Source::CertStream,
+    Source::TorRelays,
 ];
 
 pub struct OsintHandle {

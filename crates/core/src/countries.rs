@@ -23,9 +23,45 @@ pub struct CountryMap {
 fn key(name: &str) -> String {
     name.trim().to_lowercase()
 }
+fn bundled_geometry() -> Vec<Geometry> {
+    serde_json::from_str(include_str!("../../../assets/countries.json"))
+        .expect("bundled country geometry")
+}
+#[derive(Deserialize)]
+struct AliasSource {
+    aliases: Vec<String>,
+}
+/// Alias to bundled index. The first alias wins. Canonical overrides are applied after that.
+/// Polygon geometry is not read: the name lookup must not build paths, anchors or rings.
+fn alias_map<'a>(countries: impl IntoIterator<Item = &'a [String]>) -> HashMap<String, usize> {
+    let mut aliases = HashMap::new();
+    for (index, names) in countries.into_iter().enumerate() {
+        for alias in names {
+            aliases.entry(key(alias)).or_insert(index);
+        }
+    }
+    for (alias, canonical) in [
+        ("UK", "GB"),
+        ("United States", "US"),
+        ("USA", "US"),
+        ("South Korea", "KR"),
+        ("North Korea", "KP"),
+        ("Ivory Coast", "CI"),
+    ] {
+        if let Some(index) = aliases.get(&key(canonical)).copied() {
+            aliases.insert(key(alias), index);
+        }
+    }
+    aliases
+}
 fn country_aliases() -> &'static HashMap<String, usize> {
     static ALIASES: OnceLock<HashMap<String, usize>> = OnceLock::new();
-    ALIASES.get_or_init(|| CountryMap::new().aliases)
+    ALIASES.get_or_init(|| {
+        let rows: Vec<AliasSource> =
+            serde_json::from_str(include_str!("../../../assets/countries.json"))
+                .expect("bundled country aliases");
+        alias_map(rows.iter().map(|row| row.aliases.as_slice()))
+    })
 }
 /// Bundled country index for a name, ISO code or known alias. Empty and unknown names are `None`.
 pub(crate) fn index_of(name: &str) -> Option<usize> {
@@ -191,15 +227,13 @@ impl Default for CountryMap {
 }
 impl CountryMap {
     pub fn new() -> Self {
-        let geometry: Vec<Geometry> =
-            serde_json::from_str(include_str!("../../../assets/countries.json"))
-                .expect("bundled country geometry");
+        let geometry = bundled_geometry();
+        let aliases = alias_map(geometry.iter().map(|country| country.aliases.as_slice()));
         let mut paths = Vec::new();
-        let mut aliases = HashMap::new();
         let mut rings = Vec::new();
         let mut labels = Vec::new();
         let mut anchors = Vec::new();
-        for (index, country) in geometry.into_iter().enumerate() {
+        for country in geometry {
             let code = country
                 .aliases
                 .iter()
@@ -213,9 +247,6 @@ impl CountryMap {
                 .cloned()
                 .unwrap_or_else(|| code.clone());
             labels.push((code, name));
-            for alias in country.aliases {
-                aliases.entry(key(&alias)).or_insert(index);
-            }
             anchors.push(anchor(&country.polygons));
             rings.push(country.polygons.clone());
             let mut polygons = Vec::new();
@@ -237,18 +268,6 @@ impl CountryMap {
                 }
             }
             paths.push(polygons);
-        }
-        for (alias, canonical) in [
-            ("UK", "GB"),
-            ("United States", "US"),
-            ("USA", "US"),
-            ("South Korea", "KR"),
-            ("North Korea", "KP"),
-            ("Ivory Coast", "CI"),
-        ] {
-            if let Some(index) = aliases.get(&key(canonical)).copied() {
-                aliases.insert(key(alias), index);
-            }
         }
         Self {
             paths,
@@ -513,5 +532,44 @@ mod tests {
             0,
             "Lesotho interior must remain unfilled"
         );
+    }
+    #[test]
+    fn alias_lookup_matches_the_map() {
+        let map = CountryMap::new();
+        assert_eq!(country_aliases(), &map.aliases);
+        assert_eq!(index_of("FJ"), Some(0));
+        assert_eq!(index_of("  uk "), map.index("GB"));
+        assert_eq!(index_of("USA"), map.index("US"));
+        assert_eq!(index_of("United States"), map.index("US"));
+        assert_eq!(index_of("South Korea"), map.index("KR"));
+        assert_eq!(index_of("North Korea"), map.index("KP"));
+        assert_eq!(index_of("Ivory Coast"), map.index("CI"));
+        assert_eq!(index_of(""), None);
+        assert_eq!(index_of("   "), None);
+        assert_eq!(index_of("not-a-country"), None);
+    }
+    #[test]
+    fn alias_map_keeps_the_first_duplicate_then_applies_overrides() {
+        let geometry = [
+            Geometry {
+                aliases: vec![" AA ".into(), "Shared".into()],
+                polygons: vec![],
+            },
+            Geometry {
+                aliases: vec!["shared".into(), "BB".into()],
+                polygons: vec![],
+            },
+            Geometry {
+                aliases: vec!["GB".into(), "United Kingdom".into()],
+                polygons: vec![],
+            },
+        ];
+        let aliases = alias_map(geometry.iter().map(|country| country.aliases.as_slice()));
+        assert_eq!(aliases.get("aa"), Some(&0));
+        assert_eq!(aliases.get("shared"), Some(&0));
+        assert_eq!(aliases.get("bb"), Some(&1));
+        assert_eq!(aliases.get("gb"), Some(&2));
+        assert_eq!(aliases.get("uk"), Some(&2));
+        assert_eq!(aliases.get("united kingdom"), Some(&2));
     }
 }

@@ -31,6 +31,7 @@ fn seeds() -> Vec<Vec<u8>> {
         "#model_version:v2026,score_date:2026-01-01\ncve,epss,percentile\nCVE-2026-1,0.5,0.9\n",
         r#"[{"port":23,"records":12345,"targets":10,"sources":5},{"port":22,"records":99}]"#,
         "1.2.3.4\n5.6.7.8\n2001:db8::1\n",
+        r#"{"version":"8.3","relays_published":"2026-01-01 00:00:00","relays":[{"fingerprint":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","running":true,"flags":["Exit"],"country":"de"}]}"#,
         r#"{"query_status":"ok","urls":[{"url_status":"online","threat":"malware_download","tags":["elf","mirai"]}]}"#,
         r#"{"query_status":"ok","data":[{"ioc":"1.2.3.4:80","threat_type":"botnet_cc","malware_printable":"Mirai","confidence_level":75}]}"#,
         "# header\nlisted,sha1,reason\n2026-01-01 00:00:00,abcdef0123456789abcdef0123456789abcdef01,Botnet C&C\n",
@@ -88,6 +89,7 @@ fn mutate(rng: &mut Rng, seed: &[u8]) -> Vec<u8> {
 fn feed_all(bytes: &[u8]) {
     let text = String::from_utf8_lossy(bytes);
     let _ = osint::parse_kev(bytes);
+    let _ = threat_atlas_core::tor_relays::parse(bytes, 1_767_225_600_000);
     let _ = osint::parse_epss(bytes);
     let _ = osint::parse_sans_ports(bytes);
     let _ = osint::parse_tor_exits(bytes);
