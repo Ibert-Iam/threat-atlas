@@ -1,50 +1,72 @@
-# AtlasSOC Desktop 0.7.0 — stable, build 13
+# AtlasSOC Desktop 0.10.0 — user guide
 
-Standalone application for Windows x64 and macOS 14+ (Apple silicon and Intel). Separate from the existing Threat Atlas screensaver. Product: AtlasSOC by Ibert Consulting. This 0.7.0 build shipped the Sentinel working icon. The next version uses the Threat Atlas logo instead.
+AtlasSOC Desktop 0.10.0 (build 19) is the standalone SOC view for Windows x64 and macOS 14+ (Apple silicon and Intel). It is separate from the Threat Atlas screensaver. The screensaver stays at 0.9.0; the Linux Desktop preview stays at 0.7.0.
 
 ## What it does
 
-Observe GreyNoise public threat-map records with provider classifications, received-record counters, country focus/inspection, severity filters and Realtime/Calm/Still display modes. Records are not unique attacks or guaranteed-current incidents. Animation is bounded and may sample received records. This is an observation tool, not prevention software or a production incident-response guarantee.
+AtlasSOC shows received observations from GreyNoise's public threat-map feed on a world map. Records are received observations, not confirmed attacks or unique incidents. The app shows country focus and inspection, severity filters, a recent-observations view and optional Cloudflare Radar past-day aggregates. It does not probe, resolve or connect to addresses taken from threat data.
 
-macOS and Windows additionally support optional Cloudflare Radar past-day aggregate country values. They are not individual realtime attacks or inferred source/target events. A Linux x86_64 preview without Radar is a separate download; see [ATLAS-SOC-LINUX.md](ATLAS-SOC-LINUX.md). Windows supports persistent native controls and mirrored windows; full SOC-wall roles/spanning are future work.
+Choose the view from the toolbar on macOS, or with a right-click or the L key on Windows:
 
-## Installation
+- **Classic** is the default view.
+- **Dashboard** is the earlier layout.
+- **Overview** has six number tiles, the large map with countries and latest records, and a row of widgets.
+- **Threats** puts the highest item of each source large on top, with a wall of widgets below; the live map is one widget. Hover and click on a country still work.
+- **Globe** is an optional slowly rotating globe with its far side beside it. It is off by default and the selected view is remembered between starts. Click, hover and country focus work on the flat map only.
 
-**Windows:** run `AtlasSOC-Setup-0.7.0-build13.exe` and choose **Just me** (no administrator rights) or **Everyone**, plus optional desktop and Start menu shortcuts; or extract the portable `AtlasSOC-Windows-x64-v0.7.0-build13.zip` into a user-owned folder and run `AtlasSOC.exe`. Windows 10/11 x64. Both are unsigned: follow OS trust policy and do not disable security protections. At start AtlasSOC asks `api.github.com` whether a newer AtlasSOC exists and offers it in the right-click menu; nothing installs without your confirmation. Settings/consent stay in `%LOCALAPPDATA%\ThreatAtlasSOC`. Existing screensaver installers are separate products.
+The widgets use the optional sources you switch on yourself: CISA KEV with EPSS, SANS ISC, ransomware.live, ThreatFox and AlienVault OTX. ThreatFox and OTX need your own free keys. A widget whose source is off is left out, and the header says how many are off. This update turns no source on.
 
-**macOS:** unzip `AtlasSOC-macOS-universal-v0.7.0-build13-signed.zip`, then copy `AtlasSOC.app` to your chosen Applications location. Requires macOS14+. The app is signed with Developer ID (Robert Ibert, team 7NXP86HMVH), notarised by Apple and stapled; organisational policy may still restrict it. Do not disable Gatekeeper or strip quarantine as a workaround. It installs no startup agent or automatic updater; check the releases page for new versions. Quit before replacement/removal. The existing development bundle identifier `dev.threatatlas.private.radar` and Radar support/Keychain locations are retained for continuity; this bundle is separate from the stable screensaver.
+## Install
 
-The Windows installer offers `%LocalAppData%\Programs\AtlasSOC` for one user (default, no elevation) or `%ProgramFiles%\AtlasSOC` for all users, with independent desktop and Start menu shortcut choices; it upgrades an earlier AtlasSOC installation in place. See ATLAS-SOC-INSTALLER.md.
+| File | Use |
+|---|---|
+| `AtlasSOC-Setup-0.10.0-build19.exe` | Windows x64 installer. Choose **Just me** (no administrator rights) or **Everyone**. It upgrades an earlier AtlasSOC in place. The package is unsigned; SmartScreen or policy may warn. Do not disable OS protections. |
+| `AtlasSOC-Windows-x64-v0.10.0-build19.zip` | Windows portable package. Extract to a folder you own and run `AtlasSOC.exe`. Unsigned. |
+| `AtlasSOC-macOS-universal-v0.10.0-build19.zip` | macOS 14+ (Apple silicon and Intel). Unzip and copy `AtlasSOC.app` to Applications. Developer ID signed (Robert Ibert, team 7NXP86HMVH), notarised by Apple and stapled. |
 
-## Consent, credentials and privacy
+Compare each download with `AtlasSOC-v0.10.0-SHA256SUMS.txt` on the release page before running it. The Windows installer is separate from the screensaver installers.
 
-Before the normal app constructs a feed/worker, the user must accept the displayed Cloudflare Radar notice/CC BY-NC4.0 terms for this exact version/build/notice/legal identity. Decline exits. A changed build or reviewed terms requires acceptance again; no agent or silent install accepts for another person. This beta is for noncommercial Radar use with attribution; commercial permission is separate. Source code licensing does not override provider data terms.
+## First start, consent and keys
 
-After consent, GreyNoise uses `wss://threat-map-api.greynoise.io/ws` with TLS validation. No probing of observed hosts or added analytics. macOS Radar is opt-in: the tester supplies their own Account/Radar/Read token (step-by-step: [CLOUDFLARE-RADAR-TOKEN-GUIDE.md](CLOUDFLARE-RADAR-TOKEN-GUIDE.md)), stored in macOS Keychain service `ThreatAtlas.PrivateRadarBeta`, account `RadarRead`. Requests go to `api.cloudflare.com`; minimum15 minutes, persisted cooldown, retry/backoff and single-worker lock. Saved aggregate cache/worker lock is under Application Support/ThreatAtlasPrivateRadar. The token is not exported in packages. On Windows the token is stored in Windows Credential Manager (`AtlasSOC/CloudflareRadar`) and the cache/state under `%LOCALAPPDATA%\ThreatAtlasSOC`; same request floor, backoff and single-worker rules. Running saver and standalone may create separate GreyNoise connections. Third-party servers receive normal connection metadata/public IP.
+The base view needs no account, cookies or API key. Before the GreyNoise worker starts, accept the displayed version/build and terms notice. If you decline, the app exits. A changed build or reviewed terms requires acceptance again.
 
-## Shodan InternetDB (Windows Desktop beta)
+Optional Cloudflare Radar country values need a user-supplied Radar Read token and acceptance of the Cloudflare Radar notice/CC BY-NC 4.0 terms for this exact version/build. The token is stored in macOS Keychain or Windows Credential Manager, never in an AtlasSOC file, and is sent only to `api.cloudflare.com`. Radar is aggregated past-day data, not individual live events; requests are limited to at most one every 15 minutes.
 
-This lookup is available in Windows beta builds with ATLAS-OSINT-008.
+Optional OSINT sources use their own switches. A source that is off makes no request. Keyless sources need no account; keyed sources use your own key, stored in the operating system credential store and sent only to that provider. Click-only lookups run only after you explicitly choose that address. See [docs/OSINT-SOURCES.md](OSINT-SOURCES.md) for each source, its licence and its limits.
 
-1. Copy a single public IPv4 or IPv6 address to the clipboard.
-2. In AtlasSOC, right-click and choose **Look up IP from clipboard (Shodan InternetDB)...**.
-3. Check the address in the prompt and select **Yes** to proceed. A fresh lookup sends that address and your public IP address to Shodan. Select **No** to cancel.
-4. Choose **Show last InternetDB result** to see the answer. If the lookup is still running, open the result again after a few seconds.
+AtlasSOC stores settings, consent and source cache locally (`%LOCALAPPDATA%\ThreatAtlasSOC` on Windows or Application Support on macOS). They are not uploaded. Removing the app does not necessarily remove the data folder; removing the folder clears it. The full data flow is in [PRIVACY.md](../PRIVACY.md).
 
-[Shodan InternetDB](https://internetdb.shodan.io/) can show previously observed
-ports, hostnames, software identifiers, tags and possible vulnerabilities.
-Shodan refreshes the dataset weekly. Treat results as context because they may
-be stale, and an empty result only means Shodan has no information for that IP.
-AtlasSOC accepts public addresses only and reuses answers for up to 24 hours
-from its local cache of up to 200 entries. The free lookup is for non-commercial
-use and requires no Shodan account or API key. See the [privacy policy](../PRIVACY.md).
+## What changed in 0.10.0
+
+- New **Threats** and **Overview** layouts; Classic remains the default.
+- Widgets show rings, tiles, bubbles and bars. Red is used only for malicious records.
+- The ransomware card now names its real period instead of saying "last 30 days"; its counts are the groups' own claims.
+- AlienVault OTX looks back 24 hours instead of counting only time since the previous request. On very busy days the widget says it covers only part of them.
+- New EPSS scores are used daily, even when CISA does not change its list.
+- Figures in the new layouts that have not been updated for a while say "old data".
 
 ## Known limits
 
-Unsigned Windows distribution (the Mac app is Developer ID signed and notarised); no trusted automatic update. No standalone installer/upgrade acceptance, physical mixed-DPI/multimonitor/hotplug/Intel-hardware certification, eight-hour soak or full sleep/wake validation. Mirroring is not per-display SOC wall roles or spanning. Dense Radar labels can overlap. Immediate feed-worker shutdown can be delayed during DNS/connect. See SECURITY.md and the versioned verification record; passing offline smoke does not prove live networking or physical hardware coverage.
+Automated checks passed on Windows, macOS and Linux, including install and upgrade of the Windows package. The new layouts were drawn from live public data. **Not tested:** the new layouts on a physical Windows PC, a long run with the new layouts, real ThreatFox and OTX keys in the new widgets, a second display on Windows, and Intel Mac hardware.
 
-Unfiltered audit reports three inherited warnings: proc-macro-error1.0.4/RUSTSEC-2024-0370 and glib0.18.5/RUSTSEC-2024-0429 in the Linux-only GTK branch, and ttf-parser0.25.1/RUSTSEC-2026-0192 in the bundled immutable-font path. Existing reviewed exceptions remain unchanged; this is not a clean unfiltered audit. No Linux binary or user/network-font loading is introduced. Maintenance work remains tracked. No claim of vulnerability-free software.
+Windows packages are unsigned. macOS packages are Developer ID signed and notarised, but organisational policy may still restrict them. The screensaver and AtlasSOC are separate products and are installed separately. See [docs/KNOWN-BUGS.md](KNOWN-BUGS.md) for the exact tested and untested limits.
 
-## Updates, feedback and rollback
+## Updates and rollback
 
-Download the next explicitly named AtlasSOC standalone package, quit the app and replace only its folder/bundle. Keep a copy of a working prior beta. Do not use the screensaver's signed updater to install this unsigned beta. Preserve profile settings/Keychain data unless you intentionally remove them. Report platform/OS, exact version/build, steps and sanitised logs at https://github.com/ibert-ai/threat-atlas/issues ; never attach tokens or raw private telemetry.
+On Windows and macOS, **Settings → Updates** checks the signed update feed once a day and on demand. It offers Stable, Release Candidate and Beta channels. The check verifies the feed signature and channel, then the download's exact size and SHA-256; on macOS it also requires Developer ID, notarisation and a Gatekeeper pass. Nothing installs without your click. A failed check keeps the installed version and is never reported as up to date.
+
+To roll back, keep a copy of the previous working package and replace only the app folder or bundle. Settings and credential-store data may remain; remove them separately only if you intend to. The screensaver's signed updater is a separate product and does not install AtlasSOC.
+
+## Linux 0.7.0 preview
+
+The separate Linux x86_64 preview remains at 0.7.0. It has no Cloudflare Radar, saved settings, update check or the new 0.10.0 layouts. Its windowed preview is not an idle or lock-screen integration. See [ATLAS-SOC-LINUX.md](ATLAS-SOC-LINUX.md).
+
+## More information
+
+- Release notes: [docs/RELEASE-0.10.0-atlassoc.md](RELEASE-0.10.0-atlassoc.md)
+- Known bugs and limits: [docs/KNOWN-BUGS.md](KNOWN-BUGS.md)
+- Optional sources: [docs/OSINT-SOURCES.md](OSINT-SOURCES.md)
+- Privacy: [PRIVACY.md](../PRIVACY.md)
+- Main README and download links: [README.md](../README.md)
+
+Report a reproducible problem with the exact version/build, operating system, steps and redacted logs. Never attach tokens or raw private telemetry.
