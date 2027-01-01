@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2027-01-01T16:34:26Z",
+  "generated_at": "2027-01-01T16:40:53Z",
   "project": {
     "name": "Threat Atlas",
     "repository_url": "https://github.com/Ibert-Iam/threat-atlas"
@@ -138,7 +138,7 @@
       "id": "mac",
       "name": "MacGyver",
       "role": "Crew (Codex)",
-      "last_seen_at": "2027-01-01T16:30:10Z",
+      "last_seen_at": "2027-01-01T16:35:06Z",
       "state": "idle",
       "credits": "ok",
       "credits_checked_at": "2027-01-01T16:00:06Z",
