@@ -54,8 +54,8 @@ LevelBlue).
    credentials in the URL, no port, no fragment, no other endpoint. Anything else ends the poll.
 3. **One attempt per poll, no retry loop.** 401/403 stops until the user fixes the key; 429 stops until
    `Retry-After` (bounded to a week) and at least the next regular interval.
-4. **Bounded polling:** at least 15 minutes between polls, at most 5 pages of 50 pulses per poll, the look-back
-   starts at the last success minus 5 minutes (first poll: 24 hours).
+4. **Bounded polling:** at least 15 minutes between polls, at most 5 pages of 50 pulses per poll. Every poll looks
+   back 24 hours, because its counts replace the previous ones and are labelled "24 H".
 5. **Bounded parser:** body at most 8 MB, at most 100 pulses per page, names, descriptions, tags and lists
    capped, control characters dropped, only `https://` references (never fetched), indicators reduced to counts
    per type plus at most 20 public IP addresses for the map. Documentation, private, loopback and reserved

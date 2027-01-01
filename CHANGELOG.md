@@ -1,3 +1,16 @@
+## Unreleased
+
+AtlasSOC Desktop:
+
+- New layout, Overview, beside Classic and Dashboard (toolbar on macOS, right-click menu or the L key on Windows). It
+  shows six number tiles, the map with countries and the latest records, and five "top 5" cards: exploited software,
+  ransomware groups, targeted sectors, malware families and attack techniques. The cards come from optional sources
+  that you turn on yourself; malware families and attack techniques need your own free keys. Classic stays the default.
+- Ransomware counts now name the period they cover. The provider's free list holds only the latest incidents, often a
+  few days, but the card said "last 30 days".
+- The AlienVault OTX card now always counts 24 hours, as its title says. After the first request it counted only the
+  time since the previous one.
+
 ## Screensaver 0.9.0 and AtlasSOC Desktop 0.9.0 — 30 December 2026
 
 Screensaver build 21, AtlasSOC Desktop build 18. Windows is unsigned; macOS is Developer ID signed and notarised.

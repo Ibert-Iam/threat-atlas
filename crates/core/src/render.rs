@@ -4,6 +4,9 @@ use tiny_skia::*;
 /// Rotating globe with a far-side view (Task 1033); a child module so it shares the renderer's helpers.
 #[path = "globe.rs"]
 pub mod globe;
+/// Overview layout of the SOC view (tiles, map, lists and five source cards).
+#[path = "overview.rs"]
+pub mod overview;
 /// Wide two-display layout; a child module so it shares the renderer's drawing helpers.
 #[path = "panorama.rs"]
 pub mod panorama;

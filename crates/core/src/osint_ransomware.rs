@@ -24,6 +24,7 @@ pub const MAX_BODY_BYTES: usize = 1024 * 1024;
 /// Most records read from one answer.
 pub const MAX_RECORDS: usize = 500;
 
+const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 const MAX_NAME: usize = 64;
 const MAX_SECTOR: usize = 60;
 /// A record dated more than this far in the future is a data error and is ignored.
@@ -64,6 +65,21 @@ pub struct Summary {
     pub by_country: Vec<(String, u32)>,
     pub by_group: Vec<(String, u32)>,
     pub by_sector: Vec<(String, u32)>,
+    /// Oldest listing time in the provider's answer. The free API returns only the latest records (100 on
+    /// 1 January 2027, about four days), so the counts often cover less than `window_days`.
+    #[serde(default)]
+    pub since_ms: Option<u64>,
+    /// Incidents listed during the last 24 hours; `None` when the answer does not reach back that far.
+    #[serde(default)]
+    pub listed_24h: Option<u32>,
+}
+
+impl Summary {
+    /// Start of the counted period when the answer is shorter than the window; `None` when it covers the window.
+    pub fn short_since_ms(&self, now_ms: u64) -> Option<u64> {
+        let from = now_ms.saturating_sub(u64::from(self.window_days) * DAY_MS);
+        self.since_ms.filter(|t| *t > from)
+    }
 }
 
 /// Why a request did not produce incidents.
@@ -162,9 +178,16 @@ fn top(counts: std::collections::BTreeMap<&str, u32>, n: usize) -> Vec<(String, 
 /// Count incidents from the last `window_days` days (by `when_ms`). Incidents with no usable time are not
 /// counted. The three lists hold the `top_n` most frequent values, most frequent first (ties by name).
 pub fn summarize(incidents: &[Incident], now_ms: u64, window_days: u32, top_n: usize) -> Summary {
-    let from = now_ms.saturating_sub(u64::from(window_days) * 24 * 3600 * 1000);
+    let from = now_ms.saturating_sub(u64::from(window_days) * DAY_MS);
+    let listed = || incidents.iter().filter_map(|i| i.discovered_ms);
+    let since_ms = listed().min();
+    let day_ago = now_ms.saturating_sub(DAY_MS);
     let mut s = Summary {
         window_days,
+        since_ms,
+        listed_24h: since_ms
+            .filter(|t| *t <= day_ago)
+            .map(|_| listed().filter(|t| *t > day_ago).count() as u32),
         ..Summary::default()
     };
     let (mut countries, mut groups, mut sectors) = (
@@ -302,6 +325,33 @@ mod tests {
         assert_eq!(parse_recent(b"  []  ", NOW), Ok(Vec::new()));
         assert_eq!(classify_status(429), RansomError::RateLimited);
         assert_eq!(classify_status(503), RansomError::Http(503));
+    }
+
+    #[test]
+    fn a_short_answer_reports_the_period_it_covers() {
+        let at = |days_ago_x10: u64| Incident {
+            country: None,
+            group: "a".into(),
+            sector: None,
+            attack_ms: None,
+            discovered_ms: Some(NOW - days_ago_x10 * DAY_MS / 10),
+        };
+        let s = summarize(&[at(1), at(5), at(38)], NOW, 30, 5);
+        assert_eq!(s.short_since_ms(NOW), Some(NOW - 38 * DAY_MS / 10));
+        assert_eq!(s.listed_24h, Some(2));
+        let young = summarize(&[at(1), at(5)], NOW, 30, 5);
+        assert_eq!(young.listed_24h, None, "less than a day is covered");
+        let full = summarize(&[at(1), at(310)], NOW, 30, 5);
+        assert_eq!(
+            full.short_since_ms(NOW),
+            None,
+            "the whole window is covered"
+        );
+        let old: Summary = serde_json::from_str(
+            r#"{"total":1,"window_days":30,"newest_ms":null,"by_country":[],"by_group":[],"by_sector":[]}"#,
+        )
+        .expect("a cache from 0.9.0 still loads");
+        assert_eq!((old.since_ms, old.listed_24h), (None, None));
     }
 
     #[test]

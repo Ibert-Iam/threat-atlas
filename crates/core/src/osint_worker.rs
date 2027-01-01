@@ -126,7 +126,7 @@ pub struct View {
     pub note: String,
     /// Last problem per source, keyed by the source label used in the worker ("KEV", "Tor", ...).
     pub notes: std::collections::BTreeMap<String, String>,
-    /// Ransomware incidents of the last 30 days as counts only (no victim data).
+    /// The latest listed ransomware incidents, at most 30 days back, as counts only (no victim data).
     pub ransom: Option<RansomSummary>,
     pub ransom_updated_ms: u64,
     pub otx: Option<OtxSummary>,
@@ -169,6 +169,9 @@ pub struct OtxSummary {
     pub countries: Vec<(String, u32)>,
     /// Names of the three newest pulses.
     pub newest: Vec<String>,
+    /// MITRE ATT&CK technique ids (without sub-technique) and the number of pulses that name them.
+    #[serde(default)]
+    pub techniques: Vec<(String, u32)>,
 }
 
 /// What is kept per watched domain from the CT log polls.
@@ -779,6 +782,7 @@ fn poll_otx(key: &str, since_ms: u64) -> Result<OtxSummary, (OtxError, Option<u6
         families: osint_otx::top_malware_families(&pulses, 8),
         countries,
         newest: pulses.iter().take(3).map(|p| p.name.clone()).collect(),
+        techniques: osint_otx::top_techniques(&pulses, 8),
     })
 }
 
@@ -1214,8 +1218,7 @@ fn worker(
                     dirty = true;
                 }
                 Some(key) => {
-                    let last = (cache.otx_updated_ms != 0).then_some(cache.otx_updated_ms);
-                    match poll_otx(&key, osint_otx::since_ms(last, now)) {
+                    match poll_otx(&key, osint_otx::since_ms(now)) {
                         Ok(summary) => {
                             cache.otx = Some(summary);
                             cache.otx_updated_ms = now;

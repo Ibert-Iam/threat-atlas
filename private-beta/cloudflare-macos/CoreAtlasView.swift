@@ -32,8 +32,8 @@ enum Motion: UInt32, CaseIterable {
 /// Layout theme around the shared map (ATLAS-SOC-LAYOUT-001). Classic stays the default;
 /// the choice is remembered in user defaults.
 enum LayoutTheme: Int, CaseIterable {
-    case classic = 0, dashboard = 1
-    var name: String { ["Classic", "Dashboard"][rawValue] }
+    case classic = 0, dashboard = 1, overview = 2
+    var name: String { ["Classic", "Dashboard", "Overview"][rawValue] }
 }
 let infoColor = Color(red: 116 / 255, green: 151 / 255, blue: 189 / 255)
 
@@ -358,8 +358,8 @@ struct CoreAtlasView: View {
         Picker("Layout", selection: $theme) {
             ForEach(LayoutTheme.allCases, id: \.rawValue) { Text($0.name).tag($0) }
         }
-        .pickerStyle(.segmented).frame(width: 170).labelsHidden()
-        .help("Classic (default) or Dashboard layout. Same map and data; remembered between launches.")
+        .pickerStyle(.segmented).frame(width: 250).labelsHidden()
+        .help("Classic (default), Dashboard or Overview layout. Overview adds five cards from the optional OSINT sources. Same map and data; remembered between launches.")
         Divider().frame(height: 18)
         Toggle(isOn: $radarOn) {
             HStack(spacing: 5) {

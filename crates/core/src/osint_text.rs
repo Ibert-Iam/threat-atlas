@@ -5,8 +5,10 @@ use crate::{
     osint::{self, Source},
     osint_internetdb,
     osint_phishtank::{self, FeedStatus},
+    osint_ransomware::Summary as RansomSummary,
     osint_spamhaus,
     osint_worker::{is_enabled, View},
+    render::overview::{Insight, Stat, TopCard},
     render::soc::{IntelCard, IntelRow},
 };
 
@@ -119,10 +121,9 @@ pub fn status(source: Source, view: &View, now_ms: u64) -> String {
         ),
         Source::RansomwareLive => waiting(
             view.ransom_updated_ms,
-            format!(
-                "{} incidents in 30 days",
-                view.ransom.as_ref().map_or(0, |r| r.total)
-            ),
+            view.ransom.as_ref().map_or(String::new(), |r| {
+                format!("{} incidents, {}", r.total, ransom_period(r, now_ms))
+            }),
         ),
         Source::SpamhausDrop => waiting(
             view.spamhaus.as_ref().map_or(0, |d| d.updated_ms),
@@ -197,7 +198,7 @@ pub fn what(source: Source) -> &'static str {
         Source::CisaKev | Source::Epss => "Vulnerabilities that attackers are known to be exploiting, with a score for how likely exploitation is.",
         Source::TorExit => "Addresses of Tor exit nodes: traffic from them is anonymised, not necessarily malicious.",
         Source::SansIsc => "The ports that internet honeypots see attacked most today.",
-        Source::RansomwareLive => "How many ransomware incidents were published in the last 30 days: countries, groups and sectors. No victim names.",
+        Source::RansomwareLive => "How many ransomware incidents were published lately (the provider lists the latest ones, at most 30 days are counted): countries, groups and sectors. No victim names.",
         Source::ShodanInternetDb => "For an IP address you choose: open ports, software and known vulnerabilities Shodan has seen.",
         Source::SpamhausDrop => "Network ranges Spamhaus advises never to route. Check whether an IP address is inside one.",
         Source::PhishTank => "A public list of known phishing domains. Check whether a domain or link is on it.",
@@ -236,6 +237,190 @@ fn bars(items: &[(String, u32)], n: usize) -> Vec<IntelRow> {
         .collect()
 }
 
+/// The period the ransomware counts really cover: the provider's free answer holds only its latest records.
+pub fn ransom_period(sum: &RansomSummary, now_ms: u64) -> String {
+    match (sum.since_ms, sum.short_since_ms(now_ms)) {
+        (None, _) => "latest listed".into(),
+        (_, Some(since)) => format!("since {}", day_month(since)),
+        _ => format!("last {} days", sum.window_days),
+    }
+}
+
+fn utc(ms: u64) -> Option<jiff::Timestamp> {
+    jiff::Timestamp::from_millisecond(i64::try_from(ms).ok()?).ok()
+}
+
+/// "28 Dec", in UTC.
+fn day_month(ms: u64) -> String {
+    utc(ms).map_or(String::new(), |t| t.strftime("%-d %b").to_string())
+}
+
+/// The UTC date `days` days before `now_ms` as `YYYY-MM-DD`, comparable with the CISA `dateAdded` text.
+fn date_back(now_ms: u64, days: u64) -> String {
+    utc(now_ms.saturating_sub(days * 86_400_000))
+        .map_or(String::new(), |t| t.strftime("%Y-%m-%d").to_string())
+}
+
+/// Short names of common ATT&CK techniques; other ids are shown alone.
+fn technique_label(id: &str) -> String {
+    const NAMES: [(&str, &str); 30] = [
+        ("T1003", "CREDENTIAL DUMPING"),
+        ("T1005", "LOCAL DATA"),
+        ("T1018", "SYSTEM DISCOVERY"),
+        ("T1021", "REMOTE SERVICES"),
+        ("T1027", "OBFUSCATED FILES"),
+        ("T1036", "MASQUERADING"),
+        ("T1041", "EXFILTRATION OVER C2"),
+        ("T1047", "WMI"),
+        ("T1053", "SCHEDULED TASK"),
+        ("T1055", "PROCESS INJECTION"),
+        ("T1056", "INPUT CAPTURE"),
+        ("T1057", "PROCESS DISCOVERY"),
+        ("T1059", "COMMAND SCRIPTS"),
+        ("T1068", "PRIVILEGE EXPLOIT"),
+        ("T1071", "WEB PROTOCOLS C2"),
+        ("T1078", "VALID ACCOUNTS"),
+        ("T1082", "SYSTEM INFORMATION"),
+        ("T1083", "FILE DISCOVERY"),
+        ("T1105", "TOOL TRANSFER"),
+        ("T1110", "BRUTE FORCE"),
+        ("T1112", "MODIFY REGISTRY"),
+        ("T1113", "SCREEN CAPTURE"),
+        ("T1140", "DECODE FILES"),
+        ("T1189", "DRIVE-BY"),
+        ("T1190", "PUBLIC-FACING APP"),
+        ("T1204", "USER EXECUTION"),
+        ("T1218", "SYSTEM BINARY PROXY"),
+        ("T1486", "DATA ENCRYPTED"),
+        ("T1547", "AUTOSTART"),
+        ("T1566", "PHISHING"),
+    ];
+    let id = up(id);
+    match NAMES.iter().find(|(k, _)| *k == id) {
+        Some((_, name)) => format!("{id} {name}"),
+        None => id,
+    }
+}
+
+/// Figures for the Overview layout. A source that is off, has no key or has not answered yet says so in its card;
+/// every card names its source and the period its numbers cover.
+pub fn insight(view: &View, enabled: &[String], now_ms: u64) -> Insight {
+    let on = |s: Source| is_enabled(enabled, s);
+    let card = |title: &str, credit: String, source: Source, rows: Option<Vec<IntelRow>>| TopCard {
+        title: title.into(),
+        credit,
+        state: if !on(source) {
+            "OFF. TURN ON IN OSINT SETTINGS.".into()
+        } else if note_for(view, source).is_some() {
+            "NO DATA. SEE OSINT SETTINGS.".into()
+        } else if rows.is_none() {
+            "WAITING FOR DATA".into()
+        } else {
+            "NOTHING LISTED".into()
+        },
+        rows: rows.filter(|_| on(source)).unwrap_or_default(),
+    };
+    let off = |s: Source| {
+        if on(s) {
+            "WAITING FOR DATA"
+        } else {
+            "SOURCE IS OFF"
+        }
+    };
+
+    let kev = (view.kev_updated_ms != 0 && on(Source::CisaKev)).then_some(&view.kev);
+    let added = |days: u64| {
+        let from = date_back(now_ms, days);
+        kev.map_or(0, |k| k.iter().filter(|e| e.kev.date_added >= from).count())
+    };
+    let month = date_back(now_ms, 30);
+    let exploited = kev.map(|k| {
+        let mut recent: Vec<_> = k.iter().filter(|e| e.kev.date_added >= month).collect();
+        let score = |e: &crate::osint::KevWithEpss| e.epss.as_ref().map_or(-1., |s| s.epss);
+        recent.sort_by(|a, b| score(b).total_cmp(&score(a)));
+        recent
+            .iter()
+            .take(5)
+            .map(|e| IntelRow {
+                label: if e.kev.vendor.eq_ignore_ascii_case(&e.kev.product) {
+                    up(&e.kev.vendor)
+                } else {
+                    up(format!("{} {}", e.kev.vendor, e.kev.product).trim())
+                },
+                fraction: e.epss.as_ref().map(|s| s.epss as f32),
+                value: e
+                    .epss
+                    .as_ref()
+                    .map_or("-".into(), |s| format!("{}%", (s.epss * 100.).floor())),
+            })
+            .collect()
+    });
+    let ransom = view.ransom.as_ref().filter(|_| on(Source::RansomwareLive));
+    let period = ransom.map_or(String::new(), |r| {
+        format!(" | {}", up(&ransom_period(r, now_ms)))
+    });
+    let stats = [
+        Stat {
+            label: "NEW EXPLOITED CVES / 7 D".into(),
+            value: kev.map_or("-".into(), |_| added(7).to_string()),
+            note: kev.map_or(off(Source::CisaKev).into(), |_| {
+                format!("CISA KEV | {} SINCE YESTERDAY", added(1))
+            }),
+        },
+        Stat {
+            label: "RANSOMWARE CLAIMS".into(),
+            value: ransom.map_or("-".into(), |r| r.total.to_string()),
+            note: ransom.map_or(off(Source::RansomwareLive).into(), |r| {
+                let period = up(&ransom_period(r, now_ms));
+                r.listed_24h
+                    .map_or(period.clone(), |n| format!("{period} | {n} IN 24 H"))
+            }),
+        },
+    ];
+    Insight {
+        stats,
+        cards: [
+            card(
+                "EXPLOITED SOFTWARE / RISK",
+                "CISA KEV, FIRST EPSS | 30 DAYS".into(),
+                Source::CisaKev,
+                exploited,
+            ),
+            card(
+                "RANSOMWARE GROUPS / CLAIMS",
+                format!("RANSOMWARE.LIVE{period}"),
+                Source::RansomwareLive,
+                ransom.map(|r| bars(&r.by_group, 5)),
+            ),
+            card(
+                "TARGETED SECTORS / CLAIMS",
+                format!("RANSOMWARE.LIVE{period}"),
+                Source::RansomwareLive,
+                ransom.map(|r| bars(&r.by_sector, 5)),
+            ),
+            card(
+                "MALWARE FAMILIES",
+                "ABUSE.CH THREATFOX | 24 H".into(),
+                Source::ThreatFox,
+                view.threatfox.as_ref().map(|t| bars(&t.malware, 5)),
+            ),
+            card(
+                "ATTACK TECHNIQUES",
+                "ALIENVAULT OTX | 24 H".into(),
+                Source::Otx,
+                view.otx.as_ref().map(|o| {
+                    let named: Vec<_> = o
+                        .techniques
+                        .iter()
+                        .map(|(id, n)| (technique_label(id), *n))
+                        .collect();
+                    bars(&named, 5)
+                }),
+            ),
+        ],
+    }
+}
+
 /// The live cards for the SOC view, one per source that is switched on and has data. Information
 /// only: nothing here uses severity colours. Order is stable so the rotation is calm.
 pub fn cards(view: &View, enabled: &[String], now_ms: u64) -> Vec<IntelCard> {
@@ -271,7 +456,7 @@ pub fn cards(view: &View, enabled: &[String], now_ms: u64) -> Vec<IntelCard> {
     }
     if let Some(s) = view.ransom.as_ref().filter(|_| on(Source::RansomwareLive)) {
         out.push(IntelCard {
-            title: format!("RANSOMWARE / LAST {} DAYS", s.window_days),
+            title: format!("RANSOMWARE / {}", up(&ransom_period(s, now_ms))),
             headline: format!("{} INCIDENTS", s.total),
             caption: format!(
                 "TOP GROUP: {}",
@@ -523,8 +708,8 @@ fn ransomware(view: &View, now: u64) -> String {
         return "No data yet. The first request is made shortly after start, then at most every 15 minutes.".into();
     };
     format!(
-        "Disclosed ransomware incidents, last {} days: {}\nUpdated: {}\n\nCountries: {}\nGroups: {}\nSectors: {}\n\nCounts of what attackers published on leak sites, not confirmed incidents. No victim names are kept or shown. Personal, non-commercial use only.",
-        sum.window_days,
+        "Disclosed ransomware incidents, {}: {}\nUpdated: {}\n\nCountries: {}\nGroups: {}\nSectors: {}\n\nCounts of what attackers published on leak sites, not confirmed incidents. No victim names are kept or shown. Personal, non-commercial use only.",
+        ransom_period(sum, now),
         sum.total,
         age(view.ransom_updated_ms, now),
         join_counts(&sum.by_country),
@@ -838,6 +1023,95 @@ mod tests {
         let off = cards(&view, &["tor-exit".to_string()], 1_000_000);
         assert_eq!(off.len(), 1, "a source that is off shows no card");
         assert!(cards(&view, &[], 1_000_000).is_empty());
+    }
+
+    #[test]
+    fn overview_cards_say_off_waiting_or_show_rows() {
+        use crate::osint::{EpssScore, KevEntry, KevWithEpss};
+        const NOW: u64 = 1_798_761_600_000; // 2027-01-01T00:00:00Z
+        let names = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let off = insight(&View::default(), &[], NOW);
+        assert!(off
+            .cards
+            .iter()
+            .all(|c| c.state.starts_with("OFF.") && c.rows.is_empty() && !c.credit.is_empty()));
+        assert_eq!(off.stats[0].note, "SOURCE IS OFF");
+
+        let all = names(&["cisa-kev", "ransomware-live", "threatfox", "alienvault-otx"]);
+        let waiting = insight(&View::default(), &all, NOW);
+        assert!(waiting.cards.iter().all(|c| c.state == "WAITING FOR DATA"));
+
+        let entry = |vendor: &str, date: &str, epss: Option<f64>| KevWithEpss {
+            kev: KevEntry {
+                cve: "CVE-2026-0001".into(),
+                vendor: vendor.into(),
+                product: "Thing".into(),
+                name: String::new(),
+                date_added: date.into(),
+                due_date: String::new(),
+                ransomware: String::new(),
+                description: String::new(),
+            },
+            epss: epss.map(|epss| EpssScore {
+                cve: "CVE-2026-0001".into(),
+                epss,
+                percentile: 0.5,
+            }),
+        };
+        let mut view = View {
+            kev_updated_ms: 1,
+            kev: vec![
+                entry("Old", "2026-11-01", Some(0.99)),
+                entry("Low", "2026-12-31", Some(0.1)),
+                entry("None", "2026-12-20", None),
+                entry("High", "2026-12-26", Some(0.8)),
+                entry("THING", "2026-12-26", Some(0.999)),
+            ],
+            ransom: Some(crate::osint_ransomware::Summary {
+                total: 100,
+                window_days: 30,
+                by_group: vec![("akira".into(), 6)],
+                since_ms: Some(NOW - 4 * 86_400_000),
+                listed_24h: Some(7),
+                ..Default::default()
+            }),
+            otx: Some(crate::osint_worker::OtxSummary {
+                techniques: vec![("T1059".into(), 4), ("T9999".into(), 1)],
+                ..Default::default()
+            }),
+            ..View::default()
+        };
+        let shown = insight(&view, &all, NOW);
+        let labels: Vec<_> = shown.cards[0].rows.iter().map(|r| &r.label[..]).collect();
+        assert_eq!(labels, ["THING", "HIGH THING", "LOW THING", "NONE THING"]);
+        assert_eq!(
+            shown.cards[0].rows[0].value, "99%",
+            "never rounded up to 100%"
+        );
+        assert_eq!(shown.cards[0].rows[1].value, "80%");
+        assert_eq!(shown.cards[0].rows[3].value, "-");
+        assert_eq!(shown.stats[0].value, "3");
+        assert!(shown.stats[0].note.contains("1 SINCE YESTERDAY"));
+        assert_eq!(shown.cards[1].credit, "RANSOMWARE.LIVE | SINCE 28 DEC");
+        assert_eq!(shown.stats[1].note, "SINCE 28 DEC | 7 IN 24 H");
+        assert_eq!(shown.cards[2].state, "NOTHING LISTED");
+        assert_eq!(shown.cards[4].rows[0].label, "T1059 COMMAND SCRIPTS");
+        assert_eq!(shown.cards[4].rows[1].label, "T9999");
+        assert!(cards(&view, &all, NOW)
+            .iter()
+            .any(|c| c.title == "RANSOMWARE / SINCE 28 DEC"));
+
+        view.notes.insert("ThreatFox".into(), "no key".into());
+        assert!(insight(&view, &all, NOW).cards[3]
+            .state
+            .starts_with("NO DATA."));
+        // Switching a source off hides its figures at once, even though the data is still held.
+        let gone = insight(&view, &[], NOW);
+        assert!(gone.cards.iter().all(|c| c.rows.is_empty()));
+        assert_eq!(
+            (&gone.stats[0].value[..], &gone.stats[1].value[..]),
+            ("-", "-")
+        );
     }
 
     #[test]

@@ -2,6 +2,7 @@
 //! aggregates. Built for long viewing: no travelling dots, flashing or pulsing; a few slow,
 //! fading arcs; country tints that change over minutes, not seconds.
 //! Severity is red/yellow/green only; information uses subtle slate blue and grey.
+use super::overview::{Insight, Overview};
 use super::{xy, Renderer, MUTED};
 use crate::feed::{Received, Snapshot};
 use crate::radar::{self, Aggregate, Freshness};
@@ -84,7 +85,7 @@ pub fn counter_text(waiting: bool, value: u64) -> String {
 
 /// Informational layers (Radar aggregates, status) must never read as severity.
 pub const INFO: [u8; 3] = [116, 151, 189];
-const TEXT: [u8; 3] = [203, 222, 235];
+pub(super) const TEXT: [u8; 3] = [203, 222, 235];
 const FOCUS: [u8; 3] = [168, 214, 230];
 pub fn severity(class: usize) -> [u8; 3] {
     match class {
@@ -94,7 +95,7 @@ pub fn severity(class: usize) -> [u8; 3] {
         _ => MUTED,
     }
 }
-const CLASS_NAMES: [&str; 3] = ["MALICIOUS", "SUSPICIOUS", "BENIGN"];
+pub(super) const CLASS_NAMES: [&str; 3] = ["MALICIOUS", "SUSPICIOUS", "BENIGN"];
 
 pub const ARC_LIFE_MS: u64 = 8000;
 const ARC_FADE_IN_MS: u64 = 1000;
@@ -158,6 +159,9 @@ pub enum Theme {
     /// Robert, 9 November 2026 (ATLAS-SOC-LAYOUT-001): optional dense dashboard. Black background,
     /// one cyan accent, numbered tiles, a callout on the focused country and a status line.
     Dashboard,
+    /// Robert, 1 January 2027: number tiles, the map with countries and records beside it, and five "top 5"
+    /// cards from the optional OSINT sources. Desktop only; the screensaver and the web page do not offer it.
+    Overview,
 }
 #[derive(Clone, Debug)]
 pub struct Options {
@@ -215,7 +219,7 @@ const DASH_TILES: [(f32, f32, f32, f32, &str); 11] = [
 /// between the map and the right-hand panels; less is added to the map and legend panels.
 const WIDE_COLUMN_MIN: f32 = 150.;
 /// Panel colour of the classic layout.
-const CLASSIC_PANEL: [u8; 3] = [10, 23, 36];
+pub(super) const CLASSIC_PANEL: [u8; 3] = [10, 23, 36];
 /// The five header tiles across the frame width: (x, w). Identical to the 1440 layout at dx = 0.
 fn header_tiles(dx: f32) -> [(f32, f32); 5] {
     if dx <= 0. {
@@ -289,10 +293,10 @@ struct PendingArc {
     /// Spread this arc was given. Ageing uses this, not a later longer window.
     play_ms: u64,
 }
-struct Line {
-    route: String,
-    class: usize,
-    received_ms: u64,
+pub(super) struct Line {
+    pub(super) route: String,
+    pub(super) class: usize,
+    pub(super) received_ms: u64,
 }
 pub struct SocView {
     renderer: Renderer,
@@ -325,6 +329,8 @@ pub struct SocView {
     base_theme: Theme,
     /// Live OSINT cards; empty keeps the original layout exactly.
     pub intel: Vec<IntelCard>,
+    /// Figures for the Overview layout; the other layouts ignore them.
+    pub insight: Insight,
 }
 impl Default for SocView {
     fn default() -> Self {
@@ -393,6 +399,7 @@ impl Renderer {
                 self.dashboard_base();
                 self.draw_compass(120.0, 570.0, 55.0);
             }
+            Theme::Overview => self.overview_base(),
         }
         self.text(
             35,
@@ -402,6 +409,8 @@ impl Renderer {
                 "GREYNOISE: RECEIVED RECORDS, NOT UNIQUE ATTACKS | OPTIONAL OSINT: SOURCE CARDS | TIMES UTC"
             } else if self.web_mode {
                 "GREYNOISE: RECEIVED RECORDS, NOT UNIQUE ATTACKS | TIMES UTC | IBERT.SE/ATLASSOC"
+            } else if theme == Theme::Overview {
+                "GREYNOISE: RECEIVED RECORDS, NOT UNIQUE ATTACKS | RADAR: AGGREGATE SHARES | RANSOMWARE: GROUPS' CLAIMS | OSINT: NON-COMMERCIAL"
             } else {
                 "GREYNOISE: RECEIVED RECORDS, NOT UNIQUE ATTACKS | RADAR: AGGREGATE SHARES | TIMES UTC"
             },
@@ -413,7 +422,7 @@ impl Renderer {
     /// "SOC DESKTOP" after the title, so this window is never mistaken for the screensaver, and an
     /// orange BETA stamp while the host says this is a beta build.
     /// The screensaver shows only "THREAT ATLAS".
-    fn desktop_badge(&mut self, x: i32, y: i32, size: u16) {
+    pub(super) fn desktop_badge(&mut self, x: i32, y: i32, size: u16) {
         if self.saver_identity {
             return;
         }
@@ -544,6 +553,7 @@ impl SocView {
             counts: (Vec::new(), [0; 3]),
             base_theme: Theme::Classic,
             intel: Vec::new(),
+            insight: Insight::default(),
         }
     }
     /// Frame width in pixels (height is always 900).
@@ -937,7 +947,11 @@ impl SocView {
                                 || countries.index(&x.record.destination.country) == Some(f)
                         })
                 })
-                .take(7)
+                .take(if self.options.theme == Theme::Overview {
+                    12
+                } else {
+                    7
+                })
                 .map(|x| Line {
                     route: format!(
                         "{} > {}",
@@ -963,6 +977,21 @@ impl SocView {
                 radar_data,
                 radar_label,
                 intel: &self.intel,
+            };
+            panel.draw(r);
+            r.draw_hour_zones(now);
+            return r.pix.data();
+        }
+
+        if self.options.theme == Theme::Overview {
+            let panel = Overview {
+                s,
+                options: &self.options,
+                list: &self.list,
+                counts: &self.counts,
+                radar_label,
+                intel: &self.intel,
+                insight: &self.insight,
             };
             panel.draw(r);
             r.draw_hour_zones(now);
@@ -1839,7 +1868,7 @@ fn port_block_drawn(card: &IntelCard, room: f32) -> Vec<DrawnLine> {
 
 /// The standing ports block at the foot of the wide column: up to five rows, or four when the
 /// source line is shown.
-fn draw_port_block(r: &mut Renderer, card: &IntelCard, area: (f32, f32, f32, f32)) {
+pub(super) fn draw_port_block(r: &mut Renderer, card: &IntelCard, area: (f32, f32, f32, f32)) {
     let (x, y, w, h) = area;
     let room = w - 38.;
     let lines = port_block_drawn(card, room);
@@ -1937,7 +1966,7 @@ fn short_name(name: &str) -> String {
 }
 /// Wide frames only: countries ranked by received records of the selected classes in the count
 /// window, with a severity bar. Drawn in frame coordinates (`wide_raw`), inside `area`.
-fn top_countries(
+pub(super) fn top_countries(
     r: &mut Renderer,
     counts: &[(usize, [u64; 3])],
     selected: [bool; 3],
@@ -3471,6 +3500,36 @@ mod tests {
             "classic frame is unchanged"
         );
     }
+    #[test]
+    fn overview_shows_its_figures_and_classic_returns_exactly() {
+        let state = busy_state();
+        let now = 100_000;
+        for width in [1440, 1600] {
+            let mut view = SocView::new();
+            view.set_width(width);
+            view.options.motion = Motion::Still;
+            let classic = still_frame(&mut view, &state, now);
+            view.options.theme = Theme::Overview;
+            let empty = still_frame(&mut view, &state, now);
+            assert_eq!(empty.len(), classic.len());
+            assert!(empty != classic);
+            view.insight.cards[0].state = "WAITING FOR DATA".into();
+            view.insight.stats[0].value = "5".into();
+            let filled = still_frame(&mut view, &state, now);
+            assert!(filled != empty, "the figures are drawn at {width}");
+            let map_rows = 230 * width as usize * 4..700 * width as usize * 4;
+            let inside = |frame: &[u8]| -> Vec<u8> {
+                frame[map_rows.clone()]
+                    .chunks(width as usize * 4)
+                    .flat_map(|row| row[45 * 4..985 * 4].to_vec())
+                    .collect()
+            };
+            assert!(inside(&classic) == inside(&filled), "same map at {width}");
+            view.options.theme = Theme::Classic;
+            assert!(still_frame(&mut view, &state, now) == classic);
+        }
+    }
+
     #[test]
     fn dashboard_uses_black_background_and_accent_tiles() {
         let mut view = SocView::new();
