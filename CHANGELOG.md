@@ -12,8 +12,9 @@ AtlasSOC Desktop:
   source is off is left out. Figures that have not been updated for a while say "old data".
 - Ransomware counts now name the period they cover. The provider's free list holds only the latest incidents, often a
   few days, but the card said "last 30 days".
-- The AlienVault OTX card now looks back 24 hours, as its title says, or says that it covers part of them. After the first request it counted only the
-  time since the previous one.
+- The AlienVault OTX card now looks back 24 hours, as its title says, or says that it covers part of them. After the
+  first request it counted only the time since the previous one.
+- New EPSS scores are used every day, also on days when CISA does not change its list.
 
 ## Screensaver 0.9.0 and AtlasSOC Desktop 0.9.0 — 30 December 2026
 

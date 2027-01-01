@@ -458,6 +458,16 @@ fn kev_scores(epss_file: &Path, entries: &[osint::KevEntry]) -> Vec<EpssScore> {
         .unwrap_or_default()
 }
 
+/// Puts newly downloaded scores on the KEV list we already hold: CISA often leaves its list unchanged for days while
+/// the scores change daily. Without readable scores the list stays as it is.
+fn rescore(kev: &mut Vec<KevWithEpss>, epss_file: &Path) {
+    let entries: Vec<osint::KevEntry> = kev.iter().map(|k| k.kev.clone()).collect();
+    let scores = kev_scores(epss_file, &entries);
+    if !scores.is_empty() {
+        *kev = osint::join_kev_epss(entries, scores, KEV_LIMIT);
+    }
+}
+
 /// Older cache files carried the EPSS list inline. Move it to its own file once, so it is never loaded with the cache.
 fn migrate_epss(cache_path: &Path, epss_file: &Path) {
     #[derive(Deserialize)]
@@ -874,6 +884,7 @@ fn worker(
                         Ok((json, _count)) => {
                             let _ = write_atomic(&directory.join(EPSS_FILE), &json);
                             drop(json);
+                            rescore(&mut cache.kev, &directory.join(EPSS_FILE));
                             cache.epss_updated_ms = now;
                             remember(&mut gates, Source::Epss, &fetched);
                             gate(&mut gates, Source::Epss).success(now, epss_spec.min_interval_ms);
@@ -1657,6 +1668,20 @@ mod tests {
         let joined = osint::join_kev_epss(kev.clone(), scores, KEV_LIMIT);
         assert_eq!(joined[0].kev.cve, "CVE-2026-0001");
         assert!(joined[2].epss.is_none());
+        // New scores reach the list already held, also without a new list from CISA; an unusable file changes nothing.
+        let mut held = joined.clone();
+        save(&epss_file, &vec![score("CVE-2026-0003", 0.7)]);
+        rescore(&mut held, &epss_file);
+        assert_eq!(held.len(), 3);
+        assert_eq!(held[0].kev.cve, "CVE-2026-0003");
+        assert!(
+            held[1].epss.is_none(),
+            "no old score is kept beside new ones"
+        );
+        fs::write(&epss_file, b"broken").unwrap();
+        let before = held.clone();
+        rescore(&mut held, &epss_file);
+        assert_eq!(held, before);
         // A second start does not overwrite the file, and no file means no scores.
         fs::write(&epss_file, b"[]").unwrap();
         migrate_epss(&cache_path, &epss_file);
