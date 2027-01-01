@@ -303,16 +303,24 @@ fn technique_label(id: &str) -> String {
     }
 }
 
-/// The period text of a card, or the age of its data once that is older than `limit_h` hours: a refused key or a
-/// PC that was offline must not make old figures look current.
-fn period_or_age(period: &str, updated_ms: u64, now_ms: u64, limit_h: u64) -> String {
+/// How old the data is, once that is more than `limit_h` hours: a refused key or a PC that was offline must not
+/// make old figures look current.
+fn old_data(updated_ms: u64, now_ms: u64, limit_h: u64) -> Option<String> {
     let hours = now_ms.saturating_sub(updated_ms) / 3_600_000;
-    if updated_ms == 0 || hours < limit_h {
-        period.to_string()
-    } else if hours < 48 {
-        format!("OLD DATA, {hours} H AGO")
-    } else {
-        format!("OLD DATA, {} DAYS AGO", hours / 24)
+    (updated_ms != 0 && hours >= limit_h).then(|| {
+        if hours < 48 {
+            format!("OLD DATA, {hours} H AGO")
+        } else {
+            format!("OLD DATA, {} DAYS AGO", hours / 24)
+        }
+    })
+}
+
+/// "SOURCE | PERIOD". A warning comes first instead, because narrow cards cut the end of the line.
+fn credit_line(source: &str, period: &str, warning: Option<&String>) -> String {
+    match warning {
+        Some(warning) => format!("{warning} | {source}"),
+        None => format!("{source} | {period}"),
     }
 }
 
@@ -333,6 +341,8 @@ pub fn insight(view: &View, enabled: &[String], now_ms: u64) -> Insight {
                     "NO DATA. SEE OSINT SETTINGS.".into()
                 } else if rows.is_none() {
                     "WAITING FOR DATA".into()
+                } else if rows.as_ref().is_some_and(|r| !r.is_empty()) {
+                    "NO EPSS SCORES YET".into() // only shown when no row has a figure
                 } else {
                     "NOTHING LISTED".into()
                 },
@@ -360,7 +370,7 @@ pub fn insight(view: &View, enabled: &[String], now_ms: u64) -> Insight {
             up(format!("{} {}", e.kev.vendor, e.kev.product).trim())
         }
     };
-    let kev_age = |period: &str| period_or_age(period, view.kev_updated_ms, now_ms, 48);
+    let kev_old = old_data(view.kev_updated_ms, now_ms, 48);
     let exploited: Option<Vec<IntelRow>> = kev.map(|k| {
         let mut recent: Vec<_> = k.iter().filter(|e| e.kev.date_added >= month).collect();
         let score = |e: &crate::osint::KevWithEpss| e.epss.as_ref().map_or(-1., |s| s.epss);
@@ -382,25 +392,25 @@ pub fn insight(view: &View, enabled: &[String], now_ms: u64) -> Insight {
             .collect()
     });
     let ransom = view.ransom.as_ref().filter(|_| on(Source::RansomwareLive));
-    let ransom_age = |period: &str| period_or_age(period, view.ransom_updated_ms, now_ms, 6);
-    let period = ransom.map_or(String::new(), |r| {
-        format!(" | {}", ransom_age(&up(&ransom_period(r, now_ms))))
-    });
+    let ransom_old = old_data(view.ransom_updated_ms, now_ms, 6);
+    let period = ransom.map_or(String::new(), |r| up(&ransom_period(r, now_ms)));
+    let ransom_credit = credit_line("RANSOMWARE.LIVE", &period, ransom_old.as_ref());
+    let claims = ransom_old.as_ref().unwrap_or(&period);
     let fox = view.threatfox.as_ref().filter(|_| on(Source::ThreatFox));
-    let fox_age = period_or_age("24 H", view.threatfox_updated_ms, now_ms, 6);
+    let fox_old = old_data(view.threatfox_updated_ms, now_ms, 6);
     let otx = view.otx.as_ref().filter(|_| on(Source::Otx));
-    let otx_period = match otx {
-        Some(o) if o.partial => format!("{} PULSES, PART OF 24 H", o.pulses),
-        _ => "24 H".into(),
-    };
-    let otx_age = period_or_age(&otx_period, view.otx_updated_ms, now_ms, 6);
+    let otx_warning = old_data(view.otx_updated_ms, now_ms, 6)
+        .or_else(|| otx.filter(|o| o.partial).map(|_| "PART OF 24 H".into()));
 
     let mut heroes = Vec::new();
-    if let Some(top) = exploited.as_ref().and_then(|rows| rows.first()) {
+    if let Some(top) = exploited
+        .as_ref()
+        .and_then(|rows| rows.first().filter(|top| top.fraction.is_some()))
+    {
         heroes.push(Hero {
             title: "HIGHEST RISK SOFTWARE".into(),
             name: top.label.clone(),
-            detail: format!("CISA KEV | {}", kev_age("EPSS: 30-DAY ATTACK CHANCE")),
+            detail: credit_line("CISA KEV", "EPSS: 30-DAY ATTACK CHANCE", kev_old.as_ref()),
             fraction: top.fraction.unwrap_or(0.),
             figure: top.value.clone(),
         });
@@ -410,7 +420,7 @@ pub fn insight(view: &View, enabled: &[String], now_ms: u64) -> Insight {
         heroes.push(Hero {
             title: "MOST ACTIVE RANSOMWARE GROUP".into(),
             name: up(&top.0),
-            detail: format!("{} OF {} CLAIMS{period}", top.1, r.total),
+            detail: format!("{} OF {} CLAIMS | {claims}", top.1, r.total),
             fraction: share(top.1, r.total),
             figure: top.1.to_string(),
         });
@@ -418,7 +428,7 @@ pub fn insight(view: &View, enabled: &[String], now_ms: u64) -> Insight {
             heroes.push(Hero {
                 title: "MOST TARGETED SECTOR".into(),
                 name: up(&sector.0),
-                detail: format!("{} OF {} CLAIMS{period}", sector.1, r.total),
+                detail: format!("{} OF {} CLAIMS | {claims}", sector.1, r.total),
                 fraction: share(sector.1, r.total),
                 figure: sector.1.to_string(),
             });
@@ -429,9 +439,10 @@ pub fn insight(view: &View, enabled: &[String], now_ms: u64) -> Insight {
             label: "NEW EXPLOITED CVES / 7 D".into(),
             value: kev.map_or("-".into(), |_| added(7).to_string()),
             note: kev.map_or(off(Source::CisaKev).into(), |_| {
-                format!(
-                    "CISA KEV | {}",
-                    kev_age(&format!("{} SINCE YESTERDAY", added(1)))
+                credit_line(
+                    "CISA KEV",
+                    &format!("{} SINCE YESTERDAY", added(1)),
+                    kev_old.as_ref(),
                 )
             }),
         },
@@ -439,11 +450,10 @@ pub fn insight(view: &View, enabled: &[String], now_ms: u64) -> Insight {
             label: "RANSOMWARE CLAIMS".into(),
             value: ransom.map_or("-".into(), |r| r.total.to_string()),
             note: ransom.map_or(off(Source::RansomwareLive).into(), |r| {
-                let period = up(&ransom_period(r, now_ms));
-                ransom_age(
-                    &r.listed_24h
-                        .map_or(period.clone(), |n| format!("{period} | {n} IN 24 H")),
-                )
+                ransom_old.clone().unwrap_or_else(|| {
+                    r.listed_24h
+                        .map_or(period.clone(), |n| format!("{period} | {n} IN 24 H"))
+                })
             }),
         },
     ];
@@ -454,35 +464,35 @@ pub fn insight(view: &View, enabled: &[String], now_ms: u64) -> Insight {
             card(
                 "EXPLOITED SOFTWARE / RISK",
                 Shape::Rings,
-                format!("CISA KEV, FIRST EPSS | {}", kev_age("30 DAYS")),
+                credit_line("CISA KEV, FIRST EPSS", "30 DAYS", kev_old.as_ref()),
                 Source::CisaKev,
                 exploited,
             ),
             card(
                 "RANSOMWARE GROUPS / CLAIMS",
                 Shape::Tiles,
-                format!("RANSOMWARE.LIVE{period}"),
+                ransom_credit.clone(),
                 Source::RansomwareLive,
                 ransom.map(|r| bars(&r.by_group, 8)),
             ),
             card(
                 "TARGETED SECTORS / CLAIMS",
                 Shape::Bars,
-                format!("RANSOMWARE.LIVE{period}"),
+                ransom_credit.clone(),
                 Source::RansomwareLive,
                 ransom.map(|r| bars(&r.by_sector, 8)),
             ),
             card(
                 "MALWARE FAMILIES",
                 Shape::Bubbles,
-                format!("ABUSE.CH THREATFOX | {fox_age}"),
+                credit_line("ABUSE.CH THREATFOX", "24 H", fox_old.as_ref()),
                 Source::ThreatFox,
                 fox.map(|t| bars(&t.malware, 6)),
             ),
             card(
                 "ATTACK TECHNIQUES",
                 Shape::Bars,
-                format!("ALIENVAULT OTX | {otx_age}"),
+                credit_line("ALIENVAULT OTX", "24 H", otx_warning.as_ref()),
                 Source::Otx,
                 otx.and_then(|o| o.techniques.as_ref()).map(|t| {
                     let named: Vec<_> = t.iter().map(|(id, n)| (technique_label(id), *n)).collect();
@@ -1192,7 +1202,7 @@ mod tests {
         let later = insight(&view, &all, NOW + 3 * 86_400_000);
         for c in [0, 1, 4] {
             assert!(
-                later.cards[c].credit.ends_with("OLD DATA, 3 DAYS AGO"),
+                later.cards[c].credit.starts_with("OLD DATA, 3 DAYS AGO | "),
                 "{c}"
             );
         }
@@ -1200,12 +1210,21 @@ mod tests {
         view.otx.as_mut().unwrap().partial = true;
         view.otx.as_mut().unwrap().pulses = 250;
         let part = insight(&view, &all, NOW);
-        assert_eq!(
-            part.cards[4].credit,
-            "ALIENVAULT OTX | 250 PULSES, PART OF 24 H"
-        );
+        assert_eq!(part.cards[4].credit, "PART OF 24 H | ALIENVAULT OTX");
         view.otx.as_mut().unwrap().techniques = None;
         assert_eq!(insight(&view, &all, NOW).cards[4].state, "WAITING FOR DATA");
+
+        assert!(later.stats[0].note.starts_with("OLD DATA, 3 DAYS AGO"));
+
+        // Without EPSS scores nothing is called the highest risk, and the card does not say that nothing is listed.
+        let mut unscored = view.clone();
+        unscored.kev.iter_mut().for_each(|e| e.epss = None);
+        let unscored = insight(&unscored, &all, NOW);
+        assert_eq!(unscored.cards[0].state, "NO EPSS SCORES YET");
+        assert!(unscored
+            .heroes
+            .iter()
+            .all(|h| h.title != "HIGHEST RISK SOFTWARE"));
 
         view.notes.insert("ThreatFox".into(), "no key".into());
         assert!(insight(&view, &all, NOW).cards[3]

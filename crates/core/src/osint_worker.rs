@@ -920,6 +920,11 @@ fn worker(
                     }
                 },
                 Ok(None) => {
+                    // Not modified: the list we hold was just confirmed to be the latest one.
+                    if cache.kev_updated_ms != 0 {
+                        cache.kev_updated_ms = now;
+                    }
+                    notes.remove("KEV");
                     gate(&mut gates, Source::CisaKev).success(now, kev_spec.min_interval_ms);
                 }
                 Err((status, retry)) => {

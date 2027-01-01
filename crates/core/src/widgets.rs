@@ -112,7 +112,8 @@ pub(super) fn bubble_radii(weights: &[f32], room: f32, tallest: f32, gap: f32) -
 }
 
 impl Renderer {
-    /// The largest size from `sizes` at which `text` fits, or the smallest size with the text cut.
+    /// The largest size from `sizes` at which `text` fits, or the smallest size with the text cut and marked `..`.
+    /// Not for numbers: see `fitted_number`.
     pub(super) fn fitted(&mut self, text: &str, room: f32, sizes: &[u16]) -> (u16, String) {
         for &size in sizes {
             if self.text_width(size, text) as f32 <= room {
@@ -121,10 +122,36 @@ impl Renderer {
         }
         let size = sizes.last().copied().unwrap_or(11);
         let mut cut = text.to_string();
-        while !cut.is_empty() && self.text_width(size, &cut) as f32 > room {
-            cut.pop();
+        while cut.pop().is_some() {
+            let marked = format!("{}..", cut.trim_end());
+            if self.text_width(size, &marked) as f32 <= room {
+                return (size, marked);
+            }
         }
-        (size, cut)
+        (size, String::new())
+    }
+
+    /// A number at the largest size that fits whole, else rounded down to K or M, else nothing: a number that lost
+    /// its last digits would be a different number.
+    pub(super) fn fitted_number(
+        &mut self,
+        value: &str,
+        room: f32,
+        sizes: &[u16],
+    ) -> Option<(u16, String)> {
+        let short = value.parse::<u64>().ok().and_then(|n| match n {
+            1_000_000.. => Some(format!("{}M", n / 1_000_000)),
+            1_000.. => Some(format!("{}K", n / 1_000)),
+            _ => None,
+        });
+        for text in std::iter::once(value.to_string()).chain(short) {
+            for &size in sizes {
+                if self.text_width(size, &text) as f32 <= room {
+                    return Some((size, text));
+                }
+            }
+        }
+        None
     }
 
     fn middle_text(&mut self, cx: f32, y: f32, size: u16, text: &str, colour: [u8; 3]) {
@@ -226,8 +253,11 @@ impl Renderer {
             let thick = (radius * 0.24).max(4.);
             let (cx, cy) = (x + column / 2., top + line / 2.);
             self.ring((cx, cy), radius - thick / 2., thick, *level, heat(*level));
-            let (size, value) = self.fitted(&row.value, radius * 1.5, &[24, 18, 14, 11, 9]);
-            self.middle_text(cx, cy - f32::from(size) * 0.6, size, &value, TEXT);
+            if let Some((size, value)) =
+                self.fitted_number(&row.value, radius * 1.5, &[24, 18, 14, 11, 9])
+            {
+                self.middle_text(cx, cy - f32::from(size) * 0.6, size, &value, TEXT);
+            }
             let left = x + column + 8.;
             let room = w - column - 8.;
             let sizes: &[u16] = if share > 0.2 {
@@ -280,8 +310,11 @@ impl Renderer {
             let cx = x + cell * (i as f32 + 0.5);
             let cy = y + radius + 2.;
             self.ring((cx, cy), radius - thick / 2., thick, *level, heat(*level));
-            let (size, value) = self.fitted(&row.value, radius * 1.3, &[28, 22, 16, 13, 11]);
-            self.middle_text(cx, cy - f32::from(size) * 0.6, size, &value, TEXT);
+            if let Some((size, value)) =
+                self.fitted_number(&row.value, radius * 1.3, &[28, 22, 16, 13, 11])
+            {
+                self.middle_text(cx, cy - f32::from(size) * 0.6, size, &value, TEXT);
+            }
             let (size, label) = self.fitted(&row.label, cell - 8., &[13, 11]);
             self.middle_text(cx, cy + radius + 5., size, &label, TEXT);
         }
@@ -300,12 +333,22 @@ impl Renderer {
             let (cx, cy) = (left + radius, base - radius);
             self.dot(cx, cy, radius, heat(*level), 255);
             let room = radius * 1.7;
-            if radius >= 15. {
-                let (size, value) = self.fitted(&row.value, room, &[24, 18, 14, 11]);
+            if let Some((size, value)) = self.fitted_number(&row.value, room, &[24, 18, 14, 11]) {
                 self.middle_text(cx, cy - f32::from(size) * 0.6, size, &value, ink(*level));
             }
-            let (size, label) = self.fitted(&row.label, 2. * radius + GAP - 2., &[13, 11]);
-            self.middle_text(cx, base + 4., size, &label, TEXT);
+            let room = 2. * radius + GAP - 2.;
+            let label = if row.label.bytes().all(|b| b.is_ascii_digit()) {
+                // A port number: whole or not at all.
+                let size = [13, 11, 9]
+                    .into_iter()
+                    .find(|&s| self.text_width(s, &row.label) as f32 <= room);
+                size.map(|s| (s, row.label.clone()))
+            } else {
+                Some(self.fitted(&row.label, room, &[13, 11]))
+            };
+            if let Some((size, label)) = label {
+                self.middle_text(cx, base + 4., size, &label, TEXT);
+            }
             left += 2. * radius + GAP;
         }
     }
@@ -372,6 +415,19 @@ mod tests {
         assert!((r[0] / r[1] - 2.).abs() < 0.01 && r[0] <= 45.1);
         assert!(r.iter().map(|r| 2. * r).sum::<f32>() + 12. <= 300.1);
         assert!(bubble_radii(&[], 300., 90., 6.).is_empty());
+    }
+
+    #[test]
+    fn numbers_are_never_cut_and_cut_names_are_marked() {
+        let mut r = Renderer::new_soc();
+        let (_, whole) = r.fitted_number("200000", 500., &[24, 11]).unwrap();
+        assert_eq!(whole, "200000");
+        let (_, short) = r.fitted_number("200000", 37., &[24, 11]).unwrap();
+        assert_eq!(short, "200K");
+        assert_eq!(r.fitted_number("200000", 10., &[11]), None);
+        assert_eq!(r.fitted_number("99%", 10., &[11]), None);
+        assert!(r.fitted("UNITED KINGDOM", 70., &[11]).1.ends_with(".."));
+        assert_eq!(r.fitted("UNITED KINGDOM", 2., &[11]).1, "");
     }
 
     #[test]

@@ -354,25 +354,14 @@ fn map_picture((x, y, w, h): Area) -> Area {
     (x + (w - pw) / 2., y + 34. + (h - 46. - ph) / 2., pw, ph)
 }
 
-/// How many widgets the Threats layout shows beside the map: the sources that are on, the ports and the countries.
-fn widget_count(insight: &Insight, intel: &[IntelCard]) -> usize {
-    insight.cards.iter().filter(|c| c.on).count() + usize::from(ports_card(intel).is_some()) + 1
-}
-
 fn ports_card(intel: &[IntelCard]) -> Option<&IntelCard> {
     intel
         .iter()
         .find(|c| c.title.starts_with("TOP ATTACKED PORTS"))
 }
 
-/// A frame point inside the map widget as a point on the full-size map, for hover and click.
-pub(super) fn wall_to_map(
-    (x, y): (f32, f32),
-    dx: f32,
-    insight: &Insight,
-    intel: &[IntelCard],
-) -> Option<(f32, f32)> {
-    let (px, py, pw, ph) = map_picture(wall(widget_count(insight, intel), dx).0);
+/// A frame point as a point on the full-size map, given where the map picture was drawn, for hover and click.
+pub(super) fn wall_to_map((x, y): (f32, f32), (px, py, pw, ph): Area) -> Option<(f32, f32)> {
     let (u, v) = ((x - px) / pw, (y - py) / ph);
     ((0. ..=1.).contains(&u) && (0. ..=1.).contains(&v))
         .then_some((MAP_FRAME.0 + u * MAP_FRAME.2, MAP_FRAME.1 + v * MAP_FRAME.3))
@@ -380,7 +369,8 @@ pub(super) fn wall_to_map(
 
 impl Overview<'_> {
     /// The Threats layout: the highest item of each source large on top, the map and the other widgets underneath.
-    pub(super) fn draw_wall(&self, r: &mut Renderer) {
+    /// Returns where the map picture was drawn.
+    pub(super) fn draw_wall(&self, r: &mut Renderer) -> Area {
         r.wide_raw = true;
         let (fx, fy, fw, fh) = MAP_FRAME;
         let map = IntRect::from_xywh(fx as i32, fy as i32, fw as u32, fh as u32)
@@ -409,7 +399,15 @@ impl Overview<'_> {
                 shape: Shape::Bubbles,
                 title: "MOST ATTACKED PORTS / HONEYPOTS".into(),
                 credit: "SANS ISC, CC BY-NC-SA 4.0".into(),
-                rows: ports.rows.clone(),
+                // The title says "ports"; the bare number fits under small bubbles.
+                rows: ports
+                    .rows
+                    .iter()
+                    .map(|row| IntelRow {
+                        label: row.label.trim_start_matches("PORT ").into(),
+                        ..row.clone()
+                    })
+                    .collect(),
                 state: String::new(),
             });
         }
@@ -417,13 +415,13 @@ impl Overview<'_> {
         let (map_area, areas) = wall(widgets.len(), r.wide_dx);
         let (x, y, w, h) = map_area;
         r.rect(x, y, w, h, CLASSIC_PANEL, 255);
-        r.text(
-            x as i32 + 12,
-            y as i32 + 9,
-            12,
-            "LIVE MAP / GREYNOISE RECORDS",
-            INFO,
-        );
+        let title = if self.s.status != "LIVE" && !self.s.error.is_empty() {
+            format!("GREYNOISE {}: {}", self.s.status, self.s.error)
+        } else {
+            "LIVE MAP / GREYNOISE RECORDS".into()
+        };
+        let title = fit(&title, w - 24., CHAR_12);
+        r.text(x as i32 + 12, y as i32 + 9, 12, &title, INFO);
         if let Some(map) = map {
             let (px, py, pw, _) = map_picture(map_area);
             let scale = pw / fw;
@@ -443,6 +441,7 @@ impl Overview<'_> {
             draw_card(r, card, area);
         }
         r.wide_raw = false;
+        map_picture(map_area)
     }
 
     fn countries_card(&self, r: &Renderer) -> TopCard {
@@ -611,9 +610,9 @@ mod tests {
 
     #[test]
     fn map_widget_points_lead_to_the_same_place_on_the_map() {
-        let insight = Insight::default();
-        let (x, y, w, h) = map_picture(wall(widget_count(&insight, &[]), 0.).0);
-        let at = |u: f32, v: f32| wall_to_map((x + u * w, y + v * h), 0., &insight, &[]);
+        let picture = map_picture(wall(1, 0.).0);
+        let (x, y, w, h) = picture;
+        let at = |u: f32, v: f32| wall_to_map((x + u * w, y + v * h), picture);
         let (mx, my) = at(0.5, 0.5).unwrap();
         assert!((mx - 515.).abs() < 0.1 && (my - 465.).abs() < 0.1);
         assert_eq!(at(1.1, 0.5), None);

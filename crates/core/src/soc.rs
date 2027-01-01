@@ -330,6 +330,9 @@ pub struct SocView {
     counts: (Vec<(usize, [u64; 3])>, [u64; 3]),
     /// Theme the renderer's static base was painted for; repainted when `options.theme` changes.
     base_theme: Theme,
+    /// Where the last drawn frame shows the map, when that is not its usual place. Taken from the frame and not
+    /// from the options, because a paused display keeps showing the old layout.
+    map_at: Option<(f32, f32, f32, f32)>,
     /// Live OSINT cards; empty keeps the original layout exactly.
     pub intel: Vec<IntelCard>,
     /// Figures for the Overview layout; the other layouts ignore them.
@@ -556,6 +559,7 @@ impl SocView {
             icons: Vec::new(),
             counts: (Vec::new(), [0; 3]),
             base_theme: Theme::Classic,
+            map_at: None,
             intel: Vec::new(),
             insight: Insight::default(),
         }
@@ -581,10 +585,9 @@ impl SocView {
         self.arcs.len()
     }
     pub fn country_at(&self, x: f32, y: f32) -> Option<usize> {
-        let (x, y) = if self.options.theme == Theme::Threats {
-            wall_to_map((x, y), self.renderer.wide_dx, &self.insight, &self.intel)?
-        } else {
-            (x, y)
+        let (x, y) = match self.map_at {
+            Some(picture) => wall_to_map((x, y), picture)?,
+            None => (x, y),
         };
         let (lon, lat) = lon_lat(x, y)?;
         self.renderer.countries.at(lon, lat)
@@ -762,6 +765,7 @@ impl SocView {
             self.overlay_key = None; // recompose tints and icons on the new base
         }
         self.update_arcs(s);
+        self.map_at = None;
         let now = s.now_ms;
         let selected = self.options.severities;
         let r = &mut self.renderer;
@@ -1006,7 +1010,7 @@ impl SocView {
                 insight: &self.insight,
             };
             if self.options.theme == Theme::Threats {
-                panel.draw_wall(r);
+                self.map_at = Some(panel.draw_wall(r));
                 r.text(35, 875, 12, WALL_FOOTER, MUTED);
                 r.desktop_version_label();
                 return r.pix.data();
@@ -3539,8 +3543,11 @@ mod tests {
         assert!(hits.len() > 50);
         assert!(hits.iter().all(|(x, _)| *x < 35. + 1380. * 0.6));
         assert_eq!(view.country_at(1300., 600.), None, "beside the map widget");
+        // Paused: the frame on screen is still the old layout until the next draw.
         view.options.theme = Theme::Classic;
+        assert_eq!(view.country_at(hits[0].0, hits[0].1), Some(brazil));
         assert!(still_frame(&mut view, &state, now) == classic);
+        assert_eq!(view.country_at(376., 493.), Some(brazil));
     }
 
     #[test]
